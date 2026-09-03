@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>BOOM! - Carte squelette 10x10</title>
+<style>
+  body {
+    font-family: sans-serif;
+    background: #f4f4f4;
+    padding: 20px;
+  }
+  .map {
+    display: inline-flex;
+    flex-direction: column;
+    border: 8px solid #333;
+    margin-bottom: 16px;
+  }
+  .row {
+    display: flex;
+  }
+  .tile {
+    width: 32px;
+    height: 32px;
+    box-sizing: border-box;
+    border: 2px solid #a67c52;
+    background: #dfe9c8;
+  }
+  p {
+    max-width: 600px;
+    font-size: 14px;
+    color: #333;
+    line-height: 1.5;
+  }
+  h2, h3 {
+    color: #111;
+  }
+  .section {
+    margin-top: 24px;
+  }
+  .legend {
+    display: flex;
+    gap: 20px;
+    margin: 12px 0 20px 0;
+    flex-wrap: wrap;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .swatch {
+    width: 20px;
+    height: 20px;
+    border: 1px solid #333;
+  }
+</style>
+</head>
+<body>
+
+<h2>Carte statique 10x10</h2>
+
+<div class="legend">
+  <div class="legend-item"><div class="swatch" style="background:#333;"></div> Bordure = mur</div>
+  <div class="legend-item"><div class="swatch" style="background:#dfe9c8;"></div> FLOOR (sol)</div>
+  <div class="legend-item"><div class="swatch" style="background:#f5c542;"></div> SPAWN (apparition)</div>
+  <div class="legend-item"><div class="swatch" style="background:#dfe9c8; border-color:#a67c52; border-width:3px;"></div> INTERCASE (frontière)</div>
+</div>
+
+<div class="map">
+  <div class="row">
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+  </div>
+  <div class="row">
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+  </div>
+  <div class="row">
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+  </div>
+  <div class="row">
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+  </div>
+  <div class="row">
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+  </div>
+  <div class="row">
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+  </div>
+  <div class="row">
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+  </div>
+  <div class="row">
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+  </div>
+  <div class="row">
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+  </div>
+  <div class="row">
+    <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+  </div>
+</div>
+
+<p>La bordure épaisse autour de la grille représente les murs : elle délimite le pourtour fixe de la carte et empêche le joueur et les ennemis d'en sortir.</p>
+<p>Les cases claires forment le sol praticable : c'est l'espace intérieur où se déplaceront le joueur et les ennemis, où seront posées les bombes et où apparaîtront les objets.</p>
+<p>Les traits marron autour de chaque case sont les intercases : elles ne sont pas juste un style, mais un type à part entière (voir ci-dessous).</p>
+
+<div class="section">
+<h3>Les types de case</h3>
+<p>Nous avons défini plusieurs types, chacun représentant un élément précis de la carte :</p>
+<p><strong>Mur</strong> : limite infranchissable qui délimite le bord de la carte, empêche le joueur, les ennemis et les bombes de sortir de la zone de jeu. Représentée par une bordure autour de la grille, pas par une case.</p>
+<p><strong>FLOOR (sol)</strong> : case praticable, c'est l'espace où le joueur et les ennemis peuvent se déplacer librement et où les objets (bombes, bonus) pourront apparaître.</p>
+<p><strong>SPAWN (point d'apparition)</strong> : case spéciale qui indique où le joueur ou un ennemi apparaît au tout début de la partie, avant de pouvoir bouger. Il y a un spawn pour le joueur, et un spawn par ennemi. Ils sont généralement placés chacun dans un coin de la carte pour démarrer éloignés les uns des autres. Dans ce squelette, le type existe déjà mais n'est pas encore placé sur la grille : il faudra remplacer certaines cases FLOOR par des cases SPAWN, typiquement dans les coins intérieurs (par exemple en (1,1), (8,1), (1,8), (8,8)).</p>
+<p><strong>INTERCASE (frontière)</strong> : représente la limite entre deux cases voisines, et non une case en elle-même. On la définit comme un vrai type (et plus seulement une bordure visuelle) pour pouvoir, si besoin plus tard, y accrocher un comportement (par exemple un effet au passage d'un joueur, ou une distinction visuelle liée à un mur cassable adjacent), au lieu de la laisser purement décorative.</p>
+</div>
+
+<div class="section">
+<h3>Pourquoi une carte statique ?</h3>
+<p>"Statique" veut dire que la carte est toujours la même à chaque partie : c'est une grille fixe, écrite en dur dans le code, pas générée aléatoirement. C'est volontairement le strict minimum pour que toutes les équipes aient tout de suite quelque chose de concret à voir et à tester (le rendu Phaser, le placement des bombes, etc.) sans attendre que l'équipe Generation/Maps termine les vrais algorithmes de génération procédurale (random, DFS, Prim, automate cellulaire). Une fois ces algorithmes prêts, cette carte statique sera remplacée par une carte générée dynamiquement, différente à chaque partie.</p>
+</div>
+
+<div class="section">
+<h3>Le mouvement des personnages</h3>
+<p>Les personnages pourront se déplacer en continu (et pas case par case) car leur position n'est pas limitée à la grille : elle est stockée en coordonnées précises (x, y) et mise à jour à chaque frame selon leur vitesse, ce qui permet un mouvement fluide plutôt que des sauts d'une case à l'autre.</p>
+</div>
+
+<div class="section">
+<h3>Une idée à explorer</h3>
+<p>On pourra éventuellement ajouter des bombes sur les murs cassables (idée proposée par l'équipe Bombs/Objects) : contrairement aux murs classiques (indestructibles), ces murs cassables pourraient être détruits par une explosion, révélant parfois un bonus en dessous.</p>
+</div>
+
+<div class="section">
+<h3>Éléments à ajouter par les autres équipes</h3>
+<p>Cette liste sert à ce que chaque équipe indique ce dont elle a besoin sur la carte.</p>
+<ul>
+  <li><strong>Bombs/Objects</strong> — mur cassable (destructible par une explosion)</li>
+  <li><strong>Characters</strong> — position de spawn du joueur</li>
+  <li><strong>Characters</strong> — position de spawn des ennemis</li>
+</ul>
+<p>Chaque équipe peut compléter cette liste au fur et à mesure du développement.</p>
+<p>Cette liste ne contient que ce qui doit exister dans la grille dès la génération de la carte : le mur cassable est une case fixée par l'algorithme de génération, tout comme un spawn est une position fixée dans la grille.</p>
+<p>La bombe et le bonus n'y figurent pas, parce que ce sont des éléments dynamiques : la bombe est posée par le joueur en cours de partie (via <code>placeBomb()</code>), et le bonus n'apparaît que si un mur cassable est détruit pendant la partie. Ces deux-là sont entièrement gérés par le code de l'équipe Bombs/Objects, sans intervention de Generation/Maps.</p>
+</div>
+
+</body>
+</html>
