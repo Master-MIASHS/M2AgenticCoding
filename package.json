@@ -16,7 +16,7 @@
     "@testing-library/svelte": "^5.4.2",
     "@tsconfig/svelte": "^5.0.8",
     "@types/node": "^24.13.3",
-    "eslint": "^10.9.1",
+    "eslint": "^8.57.0",
     "eslint-plugin-svelte": "^3.23.0",
     "jsdom": "^29.1.1",
     "prettier": "^3.9.6",
