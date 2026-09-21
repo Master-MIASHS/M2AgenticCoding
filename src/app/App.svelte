@@ -2,22 +2,18 @@
 <script lang="ts">
   import Home from './Home.svelte'
 
-  // TEMP: en attente de la Phase 0 (types/) et du lot `feat/lobby`.
-  // Forme provisoire de la config renvoyée par <Lobby onStart={...} />.
-  // À remplacer par l'import du type partagé quand il sera figé.
+  // TEMP: en attente de la Phase 0 (types/). Contrat confirmé avec le lot
+  // `feat/lobby` : forme exacte de l'objet passé à onStart({ levelId, playerCount }).
+  // Ne pas modifier sans repasser par eux — c'est leur composant qui la produit.
   interface GameConfig {
-    difficulty: 'easy' | 'medium' | 'hard'
-    mapSize: { width: number; height: number }
-    humanPlayers: number
-    bots: number
+    levelId: string
+    playerCount: 1 | 2
   }
 
   // TEMP: config par défaut tant que <Lobby> n'est pas branché.
   const MOCK_CONFIG: GameConfig = {
-    difficulty: 'medium',
-    mapSize: { width: 13, height: 11 },
-    humanPlayers: 1,
-    bots: 3,
+    levelId: 'level-1',
+    playerCount: 1,
   }
 
   type Screen = 'home' | 'lobby' | 'game'
@@ -67,8 +63,9 @@
     <BomberGame map={...} players={...} onGameOver={endGame} />.
     Contrat réel (retour Lot C) : map: { width, height } et
     players: { id, name, position, lives, alive }[] sont obligatoires — à
-    dériver de gameConfig (mapSize, humanPlayers, bots) une fois les types
-    Player/GameState figés côté Core/Rules.
+    dériver de gameConfig.levelId (résolution du niveau → carte) et
+    gameConfig.playerCount (génération des entrées players) une fois les
+    types Player/GameState figés côté Core/Rules.
   -->
   <main class="screen">
     <span class="dev-badge">Placeholder — feat/hud-bombergame</span>
