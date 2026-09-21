@@ -6,6 +6,6 @@ import Hud from '../../src/app/Hud.svelte';
 describe('Hud', () => {
   it('renders correctly', () => {
     render(Hud);
-    expect(screen.getByText('HUD')).toBeInTheDocument();
+    expect(screen.getByText('HUD')).toBeTruthy();
   });
 });
