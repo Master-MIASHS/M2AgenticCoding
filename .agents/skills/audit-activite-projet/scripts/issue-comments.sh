@@ -18,4 +18,4 @@ if [[ -z "$NUMBER" ]]; then
   exit 1
 fi
 gh api "repos/$OWNER/$REPO/issues/$NUMBER/comments?per_page=$LIMIT" \
-  --jq ".[] | $(login_jq_filter '.user.login') | {date: .created_at, body: .body[0:200]}"
+  --jq ".[] | $(login_jq_filter '.user.login') | {user: .user.login, date: .created_at, body: .body[0:200]}"
