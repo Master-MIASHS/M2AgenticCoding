@@ -30,4 +30,13 @@ Ne pas éditer le fichier d'un·e collègue : le noter en commentaire de PR. Ne 
 
 ## Tests
 
-Un test par composant dans `src/app/__tests__/`, avec `@testing-library/svelte`. Ajouter `// @vitest-environment jsdom` en tête du fichier plutôt que de modifier la config Vitest globale.
+Un test par composant dans `src/app/__tests__/<Composant>.test.ts`, avec `@testing-library/svelte` (`render`, `screen`, `fireEvent`, `cleanup`).
+
+- Le `vitest.config.ts` (plugin `svelte()`, jsdom, `resolve.conditions: ['browser']`) est introduit par la PR `feat/home-shell`. Sans lui, `mount()` de Svelte 5 échoue avec `lifecycle_function_unavailable` (Svelte résout sa build serveur). Tant que cette PR n'est pas mergée, l'importer temporairement pour tester en local (`git show origin/feat/home-shell:vitest.config.ts > vitest.config.ts`) **sans le commiter**.
+- Ne pas modifier ce fichier depuis une PR de composant : il relève de l'équipe Testing/CI.
+- Garder `// @vitest-environment jsdom` en tête de chaque fichier de test (convention de `Home.test.ts`), et `afterEach(cleanup)`.
+- Tester le contrat (rendu, callbacks, classes), pas l'implémentation : les tests doivent survivre au remplacement d'un placeholder par le vrai composant.
+
+## Piège svelte-check
+
+Un composant sans `$props()` (placeholder) voit ses props typées `never` : lui passer `onStart` ou `config` fait échouer `npm run check` pour tout le monde. Déclarer d'abord `interface Props` + `$props()` dans le composant avant de le brancher ailleurs.

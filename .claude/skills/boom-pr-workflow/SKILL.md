@@ -19,7 +19,9 @@ npm run lint                       # échoue : pas d'eslint.config.* (ESLint 10)
 npm run test                       # échoue s'il n'y a aucun fichier de test
 ```
 
-`lint` et `test` sont des problèmes de setup connus, à traiter par l'équipe Testing/Integration/CI (config ESLint, dépendance `typescript-eslint`). Ne pas les corriger dans une PR de fonctionnalité : PR séparée `chore/ci-...`. Ajouter au moins un test dans son périmètre règle le cas `test`.
+`lint` et `test` sont des problèmes de setup connus, à traiter par l'équipe Testing/Integration/CI (config ESLint, dépendance `typescript-eslint`). Ne pas les corriger dans une PR de fonctionnalité : PR séparée `chore/ci-...`. Ajouter au moins un test dans son périmètre règle le cas `test` (il faut alors le `vitest.config.ts` de `feat/home-shell`, voir skill `boom-svelte-component`). Seul `lint` reste alors rouge.
+
+Avant de rebaser/merger, `git fetch origin` : `main` avance vite (types `Position`/`Map` déjà mergés). Les `Mock*` locaux sont à remplacer par `types/` au fur et à mesure.
 
 ## Pousser
 
