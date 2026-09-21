@@ -38,7 +38,10 @@
     screen = 'game'
   }
 
-  function endGame(): void {
+  // Signature alignée sur le contrat réel de <BomberGame> (retour Lot C, feat/hud-bombergame) :
+  // onGameOver?: (winnerId: string | null) => void. winnerId n'est pas encore
+  // exploité ici (pas d'écran de victoire) mais accepté pour matcher le contrat.
+  function endGame(winnerId: string | null): void {
     screen = 'lobby'
   }
 </script>
@@ -59,13 +62,20 @@
     </div>
   </main>
 {:else}
-  <!-- TODO(feat/hud-bombergame) : remplacer par <BomberGame config={gameConfig} onGameOver={endGame} />. -->
+  <!--
+    TODO(feat/hud-bombergame) : remplacer par
+    <BomberGame map={...} players={...} onGameOver={endGame} />.
+    Contrat réel (retour Lot C) : map: { width, height } et
+    players: { id, name, position, lives, alive }[] sont obligatoires — à
+    dériver de gameConfig (mapSize, humanPlayers, bots) une fois les types
+    Player/GameState figés côté Core/Rules.
+  -->
   <main class="screen">
     <span class="dev-badge">Placeholder — feat/hud-bombergame</span>
     <h1 class="dev-title">Partie en cours</h1>
     <p class="dev-note">Rendu fourni par le lot <code>feat/hud-bombergame</code>.</p>
     <pre class="panel dev-config">{JSON.stringify(gameConfig, null, 2)}</pre>
-    <button class="btn btn--secondary" type="button" onclick={endGame}>Fin de partie</button>
+    <button class="btn btn--secondary" type="button" onclick={() => endGame(null)}>Fin de partie</button>
   </main>
 {/if}
 
