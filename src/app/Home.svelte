@@ -10,14 +10,15 @@
   let showRules = $state(false)
 </script>
 
-<main class="home">
-  <h1 class="home__title">BOOM!</h1>
+<main class="screen home">
+  <p class="home__badge">💣 BOOM! — projet M2</p>
+  <h1 class="home__title">BOOM<span class="home__bang">!</span></h1>
   <p class="home__tagline">Pose ta bombe. Cours. Survis.</p>
 
   <div class="home__actions">
-    <button class="home__play" type="button" onclick={onPlay}>Jouer</button>
+    <button class="btn btn--primary" type="button" onclick={onPlay}>Jouer</button>
     <button
-      class="home__toggle"
+      class="btn btn--ghost"
       type="button"
       aria-expanded={showRules}
       onclick={() => (showRules = !showRules)}
@@ -27,7 +28,7 @@
   </div>
 
   {#if showRules}
-    <section class="home__panel">
+    <section class="panel home__panel">
       <h2>Règles</h2>
       <ul>
         <li>Déplace-toi dans le labyrinthe et pose des bombes.</li>
@@ -41,50 +42,85 @@
 </main>
 
 <style>
-  .home {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-    padding: 3rem 1rem;
-    text-align: center;
+  .home__badge {
+    margin: 0;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    font-size: 0.75rem;
+    color: var(--color-text-dim);
   }
 
   .home__title {
+    position: relative;
     margin: 0;
-    font-size: clamp(3rem, 12vw, 6rem);
-    letter-spacing: 0.05em;
+    font-size: clamp(3.5rem, 14vw, 7.5rem);
+    font-weight: 900;
+    letter-spacing: 0.03em;
+    line-height: 1;
+    background: linear-gradient(135deg, var(--color-accent-2), var(--color-accent) 55%, var(--color-danger));
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 0 45px rgba(255, 107, 53, 0.35));
+  }
+
+  .home__bang {
+    display: inline-block;
+    animation: bang 1.8s ease-in-out infinite;
+    transform-origin: 60% 80%;
+  }
+
+  @keyframes bang {
+    0%,
+    100% {
+      transform: scale(1) rotate(0deg);
+    }
+    50% {
+      transform: scale(1.18) rotate(-6deg);
+    }
   }
 
   .home__tagline {
     margin: 0;
-    opacity: 0.75;
+    color: var(--color-text-dim);
+    font-size: 1.1rem;
   }
 
   .home__actions {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    margin-top: 1rem;
-  }
-
-  .home__play {
-    font-size: 1.25rem;
-    padding: 0.75rem 2.5rem;
-    cursor: pointer;
-  }
-
-  .home__toggle {
-    background: none;
-    border: none;
-    text-decoration: underline;
-    cursor: pointer;
-    opacity: 0.8;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.75rem;
   }
 
   .home__panel {
-    max-width: 42ch;
+    margin-top: 1rem;
     text-align: left;
-    opacity: 0.9;
+  }
+
+  .home__panel h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.05rem;
+    color: var(--color-accent-2);
+  }
+
+  .home__panel h2:not(:first-child) {
+    margin-top: 1.25rem;
+  }
+
+  .home__panel ul {
+    margin: 0;
+    padding-left: 1.2rem;
+    color: var(--color-text-dim);
+  }
+
+  .home__panel li + li {
+    margin-top: 0.35rem;
+  }
+
+  .home__panel p {
+    margin: 0;
+    color: var(--color-text-dim);
   }
 </style>

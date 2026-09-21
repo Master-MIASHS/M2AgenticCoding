@@ -47,29 +47,65 @@
   <Home onPlay={goToLobby} />
 {:else if screen === 'lobby'}
   <!-- TODO(feat/lobby) : remplacer par <Lobby onStart={startGame} />. -->
-  <main class="placeholder">
-    <h1>Lobby</h1>
-    <p>Écran fourni par le lot <code>feat/lobby</code>.</p>
-    <button type="button" onclick={() => startGame(MOCK_CONFIG)}>Démarrer la partie</button>
-    <button type="button" onclick={goHome}>Retour à l'accueil</button>
+  <main class="screen">
+    <span class="dev-badge">Placeholder — feat/lobby</span>
+    <h1 class="dev-title">Lobby</h1>
+    <p class="dev-note">Écran fourni par le lot <code>feat/lobby</code>.</p>
+    <div class="dev-actions">
+      <button class="btn btn--primary" type="button" onclick={() => startGame(MOCK_CONFIG)}>
+        Démarrer la partie
+      </button>
+      <button class="btn btn--secondary" type="button" onclick={goHome}>Retour à l'accueil</button>
+    </div>
   </main>
 {:else}
   <!-- TODO(feat/hud-bombergame) : remplacer par <BomberGame config={gameConfig} onGameOver={endGame} />. -->
-  <main class="placeholder">
-    <h1>Partie en cours</h1>
-    <p>Rendu fourni par le lot <code>feat/hud-bombergame</code>.</p>
-    <pre>{JSON.stringify(gameConfig, null, 2)}</pre>
-    <button type="button" onclick={endGame}>Fin de partie</button>
+  <main class="screen">
+    <span class="dev-badge">Placeholder — feat/hud-bombergame</span>
+    <h1 class="dev-title">Partie en cours</h1>
+    <p class="dev-note">Rendu fourni par le lot <code>feat/hud-bombergame</code>.</p>
+    <pre class="panel dev-config">{JSON.stringify(gameConfig, null, 2)}</pre>
+    <button class="btn btn--secondary" type="button" onclick={endGame}>Fin de partie</button>
   </main>
 {/if}
 
 <style>
-  .placeholder {
+  .dev-badge {
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    font-size: 0.7rem;
+    color: var(--color-accent-2);
+    border: 1px dashed rgba(255, 210, 63, 0.4);
+    border-radius: 999px;
+    padding: 0.3rem 0.9rem;
+  }
+
+  .dev-title {
+    margin: 0;
+    font-size: 2.5rem;
+    font-weight: 800;
+  }
+
+  .dev-note {
+    margin: 0;
+    color: var(--color-text-dim);
+  }
+
+  .dev-note code {
+    color: var(--color-accent-2);
+  }
+
+  .dev-actions {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.75rem;
-    padding: 3rem 1rem;
-    text-align: center;
+    gap: 0.6rem;
+    margin-top: 0.5rem;
+  }
+
+  .dev-config {
+    text-align: left;
+    font-size: 0.85rem;
+    color: var(--color-text-dim);
   }
 </style>
