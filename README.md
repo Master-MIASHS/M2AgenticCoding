@@ -59,7 +59,7 @@ Source de vérité du jeu : `GameState`, actions (`movePlayer`, `placeBomb`, `ti
 | Nom — Prénom     | Identifications GitHub (pseudo + mails) |
 | ---------------- | --------------------------------------- |
 | ARDACHAM Mahamat | `mahamatarda` — justarda33@gmail.com    |
-| Ilyass (nom ?)   | `ilyaselb34`                            |
+| Ilyass (nom ?)   | `ilyaselb34`— elbj.ilyas@gmail.com      |
 | (nom ?)          | `drikomak` — drikomak@gmail.com         |
 
 ### 2. Phaser / Rendering — `src/render/`
