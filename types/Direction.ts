@@ -1,1 +1,1 @@
-// TODO: Core/Rules (Phase 0 - interface partagée)
+export type Direction = "UP" | "DOWN" | "LEFT" | "RIGHT";

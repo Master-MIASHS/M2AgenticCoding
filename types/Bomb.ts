@@ -1,1 +1,9 @@
-// TODO: Core/Rules (Phase 0 - interface partagée)
+import type { Position } from "./Position";
+
+export interface Bomb {
+  id: string;
+  ownerId: string;
+  position: Position;
+  range: number;
+  timer: number;
+}
