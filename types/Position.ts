@@ -1,1 +1,4 @@
-// TODO: Core/Rules (Phase 0 - interface partagée)
+export interface Position {
+  x: number;
+  y: number;
+}
