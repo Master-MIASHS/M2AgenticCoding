@@ -59,18 +59,17 @@ Source de vérité du jeu : `GameState`, actions (`movePlayer`, `placeBomb`, `ti
 | Nom — Prénom     | Identifications GitHub (pseudo + mails) |
 | ---------------- | --------------------------------------- |
 | ARDACHAM Mahamat | `mahamatarda` — justarda33@gmail.com    |
-| Ilyass (nom ?)   | `ilyaselb34`                            |
+| Ilyass (nom ?)   | `ilyaselb34`— elbj.ilyas@gmail.com      |
 | (nom ?)          | `drikomak` — drikomak@gmail.com         |
 
 ### 2. Phaser / Rendering — `src/render/`
 
 Lit le `GameState` et affiche la partie : scènes Phaser, sprites, animations, caméra, input clavier, sons. Signale des intentions (`onPlayerMove`), ne modifie jamais l'état du jeu.
 
-| Nom — Prénom | Identifications GitHub (pseudo + mails)                                            |
-| ------------ | ---------------------------------------------------------------------------------- |
-| (nom ?)      | `Crunch68`                                                                         |
-| Okha Aimane  | `aimaneok` — ayman.okha@gmail.com                                                  |
-| (nom ?)      | `evoloftgames` — evoloftgames@gmail.com (pas de compte GitHub, commits uniquement) |
+| Nom — Prénom | Identifications GitHub (pseudo + mails)                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| (nom ?)      | `Crunch68`                                                                                                 |
+| Aimane Okha  | `aimaneok` — ayman.okha@gmail.com ; `evoloftgames` — evoloftgames@gmail.com (même personne, identité Git) |
 
 ### 3. Generation / Maps — `src/generation/`
 
@@ -99,7 +98,7 @@ Bombes, explosions, chaînes d'explosions, blocs destructibles et bonus. Travail
 | Nom — Prénom             | Identifications GitHub (pseudo + mails)                 |
 | ------------------------ | ------------------------------------------------------- |
 | Ruiz Maximiliano         | `Ruiz-Maximiliano`                                      |
-| (nom ?)                  | `Clemroro` — 62404393+Clemroro@users.noreply.github.com |
+| Romaner Clement                 | `Clemroro` — 62404393+Clemroro@users.noreply.github.com |
 | (nom ?)                  | `CedAndreww`                                            |
 
 ### 6. Svelte / Application — `src/app/`
