@@ -1,5 +1,5 @@
-import { GameMap, Tile, TileType } from '../../types/Map';
-import { Position } from '../../types/Position';
+import { TileType, type GameMap, type Tile } from '../../types/Map';
+import type { Position } from '../../types/Position';
 
 /**
  * Crée une grille vide : uniquement des cases FLOOR, aucun mur, aucun spawn.

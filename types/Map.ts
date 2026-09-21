@@ -1,4 +1,4 @@
-import { Position } from './Position';
+import type { Position } from './Position';
 
 /**
  * Types de case possibles sur la grille.
