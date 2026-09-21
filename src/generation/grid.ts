@@ -1,5 +1,5 @@
-import { TileType, type GameMap, type Tile } from "../../types/Map";
-import type { Position } from "../../types/Position";
+import { TileType, type GameMap, type Tile } from '../../types/Map';
+import type { Position } from '../../types/Position';
 
 /**
  * Crée une grille vide : uniquement des cases FLOOR, aucun mur, aucun spawn.
@@ -32,11 +32,7 @@ export function createEmptyMap(width: number, height: number): GameMap {
 }
 
 /** Vérifie qu'une position est bien dans les limites de la grille. */
-export function isInBounds(
-  pos: Position,
-  width: number,
-  height: number,
-): boolean {
+export function isInBounds(pos: Position, width: number, height: number): boolean {
   return pos.x >= 0 && pos.x < width && pos.y >= 0 && pos.y < height;
 }
 

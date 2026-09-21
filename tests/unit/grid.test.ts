@@ -1,34 +1,53 @@
-import { TileType } from "../../types/Map";
+import { TileType } from '../../types/Map';
 import {
-  createEmptyGrid,
+  cloneGrid,
+  createEmptyMap,
   findSpawnPoints,
   getTile,
   isInBounds,
   setTile,
-} from "../../src/generation/grid";
+} from '../../src/generation/grid';
 
-describe("Grid", () => {
-  it("should create an empty grid with the right dimensions", () => {
-    const grid = createEmptyGrid(15, 13);
-    expect(grid.length).toBe(13);
-    expect(grid[0].length).toBe(15);
-    expect(
-      grid.every((row) => row.every((tile) => tile === TileType.FLOOR)),
-    ).toBe(true);
+describe('Grid', () => {
+  it('should create grid correctly', () => {
+    const map = createEmptyMap(15, 13);
+    expect(map.width).toBe(15);
+    expect(map.height).toBe(13);
+    expect(map.tiles.length).toBe(13);
+    expect(map.tiles[0].length).toBe(15);
+    expect(map.tiles[0][0]).toBe(TileType.FLOOR);
   });
 
-  it("should write and read tiles correctly", () => {
-    const grid = createEmptyGrid(5, 5);
-    setTile(grid, { x: 0, y: 0 }, TileType.WALL);
-    expect(getTile(grid, { x: 0, y: 0 })).toBe(TileType.WALL);
-    expect(getTile(grid, { x: 1, y: 1 })).toBe(TileType.FLOOR);
+  it('should check bounds correctly', () => {
+    expect(isInBounds({ x: 0, y: 0 }, 15, 13)).toBe(true);
+    expect(isInBounds({ x: 14, y: 12 }, 15, 13)).toBe(true);
+    expect(isInBounds({ x: 15, y: 0 }, 15, 13)).toBe(false);
+    expect(isInBounds({ x: 0, y: -1 }, 15, 13)).toBe(false);
   });
 
-  it("should check bounds and find spawn points", () => {
-    const grid = createEmptyGrid(5, 5);
-    expect(isInBounds({ x: 0, y: 0 }, 5, 5)).toBe(true);
-    expect(isInBounds({ x: 5, y: 0 }, 5, 5)).toBe(false);
-    setTile(grid, { x: 2, y: 2 }, TileType.SPAWN);
-    expect(findSpawnPoints(grid)).toEqual([{ x: 2, y: 2 }]);
+  it('should get and set tile correctly', () => {
+    const tiles = createEmptyMap(15, 13).tiles;
+    expect(getTile(tiles, { x: 0, y: 0 })).toBe(TileType.FLOOR);
+    setTile(tiles, { x: 0, y: 0 }, TileType.WALL);
+    expect(getTile(tiles, { x: 0, y: 0 })).toBe(TileType.WALL);
+    expect(getTile(tiles, { x: -1, y: 0 })).toBeUndefined();
+  });
+
+  it('should find spawn points correctly', () => {
+    const tiles = createEmptyMap(5, 5).tiles;
+    setTile(tiles, { x: 1, y: 1 }, TileType.SPAWN);
+    setTile(tiles, { x: 3, y: 2 }, TileType.SPAWN);
+    expect(findSpawnPoints(tiles)).toEqual([
+      { x: 1, y: 1 },
+      { x: 3, y: 2 },
+    ]);
+  });
+
+  it('should clone grid correctly', () => {
+    const tiles = createEmptyMap(3, 3).tiles;
+    const copy = cloneGrid(tiles);
+    setTile(copy, { x: 0, y: 0 }, TileType.WALL);
+    expect(tiles[0][0]).toBe(TileType.FLOOR);
+    expect(copy[0][0]).toBe(TileType.WALL);
   });
 });

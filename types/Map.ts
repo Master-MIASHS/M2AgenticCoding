@@ -1,4 +1,4 @@
-import type { Position } from "./Position";
+import type { Position } from './Position';
 
 /**
  * Types de case possibles sur la grille.
@@ -8,10 +8,10 @@ import type { Position } from "./Position";
  * existantes.
  */
 export enum TileType {
-  FLOOR = "FLOOR",
-  WALL = "WALL", // mur indestructible
-  WALL_DESTRUCTIBLE = "WALL_DESTRUCTIBLE",
-  SPAWN = "SPAWN",
+  FLOOR = 'FLOOR',
+  WALL = 'WALL',                       // mur indestructible
+  WALL_DESTRUCTIBLE = 'WALL_DESTRUCTIBLE',
+  SPAWN = 'SPAWN',
 }
 
 export type Tile = TileType;
