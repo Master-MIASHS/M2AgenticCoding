@@ -66,11 +66,10 @@ Source de vérité du jeu : `GameState`, actions (`movePlayer`, `placeBomb`, `ti
 
 Lit le `GameState` et affiche la partie : scènes Phaser, sprites, animations, caméra, input clavier, sons. Signale des intentions (`onPlayerMove`), ne modifie jamais l'état du jeu.
 
-| Nom — Prénom | Identifications GitHub (pseudo + mails)                                            |
-| ------------ | ---------------------------------------------------------------------------------- |
-| (nom ?)      | `Crunch68`                                                                         |
-| Okha Aimane  | `aimaneok` — ayman.okha@gmail.com                                                  |
-| (nom ?)      | `evoloftgames` — evoloftgames@gmail.com (pas de compte GitHub, commits uniquement) |
+| Nom — Prénom | Identifications GitHub (pseudo + mails)                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| (nom ?)      | `Crunch68`                                                                                                 |
+| Aimane Okha  | `aimaneok` — ayman.okha@gmail.com ; `evoloftgames` — evoloftgames@gmail.com (même personne, identité Git) |
 
 ### 3. Generation / Maps — `src/generation/`
 
