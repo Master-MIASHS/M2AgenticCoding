@@ -9,6 +9,7 @@ describe("Player", () => {
       id: "p1",
       position: { x: 0, y: 0 },
       direction: "DOWN",
+      speed: 1,
       alive: true,
       bombCount: 1,
       bombRange: 2,
