@@ -90,7 +90,7 @@ Modèle des personnages (position, direction, vitesse, état), mouvement et stat
 | --------------------- | --------------------------------------- |
 | El Alaoui Youssef     | `YoussefElAlaoui10`                     |
 | Gomis Melanie (nom ?) | `Melanie-Gomis`                         |
-| Yanis (nom ?)         | `yanis624`                              |
+| Yanis Bencharif       | `yanis624`                              |
 
 ### 5. Bombs / Objects — `src/objects/`
 
