@@ -1,21 +1,28 @@
 // Tests du Ghost / Fantôme.
 //
-// Ghost.ts importe `types/Map` et `types/Position`, qui sont encore des
-// fichiers `// TODO` vides (phase 0, équipe Core/Rules). En attendant, on
-// fournit ici un faux `types/Map` avec vi.mock : les tests tournent sans
-// modifier le périmètre de Core.
-// TODO: supprimer ce vi.mock dès que Core aura écrit types/Map.ts.
+// Core/Rules a fourni types/Map.ts (contrat Phase 0).
+// On reproduit ici les vraies valeurs du contrat via vi.mock pour garantir
+// que les tests tournent indépendamment de la résolution de chemin dans le tsconfig.
+// Valeurs du contrat actuel : FLOOR, WALL, WALL_DESTRUCTIBLE, SPAWN (strings uppercase).
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// La factory de vi.mock est hoistée : elle ne peut pas lire une variable du fichier,
-// d'où la duplication volontaire des valeurs ci-dessous.
-vi.mock('../../types/Map', () => ({
-  TileType: { FLOOR: 0, WALL: 1, DESTRUCTIBLE: 2, SPAWN: 3 },
+vi.mock('../../../types/Map', () => ({
+  TileType: {
+    FLOOR:            'FLOOR',
+    WALL:             'WALL',
+    WALL_DESTRUCTIBLE:'WALL_DESTRUCTIBLE',
+    SPAWN:            'SPAWN',
+  },
 }))
-vi.mock('../../types/Position', () => ({}))
+vi.mock('../../../types/Position', () => ({}))
 
-const TileType = { FLOOR: 0, WALL: 1, DESTRUCTIBLE: 2, SPAWN: 3 } as const
+const TileType = {
+  FLOOR:            'FLOOR',
+  WALL:             'WALL',
+  WALL_DESTRUCTIBLE:'WALL_DESTRUCTIBLE',
+  SPAWN:            'SPAWN',
+} as const
 
 import {
   GHOST_STATS,
@@ -29,22 +36,23 @@ import {
 } from '../strategies/GhostBot'
 import type { GameState, Monster } from '../strategies/GhostBot'
 
-const { FLOOR, WALL, DESTRUCTIBLE, SPAWN } = TileType
+const { FLOOR, WALL, WALL_DESTRUCTIBLE, SPAWN } = TileType
 
 /**
  * Petite carte 5x3 :
  *   # # # # #
- *   # . D . #      D = mur destructible, S = spawn
+ *   # . X . #      X = WALL_DESTRUCTIBLE, S = SPAWN
  *   # S . # #
  */
 function makeMap() {
   return {
     width: 5,
     height: 3,
+    spawnPoints: [{ x: 1, y: 2 }],
     tiles: [
-      [WALL, WALL, WALL, WALL, WALL],
-      [WALL, FLOOR, DESTRUCTIBLE, FLOOR, WALL],
-      [WALL, SPAWN, FLOOR, WALL, WALL],
+      [WALL,  WALL,             WALL,             WALL, WALL],
+      [WALL,  FLOOR,            WALL_DESTRUCTIBLE, FLOOR, WALL],
+      [WALL,  SPAWN,            FLOOR,             WALL, WALL],
     ],
   }
 }
@@ -91,7 +99,7 @@ describe('canMonsterEnterTile — capacité can_pass_through_destructible_wall',
     expect(canMonsterEnterTile(makeMap() as never, { x: 0, y: 1 }, ghost)).toBe(false)
   })
 
-  it('bloque un monstre sans la capacité devant un mur destructible', () => {
+  it('bloque un monstre sans la capacité devant un WALL_DESTRUCTIBLE', () => {
     expect(canMonsterEnterTile(makeMap() as never, { x: 2, y: 1 }, normalMonster)).toBe(false)
   })
 
@@ -128,11 +136,11 @@ describe('GhostBotStrategy.decide', () => {
     })
   })
 
-  it('traverse le mur destructible pour aller vers le joueur', () => {
+  it('traverse le WALL_DESTRUCTIBLE pour aller vers le joueur', () => {
     const ghost = createGhost('g1', { x: 1, y: 1 })
     const state = makeState(ghost, [{ id: 'p1', position: { x: 3, y: 1 }, alive: true }])
 
-    // à droite : mur destructible traversable et plus proche du joueur
+    // à droite : WALL_DESTRUCTIBLE traversable et plus proche du joueur
     expect(GhostBotStrategy.decide(state, 'g1').direction).toBe('right')
   })
 
