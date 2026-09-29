@@ -50,14 +50,8 @@
     .map-wrapper {
       display: inline-block;
 
-      /*
-        IMPORTANT :
-        cette bordure représente la limite extérieure
-        de la GameMap.
-
-        Elle ne fait PAS partie de tiles[][].
-      */
-      border: 8px solid #333;
+      /* Cadre décoratif : les murs sont les cases WALL de la grille. */
+      border: 1px solid #ccc;
 
       padding: 4px;
       background: #ddd;
@@ -96,7 +90,7 @@
 
     /*
       WALL
-      Mur fixe situé À L'INTÉRIEUR de la carte.
+      Mur indestructible, sur le pourtour ou à l’intérieur de la grille.
     */
     .wall {
       background: #555;
@@ -105,7 +99,7 @@
     }
 
     /*
-      DESTRUCTIBLE
+      WALL_DESTRUCTIBLE
       Bloc cassable.
     */
     .destructible {
@@ -117,8 +111,7 @@
     /*
       SPAWN
 
-      Visuellement différent,
-      mais le terrain sous le spawn reste FLOOR.
+      Case de départ : sa valeur dans tiles[y][x] est SPAWN.
     */
     .spawn {
       background: #3182ce;
@@ -237,26 +230,9 @@
 
   <div class="intro">
 
-    <strong>Objectif de cette première version :</strong>
-
-    <p>
-      Nous ne cherchons pas encore à générer automatiquement les cartes.
-      Nous voulons uniquement définir une structure simple et commune
-      que les autres équipes pourront utiliser.
-    </p>
-
-    <p>
-      La carte doit donc seulement définir :
-    </p>
-
-    <ul>
-      <li>sa largeur ;</li>
-      <li>sa hauteur ;</li>
-      <li>les types de terrain ;</li>
-      <li>les obstacles ;</li>
-      <li>les positions de départ.</li>
-    </ul>
-
+    <strong>État actuel du prototype</strong>
+    <p>Cette page est un prototype HTML autonome, aligné sur le contrat partagé de main dans <code>types/Map.ts</code>. Elle présente une carte fixe 10 × 10 avec quatre cases SPAWN à titre d'exemple.</p>
+    <p>Elle ne pilote pas les personnages et ne définit pas leur mode de déplacement. Elle fournit une illustration de width, height, tiles[][] et spawnPoints[].</p>
   </div>
 
 
@@ -272,8 +248,7 @@
   </p>
 
   <p>
-    La bordure noire autour de la grille représente uniquement
-    la <strong>limite extérieure de la carte</strong>.
+    Les cases du pourtour sont des <strong>WALL</strong> et font partie de la grille 10 × 10.
   </p>
 
   <div class="map-wrapper">
@@ -289,10 +264,6 @@
 
   <div class="legend">
 
-    <div class="legend-item">
-      <div class="swatch" style="background:#333;"></div>
-      Bordure extérieure
-    </div>
 
     <div class="legend-item">
       <div class="swatch" style="background:#dfe9c8;"></div>
@@ -306,12 +277,12 @@
 
     <div class="legend-item">
       <div class="swatch" style="background:#d99028;"></div>
-      DESTRUCTIBLE
+      WALL_DESTRUCTIBLE
     </div>
 
     <div class="legend-item">
       <div class="swatch" style="background:#3182ce;"></div>
-      SpawnPoint
+      SPAWN
     </div>
 
   </div>
@@ -321,37 +292,12 @@
        BORDURE
        ============================ -->
 
-  <h2>2. La bordure extérieure</h2>
-
-  <p>
-    La bordure extérieure sert uniquement à délimiter la zone de jeu.
-  </p>
-
-  <div class="important">
-
-    <strong>La bordure n'est pas une case de la grille.</strong>
-
-    <p>
-      Elle correspond simplement aux limites définies par
-      <code>width</code> et <code>height</code>.
-    </p>
-
-  </div>
-
-  <p>
-    Par exemple :
-  </p>
-
-  <pre>
-0 <= x < width
-0 <= y < height
-  </pre>
-
-  <p>
-    Si une position sort de ces limites,
-    elle se trouve hors de la carte.
-  </p>
-
+  <h2>2. Les murs de bordure</h2>
+  <p>Dans cette démonstration, les cases du pourtour sont des WALL et font partie de tiles[][]. Une carte 10 × 10 inclut donc ses murs de bordure dans ces dimensions.</p>
+  <p>GameMap n'impose pas à lui seul ce placement. Cette démo suit le placement fixe du generateMap() introduit par la PR #33.</p>
+  <p>Le cadre CSS est décoratif. Une position est hors de la carte si elle ne respecte pas :</p>
+  <pre>0 &lt;= x &lt; width
+0 &lt;= y &lt; height</pre>
 
   <!-- ============================
        TYPES
@@ -360,7 +306,7 @@
   <h2>3. Types de terrain</h2>
 
   <p>
-    Pour la première version, trois types de terrain suffisent.
+    Le contrat actuel définit quatre types de case dans TileType.
   </p>
 
   <table>
@@ -385,18 +331,24 @@
 
       <tr>
         <td><code>WALL</code></td>
-        <td>Obstacle fixe à l'intérieur de la carte</td>
+        <td>Mur indestructible dans la grille</td>
         <td>Non</td>
         <td>Non</td>
       </tr>
 
       <tr>
-        <td><code>DESTRUCTIBLE</code></td>
+        <td><code>WALL_DESTRUCTIBLE</code></td>
         <td>Bloc pouvant être détruit</td>
         <td>Non</td>
         <td>Oui</td>
       </tr>
 
+      <tr>
+        <td><code>SPAWN</code></td>
+        <td>Case de départ</td>
+        <td>Oui</td>
+        <td>Non</td>
+      </tr>
     </tbody>
 
   </table>
@@ -430,49 +382,16 @@
        SPAWN
        ============================ -->
 
-  <h2>5. Les SpawnPoints</h2>
-
-  <p>
-    Un spawn indique simplement la position où un joueur
-    ou un ennemi apparaît au début de la partie.
-  </p>
-
-  <div class="important">
-
-    <strong>SPAWN n'est pas un type de terrain.</strong>
-
-    <p>
-      La case située sous le joueur reste une case
-      <code>FLOOR</code>.
-    </p>
-
-  </div>
-
-  <p>
-    Par exemple :
-  </p>
-
-  <pre>
-spawnPoints = [
-    (1, 1),
-    (8, 8)
-]
-  </pre>
-
-  <p>
-    Cela signifie :
-  </p>
-
-  <pre>
-tiles[1][1] = FLOOR
-tiles[8][8] = FLOOR
-  </pre>
-
-  <p>
-    mais ces positions sont également enregistrées
-    comme points d'apparition.
-  </p>
-
+  <h2>5. Les cases SPAWN et spawnPoints</h2>
+  <p>Dans le contrat TypeScript actuel, SPAWN est une valeur de TileType. Une case de départ contient donc SPAWN dans tiles[y][x]. Le Core la considère comme traversable.</p>
+  <p>spawnPoints rassemble les coordonnées de ces cases ; il ne contient pas les personnages et ne précise pas leur attribution.</p>
+  <pre>spawnPoints = [
+  { x: 1, y: 1 },
+  { x: 8, y: 1 },
+  { x: 1, y: 8 },
+  { x: 8, y: 8 }
+];</pre>
+  <p>Ces coordonnées sont déduites des cases SPAWN. Si ces cases changent, la liste doit être recalculée. Quatre spawns est le choix de cet exemple, pas une règle définitive sur le nombre de personnages.</p>
 
   <!-- ============================
        COORDONNEES
@@ -489,7 +408,7 @@ tiles[8][8] = FLOOR
   </div>
 
   <p>
-    Convention proposée :
+    Convention du contrat partagé :
   </p>
 
   <ul>
@@ -511,7 +430,7 @@ tiles[y][x]
        STRUCTURE LOGIQUE
        ============================ -->
 
-  <h2>7. Structure logique proposée</h2>
+  <h2>7. Structure logique actuelle</h2>
 
   <p>
     La structure peut être représentée simplement comme ceci :
@@ -528,80 +447,23 @@ GameMap
 │     │
 │     ├── FLOOR
 │     ├── WALL
-│     └── DESTRUCTIBLE
+│     ├── WALL_DESTRUCTIBLE
+│     └── SPAWN
 │
 └── spawnPoints[]
   </pre>
 
 
-  <!-- ============================
-       EXEMPLE JAVA
-       ============================ -->
+  <!-- Exemple affiché uniquement ; le navigateur n'exécute pas ce TypeScript. -->
+  <h2>8. Exemple TypeScript utilisant les types partagés</h2>
+  <pre>import { TileType, type GameMap } from '../../types/Map';
+import { createEmptyMap, findSpawnPoints } from './grid';
 
-  <h2>8. Exemple possible en Java</h2>
+const map: GameMap = createEmptyMap(10, 10);
 
-  <p>
-    Le langage final peut être adapté selon les choix du projet.
-    Voici simplement un exemple de représentation en Java.
-  </p>
-
-  <pre>
-public enum TileType {
-    FLOOR,
-    WALL,
-    DESTRUCTIBLE
-}
-  </pre>
-
-
-  <pre>
-public class Position {
-
-    private int x;
-    private int y;
-
-    public Position(int x, int y) {
-        this.x = x;
-        this.y = y;
-    }
-
-    public int getX() {
-        return x;
-    }
-
-    public int getY() {
-        return y;
-    }
-}
-  </pre>
-
-
-  <pre>
-import java.util.List;
-
-public class GameMap {
-
-    private int width;
-    private int height;
-
-    private TileType[][] tiles;
-
-    private List&lt;Position&gt; spawnPoints;
-
-    public GameMap(
-        int width,
-        int height,
-        TileType[][] tiles,
-        List&lt;Position&gt; spawnPoints
-    ) {
-        this.width = width;
-        this.height = height;
-        this.tiles = tiles;
-        this.spawnPoints = spawnPoints;
-    }
-}
-  </pre>
-
+map.tiles[1][1] = TileType.SPAWN;
+map.spawnPoints = findSpawnPoints(map.tiles);</pre>
+  <p>Cet extrait montre la relation entre tiles et spawnPoints ; il ne construit pas toute la carte de démonstration. Les imports correspondent à un fichier TypeScript placé dans src/generation. Les types partagés restent définis dans types/Map.ts : il ne faut pas les redéfinir.</p>
 
   <!-- ============================
        RESPONSABILITES
@@ -613,7 +475,7 @@ public class GameMap {
     <li>la taille de la carte ;</li>
     <li>la grille ;</li>
     <li>les cases FLOOR ;</li>
-    <li>les murs fixes internes ;</li>
+    <li>les murs indestructibles de la grille ;</li>
     <li>les blocs destructibles ;</li>
     <li>les positions de spawn.</li>
   </ul>
@@ -674,7 +536,7 @@ public class GameMap {
         <td>Bombs / Objects</td>
 
         <td>
-          Peut distinguer les WALL des DESTRUCTIBLE
+          Peut distinguer les WALL des WALL_DESTRUCTIBLE
           lorsqu'une explosion est calculée.
         </td>
       </tr>
@@ -720,72 +582,15 @@ public class GameMap {
        POURQUOI STATIQUE
        ============================ -->
 
-  <h2>13. Pourquoi commencer avec une carte statique ?</h2>
-
-  <p>
-    Cette carte est volontairement simple et fixe.
-  </p>
-
-  <p>
-    Elle permet aux autres équipes de commencer immédiatement
-    leur travail sans attendre le développement des algorithmes
-    de génération.
-  </p>
-
-  <p>
-    Plus tard, Generation / Maps pourra remplacer cette carte
-    par une carte produite automatiquement avec :
-  </p>
-
-  <ul>
-    <li>génération aléatoire ;</li>
-    <li>DFS ;</li>
-    <li>Prim ;</li>
-    <li>seed ;</li>
-    <li>différents niveaux de difficulté ;</li>
-    <li>validation de l'accessibilité.</li>
-  </ul>
-
-  <p>
-    Le format <strong>GameMap</strong> pourra cependant rester le même.
-  </p>
-
-
-  <!-- ============================
-       POINTS A VALIDER
-       ============================ -->
-
+  <h2>13. Actuel et prévu pour plus tard</h2>
+  <p><strong>Actuel :</strong> une démonstration fixe, sans génération aléatoire, suivant le contrat GameMap présent sur main. Le JavaScript de cette page affiche seulement les données de la démo.</p>
+  <p><strong>Prévu pour plus tard :</strong> génération procédurale, seed, difficulté et validation de l'accessibilité. Ces fonctionnalités ne sont pas implémentées dans cette page. Leur détail reste à coordonner avec l'équipe.</p>
   <h2>14. Points à valider avec les autres équipes</h2>
-
   <ul>
-    <li>
-      Quelle taille de référence utiliser :
-      10 × 10, 13 × 11 ou une autre taille ?
-    </li>
-
-    <li>
-      Les trois types
-      <code>FLOOR</code>,
-      <code>WALL</code> et
-      <code>DESTRUCTIBLE</code>
-      suffisent-ils pour commencer ?
-    </li>
-
-    <li>
-      Est-ce que les spawnPoints restent séparés des types de terrain ?
-    </li>
-
-    <li>
-      Les murs extérieurs sont-ils bien considérés comme
-      la limite de la carte plutôt que comme des cases ?
-    </li>
-
-    <li>
-      Une autre équipe a-t-elle besoin d'une information supplémentaire
-      dans GameMap dès maintenant ?
-    </li>
+    <li>Quelles dimensions de référence utiliser pour le jeu ?</li>
+    <li>Combien de spawns prévoir et comment les attribuer aux personnages ?</li>
+    <li>Quels besoins supplémentaires les autres équipes ont-elles envers Maps ?</li>
   </ul>
-
 
 </div>
 
@@ -795,128 +600,48 @@ public class GameMap {
      ============================ -->
 
 <script>
-
-  /*
-    La grille ci-dessous contient UNIQUEMENT
-    les cases intérieures de la GameMap.
-
-    La bordure extérieure est dessinée en CSS
-    par .map-wrapper.
-  */
-
-  const mapData = [
-
-    ["FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR"],
-
-    ["FLOOR", "FLOOR", "FLOOR", "DESTRUCTIBLE", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR"],
-
-    ["FLOOR", "FLOOR", "WALL", "FLOOR", "FLOOR", "FLOOR", "WALL", "FLOOR", "FLOOR", "FLOOR"],
-
-    ["FLOOR", "FLOOR", "FLOOR", "FLOOR", "DESTRUCTIBLE", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR"],
-
-    ["FLOOR", "WALL", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "WALL", "FLOOR", "FLOOR"],
-
-    ["FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR"],
-
-    ["FLOOR", "FLOOR", "WALL", "FLOOR", "DESTRUCTIBLE", "FLOOR", "FLOOR", "WALL", "FLOOR", "FLOOR"],
-
-    ["FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR"],
-
-    ["FLOOR", "FLOOR", "FLOOR", "DESTRUCTIBLE", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR"],
-
-    ["FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR", "FLOOR"]
-
+  // Démonstration fixe reprenant les valeurs du contrat TypeScript.
+  // Les types partagés restent définis dans types/Map.ts.
+  const tiles = [
+    ["WALL","WALL","WALL","WALL","WALL","WALL","WALL","WALL","WALL","WALL"],
+    ["WALL","SPAWN","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","SPAWN","WALL"],
+    ["WALL","FLOOR","FLOOR","FLOOR","WALL_DESTRUCTIBLE","FLOOR","FLOOR","FLOOR","FLOOR","WALL"],
+    ["WALL","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","WALL"],
+    ["WALL","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","WALL"],
+    ["WALL","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","WALL"],
+    ["WALL","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","WALL_DESTRUCTIBLE","FLOOR","FLOOR","WALL"],
+    ["WALL","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","WALL"],
+    ["WALL","SPAWN","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","FLOOR","SPAWN","WALL"],
+    ["WALL","WALL","WALL","WALL","WALL","WALL","WALL","WALL","WALL","WALL"]
   ];
+  const map = { width: 10, height: 10, tiles, spawnPoints: [] };
 
-
-  /*
-    Les spawns sont séparés du terrain.
-  */
-
-  const spawnPoints = [
-
-    { x: 0, y: 0 },
-
-    { x: 9, y: 9 }
-
-  ];
-
-
-  const mapElement = document.getElementById("map");
-
-
-  for (let y = 0; y < mapData.length; y++) {
-
-    for (let x = 0; x < mapData[y].length; x++) {
-
-      const tile = document.createElement("div");
-
-      tile.classList.add("tile");
-
-
-      /*
-        Vérifie si la position correspond
-        à un spawn.
-      */
-
-      const spawn = spawnPoints.some(
-        point => point.x === x && point.y === y
-      );
-
-
-      if (spawn) {
-
-        /*
-          Le terrain reste FLOOR,
-          mais on affiche visuellement P.
-        */
-
-        tile.classList.add("spawn");
-
-        tile.textContent = "P";
-
+  // Calcul local pour ce HTML autonome.
+  // Le module TypeScript dispose déjà de findSpawnPoints() dans grid.ts.
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      if (map.tiles[y][x] === "SPAWN") {
+        map.spawnPoints.push({ x, y });
       }
-
-      else {
-
-        const type = mapData[y][x];
-
-
-        if (type === "WALL") {
-
-          tile.classList.add("wall");
-
-          tile.textContent = "W";
-
-        }
-
-        else if (type === "DESTRUCTIBLE") {
-
-          tile.classList.add("destructible");
-
-          tile.textContent = "X";
-
-        }
-
-        else {
-
-          tile.classList.add("floor");
-
-          tile.textContent = "";
-
-        }
-
-      }
-
-
-      tile.title = `(${x}, ${y})`;
-
-      mapElement.appendChild(tile);
-
     }
-
   }
-
+  const appearance = {
+    FLOOR: { className: "floor", label: "" },
+    WALL: { className: "wall", label: "W" },
+    WALL_DESTRUCTIBLE: { className: "destructible", label: "X" },
+    SPAWN: { className: "spawn", label: "S" }
+  };
+  const mapElement = document.getElementById("map");
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      const type = map.tiles[y][x];
+      const tile = document.createElement("div");
+      tile.classList.add("tile", appearance[type].className);
+      tile.textContent = appearance[type].label;
+      tile.title = type + " (" + x + ", " + y + ")";
+      mapElement.appendChild(tile);
+    }
+  }
 </script>
 
 
