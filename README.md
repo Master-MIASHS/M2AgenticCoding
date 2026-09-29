@@ -118,7 +118,7 @@ Tests unitaires / property / intégration de tous les modules, pipeline CI GitHu
 | Nom — Prénom  | Identifications GitHub (pseudo + mails)                                                         |
 | ------------- | ----------------------------------------------------------------------------------------------- |
 | Chikhi Lounas | `LounasBdldso` — lounadh2.0@gmail.com ; `lounaschk` — lounas.chikhi@hotmail.com (même personne) |
-| Ayoub (nom ?) | `bouyaka34` — 131558411+bouyaka34@users.noreply.github.com                                      |
+| Ayoub Akkouh | `bouyaka34` — 131558411+bouyaka34@users.noreply.github.com                                      |
 
 > **Note** : identifications issues de l'historique git du dépôt (nom + email des auteurs de commits), des profils GitHub et des déclarations dans les discussions — état au 21/09/2026. Les « ? » sont à confirmer.
 >
