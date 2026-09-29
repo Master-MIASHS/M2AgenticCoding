@@ -66,8 +66,8 @@ Source de vérité du jeu : `GameState`, actions (`movePlayer`, `placeBomb`, `ti
 
 Lit le `GameState` et affiche la partie : scènes Phaser, sprites, animations, caméra, input clavier, sons. Signale des intentions (`onPlayerMove`), ne modifie jamais l'état du jeu.
 
-| Nom — Prénom | Identifications GitHub (pseudo + mails)                                                                    |
-| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| Nom — Prénom | Identifications GitHub (pseudo + mails)                                                                    
+| BOUEKE Omer Bokassa | `Bokassa09` — bouekeomerbocassa@gmail.com |
 | BERTHOU Lucas| `Crunch68` — lucas.berthou3@gmail.com                                                                      |
 | Aimane Okha  | `aimaneok` — ayman.okha@gmail.com ; `evoloftgames` — evoloftgames@gmail.com (même personne, identité Git) |
 
@@ -123,6 +123,4 @@ Tests unitaires / property / intégration de tous les modules, pipeline CI GitHu
 | Ayoub Akkouh | `bouyaka34` — 131558411+bouyaka34@users.noreply.github.com                                      |
 
 > **Note** : identifications issues de l'historique git du dépôt (nom + email des auteurs de commits), des profils GitHub et des déclarations dans les discussions — état au 21/09/2026. Les « ? » sont à confirmer.
->
-> - `Bokassa09` : collaborateur du dépôt, aucune activité visible pour l'instant.
 > - Encadrement : Maximilien Servajean (`maximiliense`).
