@@ -2,9 +2,9 @@ import type { Bomb } from '../../types/Bomb';
 import type { Direction } from '../../types/Direction';
 import type { Explosion } from '../../types/Explosion';
 import type { GameState } from '../../types/GameState';
-import { TileType } from '../../types/Map';
 import type { Player } from '../../types/Player';
 import type { Position } from '../../types/Position';
+import { canMoveTo, resolveGameRules } from './rules';
 
 /** Portée par défaut d'une bombe (cases de chaque côté du centre). */
 const BOMB_RANGE = 3;
@@ -20,22 +20,10 @@ const OFFSETS: Record<Direction, Position> = {
 };
 
 /**
- * Une case est marchable si elle est dans les limites de la carte et
- * n'est ni un mur indestructible ni un mur destructible.
- * Une case absente de `tiles` (grille partielle) est considérée marchable.
- */
-function isWalkable(state: GameState, pos: Position): boolean {
-  if (pos.x < 0 || pos.y < 0 || pos.x >= state.map.width || pos.y >= state.map.height) {
-    return false;
-  }
-  const tile = state.map.tiles[pos.y]?.[pos.x];
-  return tile === undefined || tile === TileType.FLOOR || tile === TileType.SPAWN;
-}
-
-/**
  * Déplace un joueur d'une case dans la direction donnée.
  * Retourne l'état inchangé si le joueur n'existe pas, est mort,
- * si la partie est finie ou si la case cible est bloquée.
+ * si la partie est finie ou si la case cible est bloquée. Les collisions
+ * sont définies dans rules.ts.
  */
 export function movePlayer(state: GameState, playerId: string, direction: Direction): GameState {
   const player = state.players.find((p) => p.id === playerId);
@@ -47,13 +35,13 @@ export function movePlayer(state: GameState, playerId: string, direction: Direct
     x: player.position.x + offset.x,
     y: player.position.y + offset.y,
   };
-  if (!isWalkable(state, next)) {
+  if (!canMoveTo(state, playerId, next)) {
     return state;
   }
   const players: Player[] = state.players.map((p) =>
     p.id === playerId ? { ...p, position: next, direction } : p,
   );
-  return { ...state, players };
+  return resolveGameRules({ ...state, players });
 }
 
 /**
@@ -99,5 +87,5 @@ export function tick(state: GameState): GameState {
       remaining.push({ ...bomb, timer: bomb.timer - 1 });
     }
   }
-  return { ...state, bombs: remaining, explosions };
+  return resolveGameRules({ ...state, bombs: remaining, explosions });
 }
