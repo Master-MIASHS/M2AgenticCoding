@@ -11,10 +11,6 @@ export default [
       parserOptions: {
         parser: typescript.parser,
       },
-    // Sans ça, <script lang="ts"> des .svelte est parsé en JS et `interface` plante.
-    files: ['**/*.svelte'],
-    languageOptions: {
-      parserOptions: { parser: typescript.parser },
     },
   },
   {
