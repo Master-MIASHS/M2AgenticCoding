@@ -1,17 +1,15 @@
-import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig } from 'vitest/config'
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { defineConfig } from "vitest/config";
 
-// NOTE (Testing/Integration/CI) : config minimale pour tester les composants
-// Svelte 5 sous Vitest (plugin svelte + DOM + résolution client de `svelte`).
-// Ajoutée par le lot `feat/home-shell` faute de config existante ; à reprendre /
-// étendre par l'équipe Testing/CI si besoin (setup files, coverage, projects...).
 export default defineConfig({
   plugins: [svelte()],
   resolve: {
-    conditions: ['browser'],
+    // Vitest résout node_modules avec les conditions Node (pas 'browser'),
+    // ce qui chargerait le build SSR de Svelte (pas de mount()). On ajoute
+    // la condition 'browser' pour obtenir le build client.
+    conditions: ["browser"],
   },
   test: {
-    environment: 'jsdom',
-    include: ['src/**/*.{test,spec}.ts', 'tests/**/*.{test,spec}.ts'],
+    globals: true,
   },
-})
+});
