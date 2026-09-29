@@ -59,8 +59,8 @@ Source de vérité du jeu : `GameState`, actions (`movePlayer`, `placeBomb`, `ti
 | Nom — Prénom     | Identifications GitHub (pseudo + mails) |
 | ---------------- | --------------------------------------- |
 | ARDACHAM Mahamat | `mahamatarda` — justarda33@gmail.com    |
-| Ilyass (nom ?)   | `ilyaselb34`— elbj.ilyas@gmail.com      |
-| (nom ?)          | `drikomak` — drikomak@gmail.com         |
+| Ilyas El Boujadaini   | `ilyaselb34` -  elbj.ilyas@gmail.com |
+| Idriss Makroum   | `drikomak` — drikomak@gmail.com         |
 
 ### 2. Phaser / Rendering — `src/render/`
 
@@ -80,16 +80,18 @@ Génération procédurale des cartes (random, DFS/backtracking, Prim, automates 
 | NDIAYE Moustapha | `tafisko57` — taphandiaye570@gmail.com   |
 | Laasili Omia     | `omialaasili` — laasiliomia@gmail.com    |
 | Ahamada Anziza   | `anzizaahmd` — anziza.ahamada1@gmail.com |
+| Mouhoub Akil | `akilmhb-eng` — akilmhb@gmail.com |
 
 ### 4. Characters — `src/characters/`
 
 Modèle des personnages (position, direction, vitesse, état), mouvement et statistiques. Aucun `Phaser.Sprite` ici — le lien passe par le `CharacterRenderer` côté Rendering.
 
+
 | Nom — Prénom          | Identifications GitHub (pseudo + mails)                    |
 | --------------------- | ---------------------------------------------------------- |
 | El Alaoui Youssef     | `YoussefElAlaoui10`                                        |
 | Gomis Mélanie         | `Melanie-Gomis` — melanie.gomis@etu.univ-montp3.fr         |
-| Yanis (nom ?)         | `yanis624`                                                 |
+| Yanis Bencharif       | `yanis624`                              |
 
 ### 5. Bombs / Objects — `src/objects/`
 
@@ -98,7 +100,7 @@ Bombes, explosions, chaînes d'explosions, blocs destructibles et bonus. Travail
 | Nom — Prénom             | Identifications GitHub (pseudo + mails)                 |
 | ------------------------ | ------------------------------------------------------- |
 | Ruiz Maximiliano         | `Ruiz-Maximiliano`                                      |
-| Romaner Clement                 | `Clemroro` — 62404393+Clemroro@users.noreply.github.com |
+| Romanet Clement          | `Clemroro` — 62404393+Clemroro@users.noreply.github.com |
 | (nom ?)                  | `CedAndreww`                                            |
 
 ### 6. Svelte / Application — `src/app/`
