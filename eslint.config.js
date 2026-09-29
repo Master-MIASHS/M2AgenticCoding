@@ -6,6 +6,14 @@ export default [
   ...typescript.configs.recommended,
   ...svelte.configs['flat/recommended'],
   {
+    files: ['**/*.svelte'],
+    languageOptions: {
+      parserOptions: {
+        parser: typescript.parser,
+      },
+    },
+  },
+  {
     rules: {
       // Ajoutez vos règles personnalisées ici
     }
