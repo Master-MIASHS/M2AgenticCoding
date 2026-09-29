@@ -86,10 +86,11 @@ Génération procédurale des cartes (random, DFS/backtracking, Prim, automates 
 
 Modèle des personnages (position, direction, vitesse, état), mouvement et statistiques. Aucun `Phaser.Sprite` ici — le lien passe par le `CharacterRenderer` côté Rendering.
 
-| Nom — Prénom          | Identifications GitHub (pseudo + mails) |
-| --------------------- | --------------------------------------- |
-| El Alaoui Youssef     | `YoussefElAlaoui10`                     |
-| Gomis Melanie (nom ?) | `Melanie-Gomis`                         |
+
+| Nom — Prénom          | Identifications GitHub (pseudo + mails)                    |
+| --------------------- | ---------------------------------------------------------- |
+| El Alaoui Youssef     | `YoussefElAlaoui10`                                        |
+| Gomis Mélanie         | `Melanie-Gomis` — melanie.gomis@etu.univ-montp3.fr         |
 | Yanis Bencharif       | `yanis624`                              |
 
 ### 5. Bombs / Objects — `src/objects/`
@@ -99,7 +100,7 @@ Bombes, explosions, chaînes d'explosions, blocs destructibles et bonus. Travail
 | Nom — Prénom             | Identifications GitHub (pseudo + mails)                 |
 | ------------------------ | ------------------------------------------------------- |
 | Ruiz Maximiliano         | `Ruiz-Maximiliano`                                      |
-| Romaner Clement                 | `Clemroro` — 62404393+Clemroro@users.noreply.github.com |
+| Romanet Clement          | `Clemroro` — 62404393+Clemroro@users.noreply.github.com |
 | (nom ?)                  | `CedAndreww`                                            |
 
 ### 6. Svelte / Application — `src/app/`
