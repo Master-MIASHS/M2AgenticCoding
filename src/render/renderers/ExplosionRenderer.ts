@@ -2,7 +2,7 @@ import type Phaser from 'phaser'
 import type { Explosion } from '../../../types/Explosion'
 import type { GameMap } from '../../../types/Map'
 import type { Position } from '../../../types/Position'
-import { approximateExplosionCells } from '../adapters/explosionCells'
+import { cellsHitByExplosion } from './explosionCells'
 import { layoutExplosion, type ExplosionSegmentKind } from './explosionLayout'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
 import { usePixelArtFiltering } from './pixelArt'
@@ -34,9 +34,9 @@ const DEFAULT_DEPTH = 6
 /** Champs de types/Explosion.ts lus par le rendu, et les cases touchées si elles sont fournies. */
 export type RenderableExplosion = Readonly<Pick<Explosion, 'id' | 'position' | 'range'>> & {
   /**
-   * Cases réellement touchées, centre inclus.
-   * TODO(Core/Rules, Bombs/Objects) : champ demandé, absent de types/Explosion.ts
-   * pour l'instant ; tant qu'il manque, les cases sont calculées par `resolveCells`.
+   * Cases réellement touchées, centre inclus, si le Core les fournit un jour
+   * (champ proposé, absent de types/Explosion.ts). À défaut, elles sont obtenues
+   * par `resolveCells`.
    */
   readonly cells?: readonly Position[]
 }
@@ -45,23 +45,20 @@ export type RenderableExplosion = Readonly<Pick<Explosion, 'id' | 'position' | '
 export interface ExplosionRenderState {
   readonly explosions: readonly RenderableExplosion[]
   /** Carte courante, transmise à `resolveCells`. */
-  readonly map?: GameMap
+  readonly map: GameMap
 }
 
 /** Donne les cases touchées par une explosion qui ne les fournit pas. */
 export type ExplosionCellsResolver = (
   explosion: RenderableExplosion,
-  map: GameMap | undefined,
+  map: GameMap,
 ) => readonly Position[]
 
 export interface ExplosionRendererOptions {
   readonly textureKey?: string
   readonly tileSize?: number
   readonly depth?: number
-  /**
-   * Par défaut, l'adaptateur temporaire approximateExplosionCells (croix sans murs).
-   * Dès que le Core exposera sa propre règle, la brancher ici.
-   */
+  /** Par défaut, la règle du Core (isHitByExplosion), consultée case par case. */
   readonly resolveCells?: ExplosionCellsResolver
   /** Délai entre l'embrasement de deux cases successives, en ms. */
   readonly propagationDelayMs?: number
@@ -129,7 +126,7 @@ export class ExplosionRenderer {
     this.textureKey = options.textureKey ?? EXPLOSION_TEXTURE_KEY
     this.tileSize = options.tileSize ?? DEFAULT_TILE_SIZE
     this.depth = options.depth ?? DEFAULT_DEPTH
-    this.resolveCells = options.resolveCells ?? approximateExplosionCells
+    this.resolveCells = options.resolveCells ?? cellsHitByExplosion
     this.propagationDelayMs = options.propagationDelayMs ?? 35
     this.dissipationDurationMs = options.dissipationDurationMs ?? 360
 
@@ -181,7 +178,7 @@ export class ExplosionRenderer {
 
   private createExplosion(
     explosion: RenderableExplosion,
-    map: GameMap | undefined,
+    map: GameMap,
     now: number,
   ): RenderedExplosion {
     const cells = explosion.cells ?? this.resolveCells(explosion, map)
