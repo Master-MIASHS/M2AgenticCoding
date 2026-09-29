@@ -13,13 +13,17 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { drawBombSheet } from './bomb.mjs'
 import { preview } from './draw.mjs'
+import { drawExplosionSheet } from './explosion.mjs'
 import { encodePng } from './png.mjs'
 
 const ASSETS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../../public/assets')
 const PREVIEW_DIR = join(tmpdir(), 'boom-sprites-preview')
 const PREVIEW_SCALE = 8
 
-const SHEETS = [{ file: 'bomb.png', draw: drawBombSheet }]
+const SHEETS = [
+  { file: 'bomb.png', draw: drawBombSheet },
+  { file: 'explosion.png', draw: drawExplosionSheet },
+]
 
 const withPreview = process.argv.includes('--preview')
 if (withPreview) {
