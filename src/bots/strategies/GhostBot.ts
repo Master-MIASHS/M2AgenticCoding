@@ -26,8 +26,8 @@
  * ============================================================
  */
 
-import { GameMap, Tile, TileType } from "../../types/Map";
-import { Position } from "../../types/Position";
+import { GameMap, Tile, TileType } from "../../../types/Map";
+import { Position } from "../../../types/Position";
 
 /* ============================================================
  * 1. TYPES DE SUPPORT (hypothèse Game Core)
@@ -145,7 +145,7 @@ export function canMonsterEnterTile(
   switch (tile) {
     case TileType.WALL:
       return false;
-    case TileType.DESTRUCTIBLE:
+    case TileType.WALL_DESTRUCTIBLE:
       return canPassThroughDestructibleWalls(monster as Monster);
     case TileType.FLOOR:
     case TileType.SPAWN:
