@@ -80,6 +80,7 @@ Génération procédurale des cartes (random, DFS/backtracking, Prim, automates 
 | NDIAYE Moustapha | `tafisko57` — taphandiaye570@gmail.com   |
 | Laasili Omia     | `omialaasili` — laasiliomia@gmail.com    |
 | Ahamada Anziza   | `anzizaahmd` — anziza.ahamada1@gmail.com |
+| Mouhoub Akil | `akilmhb-eng` — akilmhb@gmail.com |
 
 ### 4. Characters — `src/characters/`
 
