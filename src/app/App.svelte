@@ -34,10 +34,9 @@
     screen = 'game'
   }
 
-  // Signature alignée sur le contrat réel de <BomberGame> (retour Lot C, feat/hud-bombergame) :
-  // onGameOver?: (winnerId: string | null) => void. winnerId n'est pas encore
-  // exploité ici (pas d'écran de victoire) mais accepté pour matcher le contrat.
-  function endGame(winnerId: string | null): void {
+  // Compatible avec onGameOver?: (winnerId: string | null) => void de <BomberGame> ;
+  // winnerId sera lu quand l'écran de victoire existera.
+  function endGame(): void {
     screen = 'lobby'
   }
 </script>
@@ -72,7 +71,7 @@
     <h1 class="dev-title">Partie en cours</h1>
     <p class="dev-note">Rendu fourni par le lot <code>feat/hud-bombergame</code>.</p>
     <pre class="panel dev-config">{JSON.stringify(gameConfig, null, 2)}</pre>
-    <button class="btn btn--secondary" type="button" onclick={() => endGame(null)}>Fin de partie</button>
+    <button class="btn btn--secondary" type="button" onclick={() => endGame()}>Fin de partie</button>
   </main>
 {/if}
 
