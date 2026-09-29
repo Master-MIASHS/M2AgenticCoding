@@ -3,6 +3,12 @@
   L'intégration avec App.svelte sera réalisée dans le lot Accueil + navigation.
 -->
 <script lang="ts">
+  type Props = {
+    onStart?: (config: { levelId: string; playerCount: 1 | 2 }) => void;
+  };
+
+  let { onStart = () => undefined }: Props = $props();
+
   type Level = {
     id: string;
     name: string;
@@ -33,9 +39,9 @@
 
   const playerCounts = [1, 2] as const;
 
-  let selectedLevel = levels[0].id;
-  let selectedPlayerCount: (typeof playerCounts)[number] = playerCounts[0];
-  let isReady = false;
+  let selectedLevel = $state(levels[0].id);
+  let selectedPlayerCount = $state<1 | 2>(1);
+  let isReady = $state(false);
 
   function getSelectedLevel(): Level {
     return levels.find((level) => level.id === selectedLevel) ?? levels[0];
@@ -47,6 +53,7 @@
 
   function handleStart(): void {
     isReady = true;
+    onStart({ levelId: selectedLevel, playerCount: selectedPlayerCount });
   }
 </script>
 
@@ -132,7 +139,7 @@
         </div>
       </dl>
 
-      <button class="lobby__start" type="button" onclick={handleStart}>Lancer la partie</button>
+      <button class="lobby__start" type="button" onclick={handleStart}>Démarrer la partie</button>
 
       {#if isReady}
         <p class="lobby__ready" role="status">Configuration prête.</p>
