@@ -99,7 +99,7 @@ Bombes, explosions, chaînes d'explosions, blocs destructibles et bonus. Travail
 | Nom — Prénom             | Identifications GitHub (pseudo + mails)                 |
 | ------------------------ | ------------------------------------------------------- |
 | Ruiz Maximiliano         | `Ruiz-Maximiliano`                                      |
-| Romaner Clement                 | `Clemroro` — 62404393+Clemroro@users.noreply.github.com |
+| Romanet Clement          | `Clemroro` — 62404393+Clemroro@users.noreply.github.com |
 | (nom ?)                  | `CedAndreww`                                            |
 
 ### 6. Svelte / Application — `src/app/`
