@@ -13,4 +13,4 @@ usage() {
 require_gh
 parse_repo_args "$@"
 gh api "repos/$OWNER/$REPO/pulls?state=all&per_page=$LIMIT" \
-  --jq ".[] | $(login_jq_filter '.user.login') | {number, title, state, head: .head.ref, created_at, merged_at}"
+  --jq ".[] | $(login_jq_filter '.user.login') | {number, title, state, user: .user.login, head: .head.ref, created_at, merged_at}"

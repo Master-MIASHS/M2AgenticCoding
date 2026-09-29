@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyMap } from '../../generation/grid';
 import { TileType } from '../../../types/Map';
 import type { GameState } from '../../../types/GameState';
-import { GameStatus } from '../../../types/GameState';
 import { movePlayer } from '../actions';
 
 function createState(): GameState {
@@ -12,16 +11,14 @@ function createState(): GameState {
       {
         id: 'player-1',
         position: { x: 1, y: 1 },
-        direction: 'DOWN',
+        direction: 'down',
         speed: 1,
         alive: true,
-        bombCount: 1,
-        bombRange: 2,
       },
     ],
     bombs: [],
     explosions: [],
-    status: GameStatus.RUNNING,
+    status: 'playing',
   };
 }
 
@@ -29,11 +26,11 @@ describe('movePlayer', () => {
   it('moves an alive player and updates its direction immutably', () => {
     const state = createState();
 
-    const nextState = movePlayer(state, 'player-1', 'RIGHT');
+    const nextState = movePlayer(state, 'player-1', 'right');
 
     expect(nextState.players[0]).toMatchObject({
       position: { x: 2, y: 1 },
-      direction: 'RIGHT',
+      direction: 'right',
     });
     expect(state.players[0].position).toEqual({ x: 1, y: 1 });
     expect(nextState).not.toBe(state);
@@ -45,8 +42,8 @@ describe('movePlayer', () => {
     const edgeState = createState();
     edgeState.players[0].position = { x: 0, y: 0 };
 
-    const blockedByWall = movePlayer(state, 'player-1', 'RIGHT');
-    const blockedByBounds = movePlayer(edgeState, 'player-1', 'UP');
+    const blockedByWall = movePlayer(state, 'player-1', 'right');
+    const blockedByBounds = movePlayer(edgeState, 'player-1', 'up');
 
     expect(blockedByWall).toBe(state);
     expect(blockedByBounds).toBe(edgeState);
@@ -56,7 +53,7 @@ describe('movePlayer', () => {
     const state = createState();
     state.players[0].alive = false;
 
-    expect(movePlayer(state, 'player-1', 'RIGHT')).toBe(state);
-    expect(movePlayer(state, 'missing-player', 'RIGHT')).toBe(state);
+    expect(movePlayer(state, 'player-1', 'right')).toBe(state);
+    expect(movePlayer(state, 'missing-player', 'right')).toBe(state);
   });
 });

@@ -1,8 +1,11 @@
-import type { Position } from "./Position";
+import type { Position } from './Position';
 
+/**
+ * Explosion produite par tick() quand une bombe atteint timer 0.
+ * Transitoire : elle ne survit qu'au tick courant (voir core/actions).
+ */
 export interface Explosion {
   id: string;
-  bombId: string;
-  cells: Position[];
-  remaining: number;
+  position: Position;
+  range: number;
 }

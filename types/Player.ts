@@ -2,7 +2,9 @@ import type { Direction } from './Direction';
 import type { Position } from './Position';
 
 /**
- * État logique d'un joueur, indépendant de Svelte et de Phaser.
+ * Joueur : position, direction, vitesse et état de vie.
+ * Modèle pur — aucun Phaser.Sprite ici, le lien passe par le
+ * CharacterRenderer côté Rendering.
  */
 export interface Player {
   id: string;
@@ -10,6 +12,4 @@ export interface Player {
   direction: Direction;
   speed: number;
   alive: boolean;
-  bombCount: number;
-  bombRange: number;
 }

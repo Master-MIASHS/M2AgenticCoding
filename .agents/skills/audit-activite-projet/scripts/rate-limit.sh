@@ -14,4 +14,4 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   exit 0
 fi
 require_gh
-gh api rate_limit --jq '.resources | {core: {limit, remaining}, search: {limit, remaining}, graphql: {limit, remaining}}'
+gh api rate_limit --jq '.resources | {core: (.core | {limit, remaining}), search: (.search | {limit, remaining}), graphql: (.graphql | {limit, remaining})}'

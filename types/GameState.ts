@@ -1,18 +1,15 @@
-import type { GameMap } from './Map';
-import type { Player } from './Player';
 import type { Bomb } from './Bomb';
 import type { Explosion } from './Explosion';
+import type { GameMap } from './Map';
+import type { Player } from './Player';
 
-export enum GameStatus {
-  WAITING = 'WAITING',
-  RUNNING = 'RUNNING',
-  GAME_OVER = 'GAME_OVER',
-}
+/** Statut global de la partie. */
+export type GameStatus = 'playing' | 'won' | 'lost';
 
 /**
- * État complet du jeu à un instant donné — la seule source de vérité.
- * Fichier partagé (Phase 0) : toutes les équipes lisent GameState,
- * seule l'équipe Core/Rules le modifie (via les actions de core/actions.ts).
+ * État global de la partie — la source de vérité du jeu.
+ * Toutes les équipes consomment cet état ; seule l'équipe Core/Rules
+ * est autorisée à le modifier (via les actions de src/core/).
  */
 export interface GameState {
   map: GameMap;

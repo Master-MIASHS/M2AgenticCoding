@@ -1,7 +1,6 @@
 /**
- * Direction logique d'un joueur sur la grille.
- *
- * Le Core raisonne en déplacements cardinaux discrets ; le rendu pourra
- * ensuite traduire ces valeurs en contrôles ou animations Phaser.
+ * Directions de déplacement sur la grille.
+ * Fichier partagé (Phase 0) : toutes les équipes importent ce type,
+ * personne ne le redéfinit de son côté.
  */
-export type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
+export type Direction = 'up' | 'right' | 'down' | 'left';

@@ -18,4 +18,6 @@ if [[ -z "$NUMBER" ]]; then
   exit 1
 fi
 gh api "repos/$OWNER/$REPO/pulls/$NUMBER/comments?per_page=$LIMIT" \
-  --jq ".[] | $(login_jq_filter '.user.login') | {date: .created_at, body: .body[0:200]}"
+  --jq ".[] | $(login_jq_filter '.user.login') | {user: .user.login, date: .created_at, body: .body[0:200]}"
+
+echo "NOTE: ceci ne liste que les commentaires de revue (inline). Pour les commentaires de conversation générale d'une PR (comme une issue normale), utiliser issue-comments.sh --number $NUMBER (les PRs sont aussi des issues côté API comments)." >&2

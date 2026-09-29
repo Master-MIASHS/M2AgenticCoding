@@ -13,4 +13,4 @@ usage() {
 require_gh
 parse_repo_args "$@"
 gh api "repos/$OWNER/$REPO/actions/runs?per_page=$LIMIT" \
-  --jq ".workflow_runs[] | $(login_jq_filter '.actor.login') | {event, status, conclusion, head: .head_sha[0:7], created_at}"
+  --jq ".workflow_runs[] | $(login_jq_filter '.actor.login') | {event, status, conclusion, actor: .actor.login, head: .head_sha[0:7], created_at}"
