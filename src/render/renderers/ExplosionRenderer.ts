@@ -20,6 +20,7 @@ const SHEET_COLUMNS = 6
 const SHEET_ROWS: Readonly<Record<ExplosionSegmentKind, number>> = { center: 0, arm: 1, end: 2 }
 const BIRTH_COLUMN = 0
 const PEAK_COLUMNS = [1, 2]
+const FADE_COLUMNS = [3, 4, 5]
 
 /** Durée de la phase de naissance d'une case, en ms. */
 const BIRTH_DURATION_MS = 90
@@ -64,6 +65,8 @@ export interface ExplosionRendererOptions {
   readonly resolveCells?: ExplosionCellsResolver
   /** Délai entre l'embrasement de deux cases successives, en ms. */
   readonly propagationDelayMs?: number
+  /** Durée de la dissipation, une fois l'explosion sortie de l'état, en ms. */
+  readonly dissipationDurationMs?: number
 }
 
 interface RenderedSegment {
@@ -75,6 +78,8 @@ interface RenderedSegment {
 
 interface RenderedExplosion {
   readonly segments: readonly RenderedSegment[]
+  /** Moment où l'explosion a quitté l'état : sa dissipation commence alors. */
+  removedAt?: number
 }
 
 /** À appeler dans le preload() de la scène, avant de créer l'ExplosionRenderer. */
@@ -93,11 +98,12 @@ export function preloadExplosionTexture(
 /**
  * Affiche les explosions du GameState : un sprite par case touchée. La flamme se
  * propage du centre vers les extrémités quand l'explosion apparaît dans l'état,
- * puis scintille tant qu'elle y reste.
+ * scintille tant qu'elle y reste, puis se dissipe quand elle en sort.
  *
  * Le renderer ne décide d'aucune règle : ni les cases touchées, ni la durée de
- * l'explosion. render() doit être appelé à chaque frame, par exemple depuis la
- * scène de jeu :
+ * l'explosion, qui commence et finit avec sa présence dans l'état. Seules la
+ * propagation et la dissipation ont une durée propre, purement visuelle. render()
+ * doit être appelé à chaque frame, par exemple depuis la scène de jeu :
  *
  *   preload() : preloadExplosionTexture(this)
  *   create()  : this.explosionRenderer = new ExplosionRenderer(this)
@@ -105,12 +111,16 @@ export function preloadExplosionTexture(
  *   à l'arrêt : this.explosionRenderer.destroy()
  */
 export class ExplosionRenderer {
+  /** Explosions présentes dans l'état, par id. */
   private readonly explosions = new Map<string, RenderedExplosion>()
+  /** Explosions sorties de l'état, en train de se dissiper. */
+  private dissipatingExplosions: RenderedExplosion[] = []
   private readonly textureKey: string
   private readonly tileSize: number
   private readonly depth: number
   private readonly resolveCells: ExplosionCellsResolver
   private readonly propagationDelayMs: number
+  private readonly dissipationDurationMs: number
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -121,6 +131,7 @@ export class ExplosionRenderer {
     this.depth = options.depth ?? DEFAULT_DEPTH
     this.resolveCells = options.resolveCells ?? approximateExplosionCells
     this.propagationDelayMs = options.propagationDelayMs ?? 35
+    this.dissipationDurationMs = options.dissipationDurationMs ?? 360
 
     usePixelArtFiltering(scene, this.textureKey)
   }
@@ -137,23 +148,35 @@ export class ExplosionRenderer {
       }
     }
 
+    // Une explosion sortie de l'état se dissipe avant de disparaître.
     for (const [explosionId, renderedExplosion] of this.explosions) {
-      if (visibleExplosionIds.has(explosionId)) {
-        this.updateExplosion(renderedExplosion, now)
-        continue
+      if (!visibleExplosionIds.has(explosionId)) {
+        renderedExplosion.removedAt = now
+        this.dissipatingExplosions.push(renderedExplosion)
+        this.explosions.delete(explosionId)
       }
-
-      this.destroyExplosion(renderedExplosion)
-      this.explosions.delete(explosionId)
     }
+
+    for (const renderedExplosion of this.explosions.values()) {
+      this.updateExplosion(renderedExplosion, now)
+    }
+
+    this.dissipatingExplosions = this.dissipatingExplosions.filter((renderedExplosion) => {
+      const finished = this.updateExplosion(renderedExplosion, now)
+      if (finished) {
+        this.destroyExplosion(renderedExplosion)
+      }
+      return !finished
+    })
   }
 
   destroy(): void {
-    for (const renderedExplosion of this.explosions.values()) {
+    for (const renderedExplosion of [...this.explosions.values(), ...this.dissipatingExplosions]) {
       this.destroyExplosion(renderedExplosion)
     }
 
     this.explosions.clear()
+    this.dissipatingExplosions = []
   }
 
   private createExplosion(
@@ -183,19 +206,35 @@ export class ExplosionRenderer {
     return { segments }
   }
 
-  private updateExplosion(renderedExplosion: RenderedExplosion, now: number): void {
+  /** Met à jour les sprites d'une explosion ; renvoie true quand sa dissipation est finie. */
+  private updateExplosion(renderedExplosion: RenderedExplosion, now: number): boolean {
+    let finished = true
+
     for (const segment of renderedExplosion.segments) {
-      const column = this.segmentColumn(segment, now)
+      const column = this.segmentColumn(segment, renderedExplosion.removedAt, now)
       segment.sprite.setVisible(column !== undefined)
 
       if (column !== undefined) {
         segment.sprite.setFrame(segment.row * SHEET_COLUMNS + column)
       }
+
+      if (column !== undefined || now < segment.bornAt) {
+        finished = false
+      }
     }
+
+    return finished
   }
 
-  /** Colonne de la sprite sheet à afficher pour ce segment, ou undefined s'il est invisible. */
-  private segmentColumn(segment: RenderedSegment, now: number): number | undefined {
+  /**
+   * Colonne de la sprite sheet à afficher pour ce segment, ou undefined s'il est
+   * invisible : pas encore atteint par la flamme, ou déjà dissipé.
+   */
+  private segmentColumn(
+    segment: RenderedSegment,
+    removedAt: number | undefined,
+    now: number,
+  ): number | undefined {
     if (now < segment.bornAt) {
       // La flamme n'a pas encore atteint cette case.
       return undefined
@@ -206,7 +245,15 @@ export class ExplosionRenderer {
       return BIRTH_COLUMN
     }
 
-    return PEAK_COLUMNS[Math.floor((now - peakAt) / FLICKER_INTERVAL_MS) % PEAK_COLUMNS.length]
+    // La dissipation commence quand l'explosion quitte l'état, jamais avant la fin
+    // de la naissance : chaque case joue toute son animation.
+    const fadeAt = Math.max(peakAt, removedAt ?? Number.POSITIVE_INFINITY)
+    if (now < fadeAt) {
+      return PEAK_COLUMNS[Math.floor((now - peakAt) / FLICKER_INTERVAL_MS) % PEAK_COLUMNS.length]
+    }
+
+    const fadeStep = Math.floor(((now - fadeAt) / this.dissipationDurationMs) * FADE_COLUMNS.length)
+    return fadeStep < FADE_COLUMNS.length ? FADE_COLUMNS[fadeStep] : undefined
   }
 
   private destroyExplosion(renderedExplosion: RenderedExplosion): void {
