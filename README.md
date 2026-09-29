@@ -101,7 +101,7 @@ Bombes, explosions, chaînes d'explosions, blocs destructibles et bonus. Travail
 | ------------------------ | ------------------------------------------------------- |
 | Ruiz Maximiliano         | `Ruiz-Maximiliano`                                      |
 | Romanet Clement          | `Clemroro` — 62404393+Clemroro@users.noreply.github.com |
-| (nom ?)                  | `CedAndreww`                                            |
+| Randriamarotia Cédric    | `CedAndreww`                                            |
 
 ### 6. Svelte / Application — `src/app/`
 
