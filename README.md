@@ -68,7 +68,7 @@ Lit le `GameState` et affiche la partie : scènes Phaser, sprites, animations, c
 
 | Nom — Prénom | Identifications GitHub (pseudo + mails)                                                                    |
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
-| (nom ?)      | `Crunch68`                                                                                                 |
+| BERTHOU Lucas| `Crunch68` — lucas.berthou3@gmail.com                                                                      |
 | Aimane Okha  | `aimaneok` — ayman.okha@gmail.com ; `evoloftgames` — evoloftgames@gmail.com (même personne, identité Git) |
 
 ### 3. Generation / Maps — `src/generation/`
