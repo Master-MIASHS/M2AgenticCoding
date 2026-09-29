@@ -1,16 +1,16 @@
 import Phaser from 'phaser'
+import type { GameState } from '../../../types/GameState'
 import {
   PLAYER_ASSET_PATH,
   PLAYER_TEXTURE_KEY,
   PlayerRenderer,
-  type PlayerRenderState,
 } from '../renderers/PlayerRenderer'
 
 export class GameScene extends Phaser.Scene {
   static readonly KEY = 'GameScene'
 
   private playerRenderer?: PlayerRenderer
-  private gameState?: PlayerRenderState
+  private gameState?: GameState
 
   constructor() {
     super({ key: GameScene.KEY })
@@ -34,7 +34,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Called by the GameController when a new read-only state is available. */
-  setGameState(gameState: PlayerRenderState): void {
+  setGameState(gameState: GameState): void {
     this.gameState = gameState
   }
 

@@ -1,36 +1,18 @@
 import type Phaser from 'phaser'
+import type { Direction } from '../../../types/Direction'
+import type { GameState } from '../../../types/GameState'
+import type { Player } from '../../../types/Player'
+import type { Position } from '../../../types/Position'
 
 export const PLAYER_TEXTURE_KEY = 'player-character'
 export const PLAYER_ASSET_PATH = '/assets/player-character.png'
 
 export const PLAYER_ANIMATION_KEYS = {
-  DOWN: 'walk-down',
-  UP: 'walk-up',
-  LEFT: 'walk-left',
-  RIGHT: 'walk-right',
-} as const
-
-export type PlayerId = string | number
-export type RenderDirection = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT'
-
-/**
- * Temporary read-only projection of the fields required by Phaser.
- * Replace it with the shared Player/GameState types when the Core contracts land.
- */
-export interface RenderablePlayer {
-  readonly id: PlayerId
-  readonly position: Readonly<{
-    x: number
-    y: number
-  }>
-  readonly direction: RenderDirection
-  readonly alive: boolean
-  readonly moving?: boolean
-}
-
-export interface PlayerRenderState {
-  readonly players: readonly RenderablePlayer[]
-}
+  down: 'walk-down',
+  up: 'walk-up',
+  left: 'walk-left',
+  right: 'walk-right',
+} as const satisfies Record<Direction, string>
 
 export interface PlayerRendererOptions {
   readonly textureKey?: string
@@ -45,23 +27,19 @@ interface RenderedPlayer {
   readonly sprite: Phaser.GameObjects.Sprite
   readonly baseScaleX: number
   readonly baseScaleY: number
-  lastPosition: {
-    x: number
-    y: number
-  }
-  lastDirection: RenderDirection
+  lastPosition: Position
   lastMovedAt: number
   dying: boolean
 }
 
-const DIRECTIONS: readonly RenderDirection[] = ['DOWN', 'LEFT', 'RIGHT', 'UP']
+const DIRECTIONS: readonly Direction[] = ['down', 'left', 'right', 'up']
 const FRAME_COLUMNS = 4
 const FRAME_ROWS = 4
 const IDLE_COLUMN = 0
 const WALK_COLUMNS = [1, 2, 3, 2] as const
 
 export class PlayerRenderer {
-  private readonly players = new Map<PlayerId, RenderedPlayer>()
+  private readonly players = new Map<Player['id'], RenderedPlayer>()
   private readonly textureKey: string
   private readonly tileSize: number
   private readonly depth: number
@@ -83,8 +61,8 @@ export class PlayerRenderer {
     this.createAnimations()
   }
 
-  render(state: PlayerRenderState): void {
-    const visiblePlayerIds = new Set<PlayerId>()
+  render(state: GameState): void {
+    const visiblePlayerIds = new Set<Player['id']>()
 
     for (const player of state.players) {
       visiblePlayerIds.add(player.id)
@@ -104,7 +82,7 @@ export class PlayerRenderer {
     this.players.clear()
   }
 
-  private createPlayer(player: RenderablePlayer): RenderedPlayer {
+  private createPlayer(player: Player): RenderedPlayer {
     const sprite = this.scene.add.sprite(
       this.gridToWorld(player.position.x),
       this.gridToWorld(player.position.y),
@@ -120,7 +98,6 @@ export class PlayerRenderer {
       baseScaleX: sprite.scaleX,
       baseScaleY: sprite.scaleY,
       lastPosition: { ...player.position },
-      lastDirection: player.direction,
       lastMovedAt: Number.NEGATIVE_INFINITY,
       dying: false,
     }
@@ -129,7 +106,7 @@ export class PlayerRenderer {
     return renderedPlayer
   }
 
-  private updatePlayer(renderedPlayer: RenderedPlayer, player: RenderablePlayer): void {
+  private updatePlayer(renderedPlayer: RenderedPlayer, player: Player): void {
     const { sprite } = renderedPlayer
     const positionChanged =
       renderedPlayer.lastPosition.x !== player.position.x ||
@@ -157,9 +134,8 @@ export class PlayerRenderer {
     const inferredMovement =
       positionChanged ||
       this.scene.time.now - renderedPlayer.lastMovedAt <= this.movementHoldMs
-    const isMoving = player.moving ?? inferredMovement
 
-    if (isMoving) {
+    if (inferredMovement) {
       this.playWalk(sprite, player.direction)
     } else {
       this.showIdle(sprite, player.direction)
@@ -168,7 +144,7 @@ export class PlayerRenderer {
     this.rememberPlayerState(renderedPlayer, player)
   }
 
-  private playWalk(sprite: Phaser.GameObjects.Sprite, direction: RenderDirection): void {
+  private playWalk(sprite: Phaser.GameObjects.Sprite, direction: Direction): void {
     const animationKey = PLAYER_ANIMATION_KEYS[direction]
 
     if (sprite.anims.currentAnim?.key !== animationKey || !sprite.anims.isPlaying) {
@@ -176,7 +152,7 @@ export class PlayerRenderer {
     }
   }
 
-  private showIdle(sprite: Phaser.GameObjects.Sprite, direction: RenderDirection): void {
+  private showIdle(sprite: Phaser.GameObjects.Sprite, direction: Direction): void {
     sprite.anims.stop()
     sprite.setFrame(this.frameName(direction, IDLE_COLUMN))
   }
@@ -212,13 +188,12 @@ export class PlayerRenderer {
 
   private rememberPlayerState(
     renderedPlayer: RenderedPlayer,
-    player: RenderablePlayer,
+    player: Player,
   ): void {
     renderedPlayer.lastPosition = { ...player.position }
-    renderedPlayer.lastDirection = player.direction
   }
 
-  private removeMissingPlayers(visiblePlayerIds: ReadonlySet<PlayerId>): void {
+  private removeMissingPlayers(visiblePlayerIds: ReadonlySet<Player['id']>): void {
     for (const [playerId, renderedPlayer] of this.players) {
       if (visiblePlayerIds.has(playerId)) {
         continue
@@ -270,8 +245,8 @@ export class PlayerRenderer {
     }
   }
 
-  private frameName(direction: RenderDirection, column: number): string {
-    return `${this.textureKey}-${direction.toLowerCase()}-${column}`
+  private frameName(direction: Direction, column: number): string {
+    return `${this.textureKey}-${direction}-${column}`
   }
 
   private gridToWorld(coordinate: number): number {

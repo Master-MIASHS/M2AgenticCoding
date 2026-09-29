@@ -1,11 +1,12 @@
 import type Phaser from 'phaser'
 import { describe, expect, it, vi } from 'vitest'
+import type { GameState } from '../../../types/GameState'
+import { TileType } from '../../../types/Map'
+import type { Player } from '../../../types/Player'
 import {
   PLAYER_ANIMATION_KEYS,
   PLAYER_TEXTURE_KEY,
   PlayerRenderer,
-  type PlayerRenderState,
-  type RenderablePlayer,
 } from './PlayerRenderer'
 
 interface SpriteMock {
@@ -118,18 +119,32 @@ function createSceneMock() {
   }
 }
 
-function player(overrides: Partial<RenderablePlayer> = {}): RenderablePlayer {
+function player(overrides: Partial<Player> = {}): Player {
   return {
     id: 'player-1',
     position: { x: 1, y: 2 },
-    direction: 'DOWN',
+    direction: 'down',
+    speed: 1,
     alive: true,
     ...overrides,
   }
 }
 
-function state(...players: RenderablePlayer[]): PlayerRenderState {
-  return { players }
+function state(...players: Player[]): GameState {
+  return {
+    map: {
+      width: 4,
+      height: 4,
+      tiles: Array.from({ length: 4 }, () =>
+        Array.from({ length: 4 }, () => TileType.FLOOR),
+      ),
+      spawnPoints: [],
+    },
+    players,
+    bombs: [],
+    explosions: [],
+    status: 'playing',
+  }
 }
 
 describe('PlayerRenderer', () => {
@@ -143,7 +158,7 @@ describe('PlayerRenderer', () => {
     expect(sceneMock.anims.create).toHaveBeenCalledTimes(4)
     expect(sceneMock.anims.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        key: PLAYER_ANIMATION_KEYS.DOWN,
+        key: PLAYER_ANIMATION_KEYS.down,
         frameRate: 8,
         repeat: -1,
       }),
@@ -154,13 +169,12 @@ describe('PlayerRenderer', () => {
     const { scene, sceneMock, sprites } = createSceneMock()
     const renderer = new PlayerRenderer(scene, { tileSize: 64 })
 
-    renderer.render(state(player({ moving: false })))
+    renderer.render(state(player()))
     renderer.render(
       state(
         player({
           position: { x: 2, y: 3 },
-          direction: 'RIGHT',
-          moving: true,
+          direction: 'right',
         }),
       ),
     )
@@ -173,14 +187,14 @@ describe('PlayerRenderer', () => {
       `${PLAYER_TEXTURE_KEY}-down-0`,
     )
     expect(sprites[0].setPosition).toHaveBeenLastCalledWith(160, 224)
-    expect(sprites[0].play).toHaveBeenCalledWith(PLAYER_ANIMATION_KEYS.RIGHT)
+    expect(sprites[0].play).toHaveBeenCalledWith(PLAYER_ANIMATION_KEYS.right)
   })
 
   it('uses a static directional frame while the player is idle', () => {
     const { scene, sprites } = createSceneMock()
     const renderer = new PlayerRenderer(scene)
 
-    renderer.render(state(player({ direction: 'UP', moving: false })))
+    renderer.render(state(player({ direction: 'up' })))
 
     expect(sprites[0].anims.stop).toHaveBeenCalledOnce()
     expect(sprites[0].setFrame).toHaveBeenCalledWith(
