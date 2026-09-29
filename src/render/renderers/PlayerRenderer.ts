@@ -7,13 +7,6 @@ import type { Position } from '../../../types/Position'
 export const PLAYER_TEXTURE_KEY = 'player-character'
 export const PLAYER_ASSET_PATH = '/assets/player-character.png'
 
-export const PLAYER_ANIMATION_KEYS = {
-  down: 'walk-down',
-  up: 'walk-up',
-  left: 'walk-left',
-  right: 'walk-right',
-} as const satisfies Record<Direction, string>
-
 export interface PlayerRendererOptions {
   readonly textureKey?: string
   readonly tileSize?: number
@@ -145,7 +138,7 @@ export class PlayerRenderer {
   }
 
   private playWalk(sprite: Phaser.GameObjects.Sprite, direction: Direction): void {
-    const animationKey = PLAYER_ANIMATION_KEYS[direction]
+    const animationKey = this.animationKey(direction)
 
     if (sprite.anims.currentAnim?.key !== animationKey || !sprite.anims.isPlaying) {
       sprite.play(animationKey)
@@ -229,7 +222,7 @@ export class PlayerRenderer {
         texture.add(frameName, 0, x, y, right - x, bottom - y)
       }
 
-      const animationKey = PLAYER_ANIMATION_KEYS[direction]
+      const animationKey = this.animationKey(direction)
 
       if (!this.scene.anims.exists(animationKey)) {
         this.scene.anims.create({
@@ -247,6 +240,10 @@ export class PlayerRenderer {
 
   private frameName(direction: Direction, column: number): string {
     return `${this.textureKey}-${direction}-${column}`
+  }
+
+  private animationKey(direction: Direction): string {
+    return `${this.textureKey}-walk-${direction}-${this.walkFrameRate}`
   }
 
   private gridToWorld(coordinate: number): number {

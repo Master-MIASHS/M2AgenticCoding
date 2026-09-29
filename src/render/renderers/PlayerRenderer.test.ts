@@ -3,11 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { GameState } from '../../../types/GameState'
 import { TileType } from '../../../types/Map'
 import type { Player } from '../../../types/Player'
-import {
-  PLAYER_ANIMATION_KEYS,
-  PLAYER_TEXTURE_KEY,
-  PlayerRenderer,
-} from './PlayerRenderer'
+import { PLAYER_TEXTURE_KEY, PlayerRenderer } from './PlayerRenderer'
 
 interface SpriteMock {
   alpha: number
@@ -158,10 +154,59 @@ describe('PlayerRenderer', () => {
     expect(sceneMock.anims.create).toHaveBeenCalledTimes(4)
     expect(sceneMock.anims.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        key: PLAYER_ANIMATION_KEYS.down,
+        key: `${PLAYER_TEXTURE_KEY}-walk-down-8`,
         frameRate: 8,
         repeat: -1,
       }),
+    )
+  })
+
+  it('isolates animations created with different textures and frame rates', () => {
+    const { scene, sceneMock } = createSceneMock()
+
+    new PlayerRenderer(scene, {
+      textureKey: 'player-blue',
+      walkFrameRate: 6,
+    })
+    new PlayerRenderer(scene, {
+      textureKey: 'player-red',
+      walkFrameRate: 12,
+    })
+
+    const createdAnimations = sceneMock.anims.create.mock.calls.map(
+      ([animation]) =>
+        animation as unknown as {
+          key: string
+          frameRate: number
+          frames: { key: string }[]
+        },
+    )
+    const blueAnimations = createdAnimations.filter(({ key }) =>
+      key.startsWith('player-blue-walk-'),
+    )
+    const redAnimations = createdAnimations.filter(({ key }) =>
+      key.startsWith('player-red-walk-'),
+    )
+
+    expect(createdAnimations).toHaveLength(8)
+    expect(new Set(createdAnimations.map(({ key }) => key)).size).toBe(8)
+    expect(blueAnimations).toHaveLength(4)
+    expect(redAnimations).toHaveLength(4)
+    expect(blueAnimations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'player-blue-walk-down-6', frameRate: 6 }),
+      ]),
+    )
+    expect(redAnimations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'player-red-walk-down-12', frameRate: 12 }),
+      ]),
+    )
+    expect(blueAnimations.flatMap(({ frames }) => frames)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'player-blue' })]),
+    )
+    expect(redAnimations.flatMap(({ frames }) => frames)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'player-red' })]),
     )
   })
 
@@ -187,7 +232,9 @@ describe('PlayerRenderer', () => {
       `${PLAYER_TEXTURE_KEY}-down-0`,
     )
     expect(sprites[0].setPosition).toHaveBeenLastCalledWith(160, 224)
-    expect(sprites[0].play).toHaveBeenCalledWith(PLAYER_ANIMATION_KEYS.right)
+    expect(sprites[0].play).toHaveBeenCalledWith(
+      `${PLAYER_TEXTURE_KEY}-walk-right-8`,
+    )
   })
 
   it('uses a static directional frame while the player is idle', () => {
