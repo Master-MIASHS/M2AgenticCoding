@@ -1,1 +1,217 @@
-// TODO: Phaser/Rendering — ExplosionRenderer
+import type Phaser from 'phaser'
+import type { Explosion } from '../../../types/Explosion'
+import type { GameMap } from '../../../types/Map'
+import type { Position } from '../../../types/Position'
+import { approximateExplosionCells } from '../adapters/explosionCells'
+import { layoutExplosion, type ExplosionSegmentKind } from './explosionLayout'
+import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
+import { usePixelArtFiltering } from './pixelArt'
+
+export const EXPLOSION_TEXTURE_KEY = 'explosion'
+export const EXPLOSION_ASSET_PATH = '/assets/explosion.png'
+export const EXPLOSION_FRAME_SIZE = 32
+
+/**
+ * Disposition de public/assets/explosion.png (voir src/render/sprites/explosion.mjs) :
+ * une ligne par segment (centre, branche, extrémité ; ces deux derniers dessinés
+ * vers la droite), une colonne par phase.
+ */
+const SHEET_COLUMNS = 6
+const SHEET_ROWS: Readonly<Record<ExplosionSegmentKind, number>> = { center: 0, arm: 1, end: 2 }
+const BIRTH_COLUMN = 0
+const PEAK_COLUMNS = [1, 2]
+
+/** Durée de la phase de naissance d'une case, en ms. */
+const BIRTH_DURATION_MS = 90
+
+/** Intervalle entre les deux variantes de pleine intensité, en ms. */
+const FLICKER_INTERVAL_MS = 100
+
+/** Au-dessus des bombes, sous les joueurs. */
+const DEFAULT_DEPTH = 6
+
+/** Champs de types/Explosion.ts lus par le rendu, et les cases touchées si elles sont fournies. */
+export type RenderableExplosion = Readonly<Pick<Explosion, 'id' | 'position' | 'range'>> & {
+  /**
+   * Cases réellement touchées, centre inclus.
+   * TODO(Core/Rules, Bombs/Objects) : champ demandé, absent de types/Explosion.ts
+   * pour l'instant ; tant qu'il manque, les cases sont calculées par `resolveCells`.
+   */
+  readonly cells?: readonly Position[]
+}
+
+/** Partie de l'état lue par l'ExplosionRenderer : un GameState complet convient tel quel. */
+export interface ExplosionRenderState {
+  readonly explosions: readonly RenderableExplosion[]
+  /** Carte courante, transmise à `resolveCells`. */
+  readonly map?: GameMap
+}
+
+/** Donne les cases touchées par une explosion qui ne les fournit pas. */
+export type ExplosionCellsResolver = (
+  explosion: RenderableExplosion,
+  map: GameMap | undefined,
+) => readonly Position[]
+
+export interface ExplosionRendererOptions {
+  readonly textureKey?: string
+  readonly tileSize?: number
+  readonly depth?: number
+  /**
+   * Par défaut, l'adaptateur temporaire approximateExplosionCells (croix sans murs).
+   * Dès que le Core exposera sa propre règle, la brancher ici.
+   */
+  readonly resolveCells?: ExplosionCellsResolver
+  /** Délai entre l'embrasement de deux cases successives, en ms. */
+  readonly propagationDelayMs?: number
+}
+
+interface RenderedSegment {
+  readonly sprite: Phaser.GameObjects.Sprite
+  readonly row: number
+  /** Moment où la flamme atteint cette case. */
+  readonly bornAt: number
+}
+
+interface RenderedExplosion {
+  readonly segments: readonly RenderedSegment[]
+}
+
+/** À appeler dans le preload() de la scène, avant de créer l'ExplosionRenderer. */
+export function preloadExplosionTexture(
+  scene: Phaser.Scene,
+  textureKey = EXPLOSION_TEXTURE_KEY,
+): void {
+  if (!scene.textures.exists(textureKey)) {
+    scene.load.spritesheet(textureKey, EXPLOSION_ASSET_PATH, {
+      frameWidth: EXPLOSION_FRAME_SIZE,
+      frameHeight: EXPLOSION_FRAME_SIZE,
+    })
+  }
+}
+
+/**
+ * Affiche les explosions du GameState : un sprite par case touchée. La flamme se
+ * propage du centre vers les extrémités quand l'explosion apparaît dans l'état,
+ * puis scintille tant qu'elle y reste.
+ *
+ * Le renderer ne décide d'aucune règle : ni les cases touchées, ni la durée de
+ * l'explosion. render() doit être appelé à chaque frame, par exemple depuis la
+ * scène de jeu :
+ *
+ *   preload() : preloadExplosionTexture(this)
+ *   create()  : this.explosionRenderer = new ExplosionRenderer(this)
+ *   update()  : this.explosionRenderer.render(gameState)
+ *   à l'arrêt : this.explosionRenderer.destroy()
+ */
+export class ExplosionRenderer {
+  private readonly explosions = new Map<string, RenderedExplosion>()
+  private readonly textureKey: string
+  private readonly tileSize: number
+  private readonly depth: number
+  private readonly resolveCells: ExplosionCellsResolver
+  private readonly propagationDelayMs: number
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    options: ExplosionRendererOptions = {},
+  ) {
+    this.textureKey = options.textureKey ?? EXPLOSION_TEXTURE_KEY
+    this.tileSize = options.tileSize ?? DEFAULT_TILE_SIZE
+    this.depth = options.depth ?? DEFAULT_DEPTH
+    this.resolveCells = options.resolveCells ?? approximateExplosionCells
+    this.propagationDelayMs = options.propagationDelayMs ?? 35
+
+    usePixelArtFiltering(scene, this.textureKey)
+  }
+
+  render(state: ExplosionRenderState): void {
+    const now = this.scene.time.now
+    const visibleExplosionIds = new Set<string>()
+
+    for (const explosion of state.explosions) {
+      visibleExplosionIds.add(explosion.id)
+
+      if (!this.explosions.has(explosion.id)) {
+        this.explosions.set(explosion.id, this.createExplosion(explosion, state.map, now))
+      }
+    }
+
+    for (const [explosionId, renderedExplosion] of this.explosions) {
+      if (visibleExplosionIds.has(explosionId)) {
+        this.updateExplosion(renderedExplosion, now)
+        continue
+      }
+
+      this.destroyExplosion(renderedExplosion)
+      this.explosions.delete(explosionId)
+    }
+  }
+
+  destroy(): void {
+    for (const renderedExplosion of this.explosions.values()) {
+      this.destroyExplosion(renderedExplosion)
+    }
+
+    this.explosions.clear()
+  }
+
+  private createExplosion(
+    explosion: RenderableExplosion,
+    map: GameMap | undefined,
+    now: number,
+  ): RenderedExplosion {
+    const cells = explosion.cells ?? this.resolveCells(explosion, map)
+
+    const segments = layoutExplosion(explosion.position, cells).map((segment) => {
+      const row = SHEET_ROWS[segment.kind]
+      const sprite = this.scene.add.sprite(
+        gridToWorld(segment.position.x, this.tileSize),
+        gridToWorld(segment.position.y, this.tileSize),
+        this.textureKey,
+        row * SHEET_COLUMNS + BIRTH_COLUMN,
+      )
+
+      sprite.setDepth(this.depth)
+      sprite.setDisplaySize(this.tileSize, this.tileSize)
+      sprite.setAngle(segment.angle)
+      sprite.setVisible(false)
+
+      return { sprite, row, bornAt: now + segment.distance * this.propagationDelayMs }
+    })
+
+    return { segments }
+  }
+
+  private updateExplosion(renderedExplosion: RenderedExplosion, now: number): void {
+    for (const segment of renderedExplosion.segments) {
+      const column = this.segmentColumn(segment, now)
+      segment.sprite.setVisible(column !== undefined)
+
+      if (column !== undefined) {
+        segment.sprite.setFrame(segment.row * SHEET_COLUMNS + column)
+      }
+    }
+  }
+
+  /** Colonne de la sprite sheet à afficher pour ce segment, ou undefined s'il est invisible. */
+  private segmentColumn(segment: RenderedSegment, now: number): number | undefined {
+    if (now < segment.bornAt) {
+      // La flamme n'a pas encore atteint cette case.
+      return undefined
+    }
+
+    const peakAt = segment.bornAt + BIRTH_DURATION_MS
+    if (now < peakAt) {
+      return BIRTH_COLUMN
+    }
+
+    return PEAK_COLUMNS[Math.floor((now - peakAt) / FLICKER_INTERVAL_MS) % PEAK_COLUMNS.length]
+  }
+
+  private destroyExplosion(renderedExplosion: RenderedExplosion): void {
+    for (const segment of renderedExplosion.segments) {
+      segment.sprite.destroy()
+    }
+  }
+}
