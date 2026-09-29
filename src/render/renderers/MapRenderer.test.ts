@@ -45,14 +45,17 @@ function createSceneMock() {
     add: {
       rectangle: vi.fn(
         (
-          _x: number,
-          _y: number,
-          _width: number,
-          _height: number,
-          _fillColor?: number,
-          _fillAlpha?: number,
+          ...args: [
+            x: number,
+            y: number,
+            width: number,
+            height: number,
+            fillColor?: number,
+            fillAlpha?: number,
+          ]
         ) => {
-          const rectangle = createRectangleMock(_x, _y, _width, _height)
+          const [x, y, width, height] = args
+          const rectangle = createRectangleMock(x, y, width, height)
           rectangles.push(rectangle)
           return rectangle
         },
