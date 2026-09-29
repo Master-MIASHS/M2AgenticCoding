@@ -11,11 +11,22 @@ export const BOMB_FRAME_SIZE = 32
 /**
  * Disposition de public/assets/bomb.png (voir src/render/sprites/bomb.mjs) :
  * colonne 0 pour la bombe au repos, puis chaque longueur de mèche avec ses
- * variantes d'étincelle.
+ * variantes d'étincelle ; ligne 1 pour le corps chauffé du clignotement.
  */
 export const BOMB_IDLE_FRAME = 0
+const SHEET_COLUMNS = 9
 const FUSE_LEVELS = 4
 const SPARK_VARIANTS = 2
+const HOT_ROW = 1
+
+/** Part de la mèche consumée à partir de laquelle la bombe clignote. */
+const BLINK_FROM_PROGRESS = 0.5
+
+/** Période du clignotement, en ms : quand il commence, puis juste avant l'explosion. */
+const BLINK_PERIOD_MS = { start: 320, end: 90 }
+
+/** Période de la pulsation, en ms : mèche neuve, puis mèche consumée. */
+const PULSE_PERIOD_MS = { start: 900, end: 260 }
 
 /** Au-dessus du sol, sous les explosions et les joueurs. */
 const DEFAULT_DEPTH = 5
@@ -39,10 +50,19 @@ export interface BombRendererOptions {
   readonly fuseDuration?: number
   /** Intervalle entre deux variantes d'étincelle, en ms. */
   readonly sparkIntervalMs?: number
+  /** Amplitude de la pulsation, en part de la taille ; 0 pour la désactiver. */
+  readonly pulseAmplitude?: number
 }
 
 interface RenderedBomb {
   readonly sprite: Phaser.GameObjects.Sprite
+  readonly baseScaleX: number
+  readonly baseScaleY: number
+  lastRenderedAt: number
+  /** Avancement dans la période de clignotement, de 0 à 1. */
+  blinkPhase: number
+  /** Avancement dans la période de pulsation, de 0 à 1. */
+  pulsePhase: number
 }
 
 /** À appeler dans le preload() de la scène, avant de créer le BombRenderer. */
@@ -75,6 +95,7 @@ export class BombRenderer {
   private readonly depth: number
   private readonly fuseDuration?: number
   private readonly sparkIntervalMs: number
+  private readonly pulseAmplitude: number
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -85,6 +106,7 @@ export class BombRenderer {
     this.depth = options.depth ?? DEFAULT_DEPTH
     this.fuseDuration = options.fuseDuration
     this.sparkIntervalMs = options.sparkIntervalMs ?? 90
+    this.pulseAmplitude = options.pulseAmplitude ?? 0.06
 
     usePixelArtFiltering(scene, this.textureKey)
   }
@@ -95,7 +117,7 @@ export class BombRenderer {
 
     for (const bomb of state.bombs) {
       visibleBombIds.add(bomb.id)
-      const renderedBomb = this.bombs.get(bomb.id) ?? this.createBomb(bomb)
+      const renderedBomb = this.bombs.get(bomb.id) ?? this.createBomb(bomb, now)
       this.updateBomb(renderedBomb, bomb, now)
     }
 
@@ -111,7 +133,7 @@ export class BombRenderer {
     this.observedFuseDurations.clear()
   }
 
-  private createBomb(bomb: RenderableBomb): RenderedBomb {
+  private createBomb(bomb: RenderableBomb, now: number): RenderedBomb {
     const sprite = this.scene.add.sprite(
       gridToWorld(bomb.position.x, this.tileSize),
       gridToWorld(bomb.position.y, this.tileSize),
@@ -122,21 +144,53 @@ export class BombRenderer {
     sprite.setDepth(this.depth)
     sprite.setDisplaySize(this.tileSize, this.tileSize)
 
-    const renderedBomb: RenderedBomb = { sprite }
+    const renderedBomb: RenderedBomb = {
+      sprite,
+      baseScaleX: sprite.scaleX,
+      baseScaleY: sprite.scaleY,
+      lastRenderedAt: now,
+      blinkPhase: 0,
+      pulsePhase: 0,
+    }
     this.bombs.set(bomb.id, renderedBomb)
     return renderedBomb
   }
 
   private updateBomb(renderedBomb: RenderedBomb, bomb: RenderableBomb, now: number): void {
-    renderedBomb.sprite.setPosition(
+    const { sprite } = renderedBomb
+    sprite.setPosition(
       gridToWorld(bomb.position.x, this.tileSize),
       gridToWorld(bomb.position.y, this.tileSize),
     )
 
-    // La mèche raccourcit par paliers à mesure qu'elle se consume.
     const progress = this.fuseProgress(bomb)
+    this.advancePhases(renderedBomb, progress, now - renderedBomb.lastRenderedAt)
+    renderedBomb.lastRenderedAt = now
+
+    // La mèche raccourcit par paliers ; en fin de mèche, la bombe alterne avec
+    // sa version chauffée.
     const fuseLevel = Math.min(FUSE_LEVELS - 1, Math.floor(progress * FUSE_LEVELS))
-    renderedBomb.sprite.setFrame(this.litFrame(fuseLevel, now))
+    const hot = progress >= BLINK_FROM_PROGRESS && renderedBomb.blinkPhase >= 0.5
+    sprite.setFrame((hot ? HOT_ROW * SHEET_COLUMNS : 0) + this.litFrame(fuseLevel, now))
+
+    // Écrasement et étirement : la bombe « respire ».
+    const squash = this.pulseAmplitude * Math.sin(renderedBomb.pulsePhase * 2 * Math.PI)
+    sprite.setScale(renderedBomb.baseScaleX * (1 + squash), renderedBomb.baseScaleY * (1 - squash))
+  }
+
+  /** Fait avancer pulsation et clignotement, d'autant plus vite que la mèche est consumée. */
+  private advancePhases(renderedBomb: RenderedBomb, progress: number, elapsedMs: number): void {
+    const pulsePeriodMs = interpolate(PULSE_PERIOD_MS.start, PULSE_PERIOD_MS.end, progress)
+    renderedBomb.pulsePhase = (renderedBomb.pulsePhase + elapsedMs / pulsePeriodMs) % 1
+
+    if (progress < BLINK_FROM_PROGRESS) {
+      renderedBomb.blinkPhase = 0
+      return
+    }
+
+    const blinkProgress = (progress - BLINK_FROM_PROGRESS) / (1 - BLINK_FROM_PROGRESS)
+    const blinkPeriodMs = interpolate(BLINK_PERIOD_MS.start, BLINK_PERIOD_MS.end, blinkProgress)
+    renderedBomb.blinkPhase = (renderedBomb.blinkPhase + elapsedMs / blinkPeriodMs) % 1
   }
 
   /** Part de la mèche déjà consumée : de 0 à la pose à 1 au dernier tick avant l'explosion. */
@@ -166,4 +220,8 @@ export class BombRenderer {
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value))
+}
+
+function interpolate(from: number, to: number, progress: number): number {
+  return from + (to - from) * clamp01(progress)
 }
