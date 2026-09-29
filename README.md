@@ -59,8 +59,8 @@ Source de vérité du jeu : `GameState`, actions (`movePlayer`, `placeBomb`, `ti
 | Nom — Prénom     | Identifications GitHub (pseudo + mails) |
 | ---------------- | --------------------------------------- |
 | ARDACHAM Mahamat | `mahamatarda` — justarda33@gmail.com    |
-| Ilyass (nom ?)   | `ilyaselb34`— elbj.ilyas@gmail.com      |
-| (nom ?)          | `drikomak` — drikomak@gmail.com         |
+| Ilyas El Boujadaini   | `ilyaselb34` -  elbj.ilyas@gmail.com |
+| Idriss Makroum   | `drikomak` — drikomak@gmail.com         |
 
 ### 2. Phaser / Rendering — `src/render/`
 
@@ -68,7 +68,7 @@ Lit le `GameState` et affiche la partie : scènes Phaser, sprites, animations, c
 
 | Nom — Prénom | Identifications GitHub (pseudo + mails)                                                                    |
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
-| (nom ?)      | `Crunch68`                                                                                                 |
+| BERTHOU Lucas| `Crunch68` — lucas.berthou3@gmail.com                                                                      |
 | Aimane Okha  | `aimaneok` — ayman.okha@gmail.com ; `evoloftgames` — evoloftgames@gmail.com (même personne, identité Git) |
 
 ### 3. Generation / Maps — `src/generation/`
