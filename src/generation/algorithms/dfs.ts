@@ -48,21 +48,6 @@ function isCarvableCell(pos: Position, width: number, height: number): boolean {
   return pos.x > 0 && pos.x < width - 1 && pos.y > 0 && pos.y < height - 1;
 }
 
-function openSpawnExit(map: GameMap, spawn: Position): void {
-  const candidates: Position[] = [
-    { x: spawn.x + 1, y: spawn.y },
-    { x: spawn.x - 1, y: spawn.y },
-    { x: spawn.x, y: spawn.y + 1 },
-    { x: spawn.x, y: spawn.y - 1 },
-  ];
-
-  for (const candidate of candidates) {
-    if (isCarvableCell(candidate, map.width, map.height)) {
-      setTile(map.tiles, candidate, TileType.FLOOR);
-    }
-  }
-}
-
 /**
  * Generates a perfect maze with iterative DFS / recursive backtracking.
  *
@@ -122,7 +107,6 @@ export function generateDfsMap(options: DfsMapOptions): GameMap {
 ];
 
   for (const spawn of spawns) {
-    openSpawnExit(map, spawn);
     setTile(map.tiles, spawn, TileType.SPAWN);
   }
 
