@@ -1,12 +1,26 @@
 name: CI
 on: [pull_request]
+
+# Un nouveau push sur une PR annule le run précédent de la même PR au lieu de
+# le laisser tourner en parallèle pour rien (voir issue #117).
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# La CI ne fait que lire le code et faire tourner les checks : pas besoin de
+# droits d'écriture sur le repo.
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+        with:
+          node-version: 20
+          cache: npm
       - run: npm ci
       - run: npm run check
       - run: npm run lint
