@@ -1,5 +1,5 @@
 import type Phaser from 'phaser'
-import type { Position } from '../../../types/Position'
+import type { Item } from '../../../types/Item'
 import { ObservedDespawnDurations } from '../adapters/despawnDuration'
 import { clamp01, interpolate } from './animationMath'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
@@ -67,25 +67,15 @@ const VANISH_STEP_MS = 70
 /** Sous les bombes, les explosions et les joueurs. */
 const DEFAULT_DEPTH = 4
 
-/**
- * Champs d'un bonus lus par le rendu, en lecture seule.
- * TODO(Bombs/Objects) : remplacer par
- * Readonly<Pick<Item, 'id' | 'position' | 'itemType' | 'effect' | 'despawnTimer'>>
- * dès que types/Item.ts (#106) sera sur main ; ces champs en sont un sous-ensemble
- * compatible.
- */
-export interface RenderableItem {
-  readonly id: string
-  readonly position: Readonly<Position>
-  readonly itemType: string
-  readonly effect?: Readonly<{ stat: string; value?: number | string }>
-  readonly despawnTimer?: number
-}
+/** Champs de types/Item.ts lus par le rendu, en lecture seule. */
+export type RenderableItem = Readonly<
+  Pick<Item, 'id' | 'position' | 'itemType' | 'effect' | 'despawnTimer'>
+>
 
 /**
- * Partie de l'état lue par l'ItemRenderer. `items` est optionnel : un GameState
- * sans bonus convient aussi. L'intersection avec `object` évite que TypeScript
- * refuse un tel état faute de champ en commun.
+ * Partie de l'état lue par l'ItemRenderer. `items` est optionnel, comme dans le
+ * GameState : un état sans bonus convient aussi. L'intersection avec `object` évite
+ * que TypeScript refuse un objet qui n'aurait aucun autre champ en commun.
  */
 export type ItemRenderState = object & {
   readonly items?: readonly RenderableItem[]
@@ -134,12 +124,12 @@ export function itemIcon(item: Pick<RenderableItem, 'itemType' | 'effect'>): Ite
     return 'heart'
   }
 
-  const stat = item.effect?.stat
+  const { stat, value } = item.effect
   if (stat === 'ability') {
-    return ICON_BY_ABILITY.get(String(item.effect?.value)) ?? 'unknown'
+    return ICON_BY_ABILITY.get(String(value)) ?? 'unknown'
   }
 
-  return (stat !== undefined && ICON_BY_STAT.get(stat)) || 'unknown'
+  return ICON_BY_STAT.get(stat) ?? 'unknown'
 }
 
 /** À appeler dans le preload() de la scène, avant de créer l'ItemRenderer. */
