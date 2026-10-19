@@ -60,7 +60,7 @@ export function placeBomb(state: GameState, playerId: string): GameState {
     return state;
   }
   const bomb: Bomb = {
-    id: `${playerId}-${state.bombs.length}`,
+    id: crypto.randomUUID(),
     ownerId: playerId,
     position: { x: player.position.x, y: player.position.y },
     range: BOMB_RANGE,
