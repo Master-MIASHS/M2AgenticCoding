@@ -14,10 +14,20 @@ describe('ENEMY_CONFIGS', () => {
     }
   });
 
-  it('donne bombCapacity/bombRange uniquement aux poseurs de bombes', () => {
+  it('donne bombCapacity/bombRange/bombDamage uniquement aux poseurs de bombes', () => {
     for (const cfg of Object.values(ENEMY_CONFIGS)) {
-      const hasBombStats = cfg.bombCapacity !== undefined && cfg.bombRange !== undefined;
+      const hasBombStats =
+        cfg.bombCapacity !== undefined && cfg.bombRange !== undefined && cfg.bombDamage !== undefined;
       expect(hasBombStats).toBe(!!cfg.abilities.canPlaceBomb);
+    }
+  });
+
+  it('ne donne bombDamage/bombRange à aucun ennemi sans capacité de poser des bombes', () => {
+    for (const cfg of Object.values(ENEMY_CONFIGS)) {
+      if (!cfg.abilities.canPlaceBomb) {
+        expect(cfg.bombDamage).toBeUndefined();
+        expect(cfg.bombRange).toBeUndefined();
+      }
     }
   });
 });

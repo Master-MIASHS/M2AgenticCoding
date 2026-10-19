@@ -18,11 +18,11 @@ export interface EnemyConfig {
   enemyType: EnemyType;
   speed: number;
   health: number;
-  damage: number; // dégâts de contact
-  attackRange: number; // portée d'attaque (0 = contact uniquement)
+  damage: number; // dégâts de contact (portée toujours 0)
   abilities: Abilities;
   bombCapacity?: number; // seulement si abilities.canPlaceBomb
-  bombRange?: number; // seulement si abilities.canPlaceBomb
+  bombRange?: number; // portée de l'explosion (cases), seulement si abilities.canPlaceBomb
+  bombDamage?: number; // dégâts de l'explosion, seulement si abilities.canPlaceBomb — distinct de damage (contact)
   size?: number; // taille en cases occupées par côté (Titan : 2 = 2x2)
   shield?: { hp: number; regenSeconds: [number, number] }; // Shielder
 }
@@ -34,7 +34,6 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     speed: 0.5,
     health: 1,
     damage: 0.5,
-    attackRange: 0,
     abilities: {},
   },
   // Facile — traverse les murs destructibles
@@ -43,7 +42,6 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     speed: 1,
     health: 1,
     damage: 1,
-    attackRange: 0,
     abilities: { canPassDestructible: true },
   },
   // Difficile — occupe 2x2 cases, traque le joueur, pose des bombes à portée
@@ -53,10 +51,10 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     speed: 1.0,
     health: 5,
     damage: 1,
-    attackRange: 4, // = bombRange
     abilities: { canPlaceBomb: true, canTrackPlayer: true, canSummonSlimes: true },
     bombCapacity: 1,
     bombRange: 4,
+    bombDamage: 1,
     size: 2,
   },
   // Moyen — pose des bombes, insensible à ses propres explosions
@@ -66,10 +64,10 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     speed: 1.0,
     health: 1,
     damage: 0,
-    attackRange: 0,
     abilities: { canPlaceBomb: true, immuneToOwnExplosion: true },
     bombCapacity: 1,
     bombRange: 2,
+    bombDamage: 1,
   },
   // Difficile — fonce en ligne droite et détruit les blocs sur son passage
   sprinter: {
@@ -77,16 +75,14 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     speed: 2.0,
     health: 1,
     damage: 1,
-    attackRange: 0,
     abilities: { canDestroyBlocks: true },
   },
-  // Moyen-Difficile — bouclier frontal cassé après 2 coups, régénéré après 5-8 s
+  // Moyen — bouclier frontal cassé après 2 coups, régénéré après 5-8 s
   shielder: {
     enemyType: 'shielder',
     speed: 0.5,
     health: 3,
     damage: 1,
-    attackRange: 0,
     abilities: {},
     shield: { hp: 2, regenSeconds: [5, 8] },
   },
