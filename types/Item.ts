@@ -1,0 +1,15 @@
+import type { Effect } from './Effect';
+import type { Position } from './Position';
+
+/**
+ * Objet posé sur la carte, à ramasser : boost ou cœur.
+ * Il ne porte qu'un `Effect` (données) ; Bombs/Objects ne modifie jamais un personnage.
+ */
+export interface Item {
+  id: string;
+  position: Position;
+  itemType: 'boost' | 'heart';
+  effect: Effect;
+  /** Ticks avant disparition ; absent = reste jusqu'au ramassage. */
+  despawnTimer?: number;
+}
