@@ -5,8 +5,8 @@ import type { Position } from './Position';
  * Transitoire : elle ne survit qu'au tick courant (voir core/actions).
  *
  * `cells` et `damage` sont optionnels pour l'instant : le Rendering
- * utilisera `cells` dès qu'il est présent (sinon il dessine une croix
- * complète de `range` cases).
+ * utilise `cells` dès qu'il est présent (sinon il consulte
+ * `isHitByExplosion`, la règle du Core, case par case).
  */
 export interface Explosion {
   id: string;
