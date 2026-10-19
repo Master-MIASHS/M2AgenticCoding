@@ -82,8 +82,12 @@ export interface RenderableItem {
   readonly despawnTimer?: number
 }
 
-/** Partie de l'état lue par l'ItemRenderer : un GameState sans bonus convient aussi. */
-export interface ItemRenderState {
+/**
+ * Partie de l'état lue par l'ItemRenderer. `items` est optionnel : un GameState
+ * sans bonus convient aussi. L'intersection avec `object` évite que TypeScript
+ * refuse un tel état faute de champ en commun.
+ */
+export type ItemRenderState = object & {
   readonly items?: readonly RenderableItem[]
 }
 
