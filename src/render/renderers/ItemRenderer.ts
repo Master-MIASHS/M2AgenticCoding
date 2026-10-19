@@ -1,5 +1,7 @@
 import type Phaser from 'phaser'
 import type { Position } from '../../../types/Position'
+import { ObservedDespawnDurations } from '../adapters/despawnDuration'
+import { clamp01, interpolate } from './animationMath'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
 import { usePixelArtFiltering } from './pixelArt'
 
@@ -47,6 +49,15 @@ const BOB_PERIOD_MS = 1400
 const SHINE_PERIOD_MS = 2600
 const SHINE_STEP_MS = 70
 
+/** Part de la durée de vie écoulée à partir de laquelle le bonus clignote. */
+const BLINK_FROM_PROGRESS = 0.6
+
+/** Période du clignotement, en ms : quand il commence, puis juste avant la disparition. */
+const BLINK_PERIOD_MS = { start: 420, end: 120 }
+
+/** Opacité du bonus pendant la moitié « éteinte » du clignotement. */
+const BLINK_ALPHA = 0.35
+
 /** Sous les bombes, les explosions et les joueurs. */
 const DEFAULT_DEPTH = 4
 
@@ -74,6 +85,11 @@ export interface ItemRendererOptions {
   readonly textureKey?: string
   readonly tileSize?: number
   readonly depth?: number
+  /**
+   * Durée de vie d'un bonus, dans l'unité de `despawnTimer`, si le Core l'expose.
+   * À défaut, elle est estimée pour chaque bonus (voir adapters/despawnDuration.ts).
+   */
+  readonly despawnDuration?: number
 }
 
 interface RenderedItem {
@@ -84,6 +100,9 @@ interface RenderedItem {
   readonly appearedAt: number
   /** Décalage propre à chaque bonus, pour qu'ils ne flottent ni ne brillent tous ensemble. */
   readonly phaseOffsetMs: number
+  lastRenderedAt: number
+  /** Avancement dans la période de clignotement, de 0 à 1. */
+  blinkPhase: number
 }
 
 /**
@@ -129,9 +148,11 @@ export function preloadItemTexture(scene: Phaser.Scene, textureKey = ITEM_TEXTUR
  */
 export class ItemRenderer {
   private readonly items = new Map<string, RenderedItem>()
+  private readonly observedDespawnDurations = new ObservedDespawnDurations()
   private readonly textureKey: string
   private readonly tileSize: number
   private readonly depth: number
+  private readonly despawnDuration?: number
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -140,6 +161,7 @@ export class ItemRenderer {
     this.textureKey = options.textureKey ?? ITEM_TEXTURE_KEY
     this.tileSize = options.tileSize ?? DEFAULT_TILE_SIZE
     this.depth = options.depth ?? DEFAULT_DEPTH
+    this.despawnDuration = options.despawnDuration
 
     usePixelArtFiltering(scene, this.textureKey)
   }
@@ -163,6 +185,7 @@ export class ItemRenderer {
     }
 
     this.items.clear()
+    this.observedDespawnDurations.clear()
   }
 
   private createItem(item: RenderableItem, now: number): RenderedItem {
@@ -184,6 +207,8 @@ export class ItemRenderer {
       baseScaleY: sprite.scaleY,
       appearedAt: now,
       phaseOffsetMs: ((item.position.x * 7 + item.position.y * 13) % 11) * (SHINE_PERIOD_MS / 11),
+      lastRenderedAt: now,
+      blinkPhase: 0,
     }
     this.items.set(item.id, renderedItem)
     return renderedItem
@@ -208,6 +233,37 @@ export class ItemRenderer {
 
     const scale = appearScale(now - renderedItem.appearedAt)
     sprite.setScale(renderedItem.baseScaleX * scale, renderedItem.baseScaleY * scale)
+
+    this.advanceBlink(renderedItem, item, now - renderedItem.lastRenderedAt)
+    renderedItem.lastRenderedAt = now
+    sprite.setAlpha(renderedItem.blinkPhase >= 0.5 ? BLINK_ALPHA : 1)
+  }
+
+  /**
+   * Fait clignoter un bonus qui approche de sa disparition, de plus en plus vite.
+   * Sans `despawnTimer`, le bonus reste au sol jusqu'au ramassage : pas de clignotement.
+   */
+  private advanceBlink(renderedItem: RenderedItem, item: RenderableItem, elapsedMs: number): void {
+    const lifeProgress = this.lifeProgress(item)
+    if (lifeProgress === undefined || lifeProgress < BLINK_FROM_PROGRESS) {
+      renderedItem.blinkPhase = 0
+      return
+    }
+
+    const blinkProgress = (lifeProgress - BLINK_FROM_PROGRESS) / (1 - BLINK_FROM_PROGRESS)
+    const blinkPeriodMs = interpolate(BLINK_PERIOD_MS.start, BLINK_PERIOD_MS.end, blinkProgress)
+    renderedItem.blinkPhase = (renderedItem.blinkPhase + elapsedMs / blinkPeriodMs) % 1
+  }
+
+  /** Part de la durée de vie écoulée, de 0 à 1, ou undefined si le bonus n'expire pas. */
+  private lifeProgress(item: RenderableItem): number | undefined {
+    if (item.despawnTimer === undefined) {
+      return undefined
+    }
+
+    const duration =
+      this.despawnDuration ?? this.observedDespawnDurations.observe(item.id, item.despawnTimer)
+    return duration > 0 ? clamp01(1 - item.despawnTimer / duration) : 1
   }
 
   private removeMissingItems(visibleItemIds: ReadonlySet<string>): void {
@@ -218,6 +274,7 @@ export class ItemRenderer {
 
       renderedItem.sprite.destroy()
       this.items.delete(itemId)
+      this.observedDespawnDurations.forget(itemId)
     }
   }
 }
