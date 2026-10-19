@@ -38,6 +38,18 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByRole('heading', { name: 'Lobby' })).toBeTruthy()
   })
 
+  it('transmet à la partie la configuration choisie dans le Lobby', async () => {
+    render(App)
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    await fireEvent.click(screen.getByRole('radio', { name: /Usine abandonnée/ }))
+    await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+
+    const config = JSON.parse(screen.getByText(/levelId/).textContent ?? '')
+    expect(config).toEqual({ levelId: 'abandoned-factory', playerCount: 2 })
+  })
+
   it('lobby → accueil au clic sur « Retour à l’accueil »', async () => {
     render(App)
 
