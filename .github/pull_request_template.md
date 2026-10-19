@@ -14,7 +14,7 @@ Refs/Closes #
 - [ ] `npm run lint` passe en local
 - [ ] `npm test` passe en local
 - [ ] `npm run build` passe en local
-- [ ] Cette PR ne touche que le périmètre de mon équipe (voir `AGENTS.md`) — si ce n'est pas le cas, je l'explique ci-dessus
+- [ ] Cette PR ne touche que le périmètre de mon équipe (voir `AGENT.md`) — si ce n'est pas le cas, je l'explique ci-dessus
 - [ ] Si ça touche `types/` : une autre équipe a été prévenue/a relu (contrat partagé entre toutes les équipes)
 
 <!--
