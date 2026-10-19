@@ -11,10 +11,13 @@ export const ITEM_FRAME_SIZE = 32
 
 /**
  * Disposition de public/assets/items.png (voir src/render/sprites/items.mjs) :
- * une ligne par icône ; colonne 0 au repos, colonnes 1 à 3 pour le reflet.
+ * une ligne par icône ; colonne 0 au repos, colonnes 1 à 3 pour le reflet ;
+ * dernière ligne pour l'éclat de disparition.
  */
 const SHEET_COLUMNS = 4
 const SHINE_COLUMNS = [1, 2, 3]
+const VANISH_ROW = 7
+const VANISH_STEPS = 4
 export const ITEM_ICON_ROWS = {
   heart: 0,
   bombCapacity: 1,
@@ -57,6 +60,9 @@ const BLINK_PERIOD_MS = { start: 420, end: 120 }
 
 /** Opacité du bonus pendant la moitié « éteinte » du clignotement. */
 const BLINK_ALPHA = 0.35
+
+/** Durée de chaque étape de l'éclat de disparition, en ms. */
+const VANISH_STEP_MS = 70
 
 /** Sous les bombes, les explosions et les joueurs. */
 const DEFAULT_DEPTH = 4
@@ -103,6 +109,15 @@ interface RenderedItem {
   lastRenderedAt: number
   /** Avancement dans la période de clignotement, de 0 à 1. */
   blinkPhase: number
+  /** Centre de la case du bonus, en pixels monde, là où jouer l'éclat de disparition. */
+  centerX: number
+  centerY: number
+}
+
+/** Éclat joué sur la case d'un bonus qui vient de quitter l'état. */
+interface Vanish {
+  readonly sprite: Phaser.GameObjects.Sprite
+  readonly startedAt: number
 }
 
 /**
@@ -135,7 +150,9 @@ export function preloadItemTexture(scene: Phaser.Scene, textureKey = ITEM_TEXTUR
 
 /**
  * Affiche les bonus posés au sol (`GameState.items`) : un jeton par bonus, qui
- * apparaît avec un petit « pop », flotte légèrement et brille de temps en temps.
+ * apparaît avec un petit « pop », flotte légèrement, brille de temps en temps,
+ * clignote avant d'expirer et laisse un bref éclat sur sa case en disparaissant
+ * (ramassé ou expiré : le rendu ne les distingue pas).
  *
  * Le renderer ne décide d'aucune règle : ni l'apparition, ni le ramassage, ni les
  * effets. Les effets visuels sur le personnage relèvent du rendu des joueurs.
@@ -148,6 +165,7 @@ export function preloadItemTexture(scene: Phaser.Scene, textureKey = ITEM_TEXTUR
  */
 export class ItemRenderer {
   private readonly items = new Map<string, RenderedItem>()
+  private vanishes: Vanish[] = []
   private readonly observedDespawnDurations = new ObservedDespawnDurations()
   private readonly textureKey: string
   private readonly tileSize: number
@@ -176,15 +194,20 @@ export class ItemRenderer {
       this.updateItem(renderedItem, item, now)
     }
 
-    this.removeMissingItems(visibleItemIds)
+    this.removeMissingItems(visibleItemIds, now)
+    this.updateVanishes(now)
   }
 
   destroy(): void {
     for (const renderedItem of this.items.values()) {
       renderedItem.sprite.destroy()
     }
+    for (const vanish of this.vanishes) {
+      vanish.sprite.destroy()
+    }
 
     this.items.clear()
+    this.vanishes = []
     this.observedDespawnDurations.clear()
   }
 
@@ -209,6 +232,8 @@ export class ItemRenderer {
       phaseOffsetMs: ((item.position.x * 7 + item.position.y * 13) % 11) * (SHINE_PERIOD_MS / 11),
       lastRenderedAt: now,
       blinkPhase: 0,
+      centerX: sprite.x,
+      centerY: sprite.y,
     }
     this.items.set(item.id, renderedItem)
     return renderedItem
@@ -219,12 +244,11 @@ export class ItemRenderer {
     const localTime = now + renderedItem.phaseOffsetMs
 
     // Flottement d'un pixel de la planche vers le haut ou le bas, pour rester net.
+    renderedItem.centerX = gridToWorld(item.position.x, this.tileSize)
+    renderedItem.centerY = gridToWorld(item.position.y, this.tileSize)
     const artPixel = this.tileSize / ITEM_FRAME_SIZE
     const bob = Math.round(Math.sin((2 * Math.PI * localTime) / BOB_PERIOD_MS)) * artPixel
-    sprite.setPosition(
-      gridToWorld(item.position.x, this.tileSize),
-      gridToWorld(item.position.y, this.tileSize) + bob,
-    )
+    sprite.setPosition(renderedItem.centerX, renderedItem.centerY + bob)
 
     // Reflet : quelques frames au début de chaque période, la frame au repos ensuite.
     const shineStep = Math.floor((localTime % SHINE_PERIOD_MS) / SHINE_STEP_MS)
@@ -266,16 +290,44 @@ export class ItemRenderer {
     return duration > 0 ? clamp01(1 - item.despawnTimer / duration) : 1
   }
 
-  private removeMissingItems(visibleItemIds: ReadonlySet<string>): void {
+  private removeMissingItems(visibleItemIds: ReadonlySet<string>, now: number): void {
     for (const [itemId, renderedItem] of this.items) {
       if (visibleItemIds.has(itemId)) {
         continue
       }
 
+      this.startVanish(renderedItem, now)
       renderedItem.sprite.destroy()
       this.items.delete(itemId)
       this.observedDespawnDurations.forget(itemId)
     }
+  }
+
+  private startVanish(renderedItem: RenderedItem, now: number): void {
+    const sprite = this.scene.add.sprite(
+      renderedItem.centerX,
+      renderedItem.centerY,
+      this.textureKey,
+      VANISH_ROW * SHEET_COLUMNS,
+    )
+
+    sprite.setDepth(this.depth)
+    sprite.setDisplaySize(this.tileSize, this.tileSize)
+    this.vanishes.push({ sprite, startedAt: now })
+  }
+
+  /** Fait avancer les éclats de disparition et détruit ceux qui sont terminés. */
+  private updateVanishes(now: number): void {
+    this.vanishes = this.vanishes.filter((vanish) => {
+      const step = Math.floor((now - vanish.startedAt) / VANISH_STEP_MS)
+      if (step >= VANISH_STEPS) {
+        vanish.sprite.destroy()
+        return false
+      }
+
+      vanish.sprite.setFrame(VANISH_ROW * SHEET_COLUMNS + step)
+      return true
+    })
   }
 }
 
