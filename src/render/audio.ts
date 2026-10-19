@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import type { GameState } from '../../types/GameState';
 
-/** Clés audio attendues dans le cache Phaser (chargées par BootScene quand les fichiers existeront). */
+/** Clés attendues dans le cache audio de Phaser (à charger dans BootScene). */
 export const AUDIO_KEYS = {
   bombPlaced: 'bomb-placed',
   explosion: 'explosion',
@@ -42,7 +42,7 @@ export function detectAudioCues(prev: GameState | null, next: GameState): AudioC
 }
 
 /**
- * Gestionnaire audio : reçoit chaque nouvel GameState, joue les sons correspondant aux
+ * Gestionnaire audio : reçoit chaque nouveau GameState, joue les sons correspondant aux
  * changements. Ne modifie jamais l'état et n'écoute aucun input.
  */
 export class AudioManager {
@@ -61,7 +61,7 @@ export class AudioManager {
   }
 
   private play(key: AudioCue): void {
-    // Son absent (public/assets/ vide pour l'instant) : on ignore sans erreur.
+    // Son non chargé : ignoré sans erreur.
     if (!this.scene.cache.audio.exists(key)) return;
     this.scene.sound.play(key);
   }

@@ -19,17 +19,11 @@ interface FileAsset {
 // quand le fichier correspondant est déposé (un fichier absent ferait échouer le chargement).
 const ASSETS_BASE_PATH = 'assets/';
 
-const SPRITESHEETS: SpritesheetAsset[] = [
-  // { key: 'player', path: 'sprites/player.png', frameWidth: 32, frameHeight: 32 },
-];
+const SPRITESHEETS: SpritesheetAsset[] = [];
 
-const TILES: FileAsset[] = [
-  // { key: 'tiles', path: 'tiles/tiles.png' },
-];
+const TILES: FileAsset[] = [];
 
-const SOUNDS: FileAsset[] = [
-  // { key: 'explosion', path: 'sounds/explosion.ogg' },
-];
+const SOUNDS: FileAsset[] = [];
 
 export class BootScene extends Phaser.Scene {
   constructor() {
