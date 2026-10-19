@@ -61,6 +61,24 @@ describe('GameController', () => {
     expect(controller.getState().players[0].position).toEqual({ x: 1, y: 0 });
   });
 
+  it("un abonné ajouté pendant une notification n'est appelé qu'une fois pour cet état", () => {
+    const controller = new GameController(map, makePlayers());
+    const late = vi.fn();
+    let added = false;
+    controller.subscribe(() => {
+      if (!added && controller.getState().players[0].position.x === 1) {
+        added = true;
+        controller.subscribe(late);
+      }
+    });
+
+    controller.movePlayer('p1', 'right');
+    expect(late).toHaveBeenCalledTimes(1);
+
+    controller.movePlayer('p1', 'right');
+    expect(late).toHaveBeenCalledTimes(2);
+  });
+
   it("le désabonnement coupe les notifications", () => {
     const controller = new GameController(map, makePlayers());
     const listener = vi.fn();

@@ -106,7 +106,9 @@ export class GameController {
       return;
     }
     this.state = next;
-    for (const listener of this.stateListeners) {
+    // Copie figée : un abonné ajouté pendant l'émission reçoit déjà l'état via
+    // subscribe() et ne doit pas être rappelé une seconde fois ici.
+    for (const listener of [...this.stateListeners]) {
       listener(this.state);
     }
     if (this.state.status !== 'playing') {
@@ -124,7 +126,7 @@ export class GameController {
     // d'en extraire le vainqueur pour l'affichage : le seul joueur encore en vie.
     const alive = this.state.players.filter((p) => p.alive);
     const winnerId = alive.length === 1 ? alive[0].id : null;
-    for (const listener of this.gameOverListeners) {
+    for (const listener of [...this.gameOverListeners]) {
       listener(winnerId, this.state);
     }
   }
