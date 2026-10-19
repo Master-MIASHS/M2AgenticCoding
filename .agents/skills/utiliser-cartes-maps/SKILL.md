@@ -63,7 +63,30 @@ import { generatePrimMap } from '../generation/algorithms/prim';
 const map = generatePrimMap({ width: 15, height: 13 }); // ajoute rng pour une carte reproductible
 ```
 
-## 5. Ce que garantit Generation/Maps
+## 5. DFS / backtracking (niveau Difficile)
+
+- Fichier : `src/generation/algorithms/dfs.ts`. **En cours :** PR #113 ; version adaptée au RNG et au harnais communs dans la PR #139, encore en brouillon et basée sur `feature/algo-random`. Pas encore sur `main`.
+- Appel : `generateDfsMap({ width, height, rng? })` → `GameMap`.
+- Dimensions entières ≥ 5 sur chaque axe, sinon `RangeError`. Les dimensions paires, impaires et rectangulaires sont acceptées.
+- Le DFS creuse un labyrinthe connecté sans cycle : un seul chemin simple relie deux cases traversables. Il produit généralement de longs couloirs et des impasses.
+- La bordure reste en `WALL`. Cette version ne place pas de blocs destructibles.
+- Les 4 `SPAWN` occupent les coins du réseau creusé, qui ne coïncident pas toujours avec les coins intérieurs de la grille pour les dimensions paires. Ils sont distincts, accessibles entre eux sans casser de mur et possèdent chacun au moins une sortie traversable.
+- Pour reproduire une carte, garder les mêmes dimensions et créer un nouveau RNG avec la même seed à chaque génération ; ne pas réutiliser une instance déjà consommée.
+
+```ts
+import { generateDfsMap } from '../generation/algorithms/dfs';
+import { createRng } from '../generation/rng';
+
+const map = generateDfsMap({
+  width: 15,
+  height: 13,
+  rng: createRng(42),
+});
+```
+
+Les tests spécifiques vérifient notamment la connexité et l'absence de cycles. La version #139 utilise aussi `testAlgorithmContract('dfs', generateDfsMap)` pour les garanties communes à Maps.
+
+## 6. Ce que garantit Generation/Maps
 
 Contrat commun : `{ width, height, rng? } → GameMap`. Pour toute carte générée :
 
@@ -72,13 +95,13 @@ Contrat commun : `{ width, height, rng? } → GameMap`. Pour toute carte génér
 3. exactement 4 `SPAWN`, reliés sans casser de mur ;
 4. même seed → même carte.
 
-## 6. Erreurs à éviter
+## 7. Erreurs à éviter
 
 - Modifier `src/generation/` ou `types/` au lieu de le signaler à l'équipe concernée.
 - Lire `tiles[x][y]`.
 - Mettre des positions en pixels ou décimales dans le `GameState`.
 
-## 7. Exemple
+## 8. Exemple
 
 ```ts
 import { TileType, type GameMap } from '../../types/Map';
