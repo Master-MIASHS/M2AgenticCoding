@@ -1,13 +1,12 @@
 import { TileType, type GameMap, type Tile } from '../../../types/Map';
 import type { Position } from '../../../types/Position';
 import { createEmptyMap, findSpawnPoints, setTile } from '../grid';
-
-type RandomSource = () => number;
+import type { Rng } from '../rng';
 
 export interface CellularAutomataOptions {
   width: number;
   height: number;
-  rng?: RandomSource;
+  rng?: Rng;
 }
 
 const MIN_SIZE = 5;
