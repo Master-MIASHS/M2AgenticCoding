@@ -54,6 +54,25 @@ export function cloneGrid(tiles: Tile[][]): Tile[][] {
 }
 
 /**
+ * Transforme tout le pourtour de la grille en WALL (mur indestructible).
+ * De vraies cases de la grille, comme n'importe quelle autre — pas une
+ * bordure décorative — pour que la logique de collision (Core/Rules)
+ * puisse vérifier le type de case sans traiter le bord de la carte comme
+ * un cas particulier. Sert de base commune à tous les algorithmes de
+ * génération (random, DFS, Prim, automate cellulaire).
+ */
+export function addBorderWalls(tiles: Tile[][], width: number, height: number): void {
+  for (let x = 0; x < width; x++) {
+    setTile(tiles, { x, y: 0 }, TileType.WALL);
+    setTile(tiles, { x, y: height - 1 }, TileType.WALL);
+  }
+  for (let y = 0; y < height; y++) {
+    setTile(tiles, { x: 0, y }, TileType.WALL);
+    setTile(tiles, { x: width - 1, y }, TileType.WALL);
+  }
+}
+
+/**
  * Parcourt la grille et retourne la position de toutes les cases SPAWN.
  * generateMap() s'en servira pour remplir GameMap.spawnPoints à partir de
  * la grille retournée par un algorithme.
@@ -68,4 +87,63 @@ export function findSpawnPoints(tiles: Tile[][]): Position[] {
     }
   }
   return spawns;
+}
+
+/**
+ * Vérifie que tous les spawnPoints donnés sont mutuellement accessibles en
+ * ne traversant que des cases FLOOR ou SPAWN (un mur cassable bloque le
+ * chemin tant qu'il n'a pas été détruit par une bombe, donc on ne le compte
+ * pas comme praticable ici — c'est une garantie "accessible sans bombe").
+ *
+ * BFS classique à partir du premier spawn ; utilisé à trois endroits :
+ * - par chaque algorithme de génération, pour re-tirer tant que la carte
+ *   produite n'est pas valide (voir algorithms/random.ts) ;
+ * - par generateMap(), dans sa propre boucle de retry ;
+ * - par testAlgorithmContract(), pour vérifier n'importe quel algorithme.
+ */
+export function isMapFullyAccessible(tiles: Tile[][], spawnPoints: Position[]): boolean {
+  if (spawnPoints.length === 0) {
+    return false;
+  }
+
+  const height = tiles.length;
+  const width = tiles[0]?.length ?? 0;
+
+  const isWalkable = (pos: Position): boolean => {
+    const tile = getTile(tiles, pos);
+    return tile === TileType.FLOOR || tile === TileType.SPAWN;
+  };
+
+  const visited: boolean[][] = Array.from({ length: height }, () => new Array(width).fill(false));
+  const start = spawnPoints[0];
+
+  if (!isWalkable(start)) {
+    return false;
+  }
+
+  const queue: Position[] = [start];
+  visited[start.y][start.x] = true;
+
+  while (queue.length > 0) {
+    const current = queue.shift() as Position;
+    const neighbors: Position[] = [
+      { x: current.x + 1, y: current.y },
+      { x: current.x - 1, y: current.y },
+      { x: current.x, y: current.y + 1 },
+      { x: current.x, y: current.y - 1 },
+    ];
+
+    for (const neighbor of neighbors) {
+      if (
+        isInBounds(neighbor, width, height) &&
+        !visited[neighbor.y][neighbor.x] &&
+        isWalkable(neighbor)
+      ) {
+        visited[neighbor.y][neighbor.x] = true;
+        queue.push(neighbor);
+      }
+    }
+  }
+
+  return spawnPoints.every((p) => visited[p.y]?.[p.x]);
 }

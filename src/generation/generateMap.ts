@@ -1,48 +1,75 @@
 import type { GameMap } from '../../types/Map';
-import { TileType } from '../../types/Map';
-import { createEmptyMap, setTile, findSpawnPoints } from './grid';
+import type { Rng } from './rng';
+import { createRng } from './rng';
+import { isMapFullyAccessible } from './grid';
+import { generateRandomMap } from './algorithms/random';
+
+/**
+ * Les 4 niveaux nommés dans la proposition d'architecture du prof
+ * (Facile, Moyen, Difficile, Aléatoire), un par algorithme de l'équipe.
+ * "random" n'est pas un palier de difficulté au sens strict, mais a sa
+ * place dans ce type au même titre que les autres (voir plan, section 3).
+ */
+export type Difficulty = 'easy' | 'medium' | 'hard' | 'random';
 
 export interface GenerateMapOptions {
   width: number;
   height: number;
+  difficulty: Difficulty;
+  /** Pour une carte reproductible (mêmes options + même seed → même carte). */
+  seed?: number;
 }
 
+/** Nombre d'essais avant d'abandonner si aucune carte accessible n'est trouvée. */
+const MAX_RETRIES = 20;
+
 /**
- * Construit une carte jouable à partir des outils de grid.ts.
+ * Point d'entrée unique de la génération de cartes, celui que les autres
+ * équipes appellent sans jamais savoir quel algorithme tourne derrière.
  *
- * Version 1 (statique) : murs indestructibles sur le pourtour, deux murs
- * cassables d'exemple à l'intérieur, et quatre spawns dans les coins
- * intérieurs. La carte est identique à chaque appel.
+ * v2 : dispatch réel selon `difficulty` (remplace la carte statique de la
+ * v1). Pour l'instant seul "random" est branché (algorithms/random.ts) ;
+ * "easy" (automate cellulaire, Moustapha), "medium" (Prim, Omia) et "hard"
+ * (DFS, Akil) seront ajoutés au fur et à mesure que leurs PR arrivent —
+ * un cas de plus dans dispatch(), rien d'autre à changer ici.
  *
- * Les algorithmes de génération procédurale (random, dfs, prim, automate
- * cellulaire) viendront remplacer ce placement fixe, pilotés par un
- * paramètre `difficulty`.
+ * generateMap() garantit lui-même l'accessibilité des spawns : même si un
+ * algorithme venait à produire une carte invalide, on retire avec une
+ * nouvelle seed (dérivée de façon déterministe) jusqu'à MAX_RETRIES. En
+ * pratique, chaque algorithme (random compris) fait déjà cette vérification
+ * en interne — ce filet est une sécurité en plus, pas la seule garantie.
  */
-export function generateMap({ width, height }: GenerateMapOptions): GameMap {
-  const map = createEmptyMap(width, height);
+export function generateMap({ width, height, difficulty, seed }: GenerateMapOptions): GameMap {
+  const baseSeed = seed ?? Date.now();
 
-  // Murs indestructibles sur tout le pourtour
-  for (let x = 0; x < width; x++) {
-    setTile(map.tiles, { x, y: 0 }, TileType.WALL);
-    setTile(map.tiles, { x, y: height - 1 }, TileType.WALL);
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    // Seed dérivée mais déterministe : même baseSeed → même suite d'essais.
+    const attemptSeed = baseSeed + attempt * 7919; // 7919 = juste un nombre premier pour bien disperser les seeds successives
+    const rng: Rng = createRng(attemptSeed);
+    const map = dispatch(difficulty, { width, height, rng });
+
+    if (isMapFullyAccessible(map.tiles, map.spawnPoints)) {
+      return map;
+    }
   }
-  for (let y = 0; y < height; y++) {
-    setTile(map.tiles, { x: 0, y }, TileType.WALL);
-    setTile(map.tiles, { x: width - 1, y }, TileType.WALL);
+
+  throw new Error(
+    `generateMap: impossible de générer une carte ${width}x${height} (difficulty="${difficulty}") avec des spawns accessibles après ${MAX_RETRIES} essais`
+  );
+}
+
+function dispatch(difficulty: Difficulty, opts: { width: number; height: number; rng: Rng }): GameMap {
+  switch (difficulty) {
+    case 'random':
+      return generateRandomMap(opts);
+
+    // TODO(Moustapha): case 'easy' -> algorithms/cellularAutomata.ts
+    // TODO(Omia):      case 'medium' -> algorithms/prim.ts
+    // TODO(Akil):      case 'hard' -> algorithms/dfs.ts
+
+    default:
+      throw new Error(
+        `generateMap: difficulty="${difficulty}" pas encore branchée (en attente de la PR correspondante)`
+      );
   }
-
-  // Deux murs cassables d'exemple
-  setTile(map.tiles, { x: Math.floor(width * 0.4), y: 2 }, TileType.WALL_DESTRUCTIBLE);
-  setTile(map.tiles, { x: Math.floor(width * 0.6), y: height - 4 }, TileType.WALL_DESTRUCTIBLE);
-
-  // Spawns dans les quatre coins intérieurs
-  setTile(map.tiles, { x: 1, y: 1 }, TileType.SPAWN);
-  setTile(map.tiles, { x: width - 2, y: 1 }, TileType.SPAWN);
-  setTile(map.tiles, { x: 1, y: height - 2 }, TileType.SPAWN);
-  setTile(map.tiles, { x: width - 2, y: height - 2 }, TileType.SPAWN);
-
-  // spawnPoints déduit de la grille, jamais saisi à la main
-  map.spawnPoints = findSpawnPoints(map.tiles);
-
-  return map;
 }
