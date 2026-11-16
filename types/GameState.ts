@@ -1,5 +1,6 @@
 import type { Bomb } from './Bomb';
 import type { Explosion } from './Explosion';
+import type { Item } from './Item';
 import type { GameMap } from './Map';
 import type { Player } from './Player';
 
@@ -16,5 +17,7 @@ export interface GameState {
   players: Player[];
   bombs: Bomb[];
   explosions: Explosion[];
+  /** Objets à ramasser sur la carte. Optionnel tant que le Core ne les gère pas. */
+  items?: Item[];
   status: GameStatus;
 }
