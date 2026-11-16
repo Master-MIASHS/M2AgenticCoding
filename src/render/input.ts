@@ -28,6 +28,18 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
 
 export interface KeyboardInputOptions {
   readonly bindings?: KeyBindings
+  /**
+   * Répète l'intention de déplacement toutes les `repeatIntervalMs` tant qu'une touche
+   * de direction reste enfoncée. Désactivé par défaut : un appui donne une intention.
+   * La vitesse réelle d'un joueur reste l'affaire du Core et des personnages.
+   */
+  readonly repeatIntervalMs?: number
+}
+
+/** Touche de direction enfoncée, la plus récente en dernier. */
+interface HeldDirection {
+  readonly key: Phaser.Input.Keyboard.Key
+  readonly direction: Direction
 }
 
 /** Relie les intentions du clavier au GameController, pour le joueur `playerId`. */
@@ -47,15 +59,23 @@ export function controllerIntents(
  *
  * Aucune règle de jeu ici : ni vitesse de déplacement ni collision. Les touches sont
  * capturées, pour que les flèches et Espace ne fassent pas défiler la page.
+ *
+ * Avec l'option `repeatIntervalMs`, update() doit être appelé à chaque frame : il
+ * répète la dernière direction encore enfoncée.
  */
 export class KeyboardInput {
   private readonly keys: Phaser.Input.Keyboard.Key[] = []
+  private readonly held: HeldDirection[] = []
+  private readonly repeatIntervalMs?: number
+  private lastMoveAt = 0
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly intents: PlayerIntents,
     options: KeyboardInputOptions = {},
   ) {
+    this.repeatIntervalMs = options.repeatIntervalMs
+
     const keyboard = scene.input.keyboard
     if (!keyboard) {
       // Clavier désactivé dans la configuration du jeu : aucune intention à signaler.
@@ -67,9 +87,26 @@ export class KeyboardInput {
       for (const keyName of bindings[action]) {
         // Capture activée, et pas d'événement à la répétition automatique du système.
         const key = keyboard.addKey(keyName, true, false)
-        key.on('down', () => this.press(action))
+        key.on('down', () => this.press(action, key))
+        key.on('up', () => this.release(key))
         this.keys.push(key)
       }
+    }
+  }
+
+  /** Répète la dernière direction encore enfoncée, si l'option `repeatIntervalMs` est active. */
+  update(): void {
+    if (this.repeatIntervalMs === undefined) {
+      return
+    }
+
+    // Une touche relâchée sans événement « up » (fenêtre qui perd le focus) n'est plus répétée.
+    this.forget((held) => !held.key.isDown)
+    const current = this.held.at(-1)
+    const now = this.scene.time.now
+    if (current && now - this.lastMoveAt >= this.repeatIntervalMs) {
+      this.lastMoveAt = now
+      this.intents.onPlayerMove(current.direction)
     }
   }
 
@@ -80,14 +117,31 @@ export class KeyboardInput {
     }
 
     this.keys.length = 0
+    this.held.length = 0
   }
 
-  private press(action: InputAction): void {
+  private press(action: InputAction, key: Phaser.Input.Keyboard.Key): void {
     if (action === 'bomb') {
       this.intents.onPlaceBomb()
       return
     }
 
+    this.forget((held) => held.key === key)
+    this.held.push({ key, direction: action })
+    this.lastMoveAt = this.scene.time.now
     this.intents.onPlayerMove(action)
+  }
+
+  private release(key: Phaser.Input.Keyboard.Key): void {
+    this.forget((held) => held.key === key)
+  }
+
+  /** Retire les touches enfoncées qui vérifient `matches`. */
+  private forget(matches: (held: HeldDirection) => boolean): void {
+    for (let index = this.held.length - 1; index >= 0; index -= 1) {
+      if (matches(this.held[index])) {
+        this.held.splice(index, 1)
+      }
+    }
   }
 }
