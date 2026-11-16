@@ -2,17 +2,20 @@
 // Données pures, sans Phaser ni classes : un ennemi = mêmes champs, valeurs différentes.
 
 // TODO: remplacer par l'import depuis types/ une fois les interfaces validées (Phase 0).
+//
+// Noms et stats alignés avec les bots déjà implémentés par l'équipe IA
+// (src/bots/strategies/ sur la branche IA_characters) : 'tracker' et
+// 'gardien', pas 'titan'/'shielder' — cf. discussion #103.
 export interface Abilities {
   canPlaceBomb?: boolean;
   canPassDestructible?: boolean; // Ghost
   canDestroyBlocks?: boolean; // Sprinter
   immuneToOwnExplosion?: boolean; // Bomber
-  canTrackPlayer?: boolean; // Titan
+  canTrackPlayer?: boolean; // Tracker
   canKickBombs?: boolean;
-  canSummonSlimes?: boolean; // Titan
 }
 
-export type EnemyType = 'slime' | 'ghost' | 'titan' | 'bomber' | 'sprinter' | 'shielder';
+export type EnemyType = 'slime' | 'ghost' | 'tracker' | 'bomber' | 'sprinter' | 'gardien';
 
 export interface EnemyConfig {
   enemyType: EnemyType;
@@ -23,8 +26,7 @@ export interface EnemyConfig {
   bombCapacity?: number; // seulement si abilities.canPlaceBomb
   bombRange?: number; // portée de l'explosion (cases), seulement si abilities.canPlaceBomb
   bombDamage?: number; // dégâts de l'explosion, seulement si abilities.canPlaceBomb — distinct de damage (contact)
-  size?: number; // taille en cases occupées par côté (Titan : 2 = 2x2)
-  shield?: { hp: number; regenSeconds: [number, number] }; // Shielder
+  shield?: { hp: number; regenSeconds: [number, number] }; // Gardien
 }
 
 export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
@@ -44,18 +46,13 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     damage: 1,
     abilities: { canPassDestructible: true },
   },
-  // Difficile — occupe 2x2 cases, traque le joueur, pose des bombes à portée
-  // étendue et invoque des Slimes
-  titan: {
-    enemyType: 'titan',
+  // Moyen — traque en permanence le joueur vivant le plus proche
+  tracker: {
+    enemyType: 'tracker',
     speed: 1.0,
-    health: 5,
+    health: 1,
     damage: 1,
-    abilities: { canPlaceBomb: true, canTrackPlayer: true, canSummonSlimes: true },
-    bombCapacity: 1,
-    bombRange: 4,
-    bombDamage: 1,
-    size: 2,
+    abilities: { canTrackPlayer: true },
   },
   // Moyen — pose des bombes, insensible à ses propres explosions
   // Aucun dégât de contact : tous ses dégâts viennent de l'explosion de sa bombe
@@ -78,8 +75,8 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     abilities: { canDestroyBlocks: true },
   },
   // Moyen — bouclier frontal cassé après 2 coups, régénéré après 5-8 s
-  shielder: {
-    enemyType: 'shielder',
+  gardien: {
+    enemyType: 'gardien',
     speed: 0.5,
     health: 3,
     damage: 1,

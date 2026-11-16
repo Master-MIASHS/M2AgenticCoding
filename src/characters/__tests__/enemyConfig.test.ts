@@ -4,7 +4,7 @@ import { ENEMY_CONFIGS } from '../enemyConfig';
 describe('ENEMY_CONFIGS', () => {
   it('contient exactement les 6 ennemis retenus', () => {
     expect(Object.keys(ENEMY_CONFIGS).sort()).toEqual(
-      ['bomber', 'ghost', 'shielder', 'slime', 'sprinter', 'titan'],
+      ['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'],
     );
   });
 
