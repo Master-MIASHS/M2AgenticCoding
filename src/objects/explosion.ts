@@ -67,3 +67,56 @@ export function computeBlastZone(map: GameMap, bomb: Pick<Bomb, 'position' | 'ra
 
   return { cells, destructibleHit };
 }
+
+/** Une bombe qui explose, avec sa propre zone (portée et dégâts propres à la bombe). */
+export interface ChainedExplosion {
+  bomb: Bomb;
+  zone: BlastZone;
+}
+
+function samePosition(a: Position, b: Position): boolean {
+  return a.x === b.x && a.y === b.y;
+}
+
+/**
+ * Résout la réaction en chaîne : à partir des bombes qui explosent d'elles-mêmes
+ * (`triggeredIds`), toute autre bombe touchée par une zone explose à son tour,
+ * et ainsi de suite. Une bombe explose au plus une fois, ce qui évite les boucles
+ * infinies (deux bombes qui se déclenchent mutuellement).
+ *
+ * Fonction pure : ne modifie ni la carte ni les bombes. Le résultat est dans
+ * l'ordre d'explosion (celles du départ d'abord), et les identifiants inconnus
+ * sont ignorés. La zone d'une bombe s'arrête sur les murs, donc un mur coupe aussi
+ * la chaîne.
+ */
+export function resolveChainReaction(
+  map: GameMap,
+  bombs: readonly Bomb[],
+  triggeredIds: readonly string[],
+): ChainedExplosion[] {
+  const exploded = new Set<string>();
+  const queue: Bomb[] = [];
+  for (const id of triggeredIds) {
+    const bomb = bombs.find((candidate) => candidate.id === id);
+    if (bomb && !exploded.has(bomb.id)) {
+      exploded.add(bomb.id);
+      queue.push(bomb);
+    }
+  }
+
+  const result: ChainedExplosion[] = [];
+  for (let index = 0; index < queue.length; index += 1) {
+    const bomb = queue[index];
+    const zone = computeBlastZone(map, bomb);
+    result.push({ bomb, zone });
+
+    for (const other of bombs) {
+      if (!exploded.has(other.id) && zone.cells.some((cell) => samePosition(cell, other.position))) {
+        exploded.add(other.id);
+        queue.push(other);
+      }
+    }
+  }
+
+  return result;
+}
