@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import type { GameState } from '../../../types/GameState'
+import { AudioManager } from '../audio'
 import { BombRenderer, preloadBombTexture } from '../renderers/BombRenderer'
 import { ExplosionRenderer, preloadExplosionTexture } from '../renderers/ExplosionRenderer'
 import {
@@ -14,6 +15,7 @@ export class GameScene extends Phaser.Scene {
   private playerRenderer?: PlayerRenderer
   private bombRenderer?: BombRenderer
   private explosionRenderer?: ExplosionRenderer
+  private audioManager?: AudioManager
   private gameState?: GameState
 
   constructor() {
@@ -33,6 +35,7 @@ export class GameScene extends Phaser.Scene {
     this.playerRenderer = new PlayerRenderer(this)
     this.bombRenderer = new BombRenderer(this)
     this.explosionRenderer = new ExplosionRenderer(this)
+    this.audioManager = new AudioManager(this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this)
   }
 
@@ -47,6 +50,8 @@ export class GameScene extends Phaser.Scene {
   /** Called by the GameController when a new read-only state is available. */
   setGameState(gameState: GameState): void {
     this.gameState = gameState
+    // Pas dans update() : une explosion ne dure qu'un tick et serait manquée.
+    this.audioManager?.update(gameState)
   }
 
   private shutdown(): void {
@@ -56,6 +61,8 @@ export class GameScene extends Phaser.Scene {
     this.bombRenderer = undefined
     this.explosionRenderer?.destroy()
     this.explosionRenderer = undefined
+    this.audioManager?.destroy()
+    this.audioManager = undefined
     this.gameState = undefined
   }
 }
