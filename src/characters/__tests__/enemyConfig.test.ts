@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { ENEMY_CONFIGS } from '../enemyConfig';
+
+describe('ENEMY_CONFIGS', () => {
+  it('contient exactement les 6 ennemis retenus', () => {
+    expect(Object.keys(ENEMY_CONFIGS).sort()).toEqual(
+      ['bomber', 'ghost', 'shielder', 'slime', 'sprinter', 'titan'],
+    );
+  });
+
+  it('a une clé cohérente avec enemyType', () => {
+    for (const [key, cfg] of Object.entries(ENEMY_CONFIGS)) {
+      expect(cfg.enemyType).toBe(key);
+    }
+  });
+
+  it('donne bombCapacity/bombRange uniquement aux poseurs de bombes', () => {
+    for (const cfg of Object.values(ENEMY_CONFIGS)) {
+      const hasBombStats = cfg.bombCapacity !== undefined && cfg.bombRange !== undefined;
+      expect(hasBombStats).toBe(!!cfg.abilities.canPlaceBomb);
+    }
+  });
+});

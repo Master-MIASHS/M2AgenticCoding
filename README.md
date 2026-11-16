@@ -42,7 +42,87 @@ If you have state that's important to retain within a component, consider creati
 ```ts
 // store.ts
 // An extremely simple external store
-import { writable } from 'svelte/store'
-export default writable(0)
+import { writable } from "svelte/store";
+export default writable(0);
 ```
+
 # M2AgenticCoding
+
+## Teams
+
+Les équipes du projet **BOOM!** et leur périmètre. Chaque équipe ne travaille que sur son périmètre et communique avec les autres via les interfaces partagées de `types/`.
+
+### 1. Core / Rules — `types/`, `src/core/`
+
+Source de vérité du jeu : `GameState`, actions (`movePlayer`, `placeBomb`, `tick`, `resolveExplosion`) et règles de collision / victoire-défaite. TypeScript pur — aucune dépendance Phaser ni Svelte.
+
+| Nom — Prénom     | Identifications GitHub (pseudo + mails) |
+| ---------------- | --------------------------------------- |
+| ARDACHAM Mahamat | `mahamatarda` — justarda33@gmail.com    |
+| Ilyas El Boujadaini   | `ilyaselb34` -  elbj.ilyas@gmail.com |
+| Idriss Makroum   | `drikomak` — drikomak@gmail.com         |
+
+### 2. Phaser / Rendering — `src/render/`
+
+Lit le `GameState` et affiche la partie : scènes Phaser, sprites, animations, caméra, input clavier, sons. Signale des intentions (`onPlayerMove`), ne modifie jamais l'état du jeu.
+
+| Nom — Prénom | Identifications GitHub (pseudo + mails)                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| BOUEKE Omer Bokassa | `Bokassa09` — bouekeomerbocassa@gmail.com |
+| BERTHOU Lucas| `Crunch68` — lucas.berthou3@gmail.com                                                                      |
+| Aimane Okha  | `aimaneok` — ayman.okha@gmail.com ; `evoloftgames` — evoloftgames@gmail.com (même personne, identité Git) |
+
+### 3. Generation / Maps — `src/generation/`
+
+Génération procédurale des cartes (random, DFS/backtracking, Prim, automates cellulaires) avec garantie d'accessibilité des spawns. Produit une `Map`, ne l'interprète pas.
+
+| Nom — Prénom     | Identifications GitHub (pseudo + mails)  |
+| ---------------- | ---------------------------------------- |
+| NDIAYE Moustapha | `tafisko57` — taphandiaye570@gmail.com   |
+| Laasili Omia     | `omialaasili` — laasiliomia@gmail.com    |
+| Ahamada Anziza   | `anzizaahmd` — anziza.ahamada1@gmail.com |
+| Mouhoub Akil | `akilmhb-eng` — akilmhb@gmail.com |
+
+### 4. Characters — `src/characters/`
+
+Modèle des personnages (position, direction, vitesse, état), mouvement et statistiques. Aucun `Phaser.Sprite` ici — le lien passe par le `CharacterRenderer` côté Rendering.
+
+
+| Nom — Prénom          | Identifications GitHub (pseudo + mails)                    |
+| --------------------- | ---------------------------------------------------------- |
+| El Alaoui Youssef     | `YoussefElAlaoui10`                                        |
+| Gomis Mélanie         | `Melanie-Gomis` — melanie.gomis@etu.univ-montp3.fr         |
+| Yanis Bencharif       | `yanis624`                              |
+
+### 5. Bombs / Objects — `src/objects/`
+
+Bombes, explosions, chaînes d'explosions, blocs destructibles et bonus. Travaille avec le Game Core, pas avec Svelte ni Phaser.
+
+| Nom — Prénom             | Identifications GitHub (pseudo + mails)                 |
+| ------------------------ | ------------------------------------------------------- |
+| Ruiz Maximiliano         | `Ruiz-Maximiliano`                                      |
+| Romanet Clement          | `Clemroro` — 62404393+Clemroro@users.noreply.github.com |
+| Randriamarotia Cédric    | `CedAndreww`                                            |
+
+### 6. Svelte / Application — `src/app/`
+
+Accueil, lobby, choix de niveau, HUD, écran de victoire, scores, `GameController` et le contrat `<BomberGame/>` entre Svelte et le jeu.
+
+| Nom — Prénom      | Identifications GitHub (pseudo + mails)   |
+| ----------------- | ----------------------------------------- |
+| VAUGOYEAU Louison | `louisonvgy` — vaugoyeaulouison@gmail.com |
+| Mekki Ryan        | `RyanMekk` — ryanmekki11@gmail.com        |
+| Martinelli Enzo   | `ZzzzooM1`                                |
+
+### 7. Testing / Integration / CI — `tests/`, `.github/workflows/`
+
+Tests unitaires / property / intégration de tous les modules, pipeline CI GitHub Actions et résolution des problèmes d'assemblage entre équipes.
+
+| Nom — Prénom  | Identifications GitHub (pseudo + mails)                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------- |
+| Chikhi Lounas | `LounasBdldso` — lounadh2.0@gmail.com ; `lounaschk` — lounas.chikhi@hotmail.com (même personne) |
+| Ayoub Akkouh | `bouyaka34` — 131558411+bouyaka34@users.noreply.github.com                                      |
+
+> **Note** : identifications issues de l'historique git du dépôt (nom + email des auteurs de commits), des profils GitHub et des déclarations dans les discussions — état au 21/09/2026. Les « ? » sont à confirmer.
+>
+> - Encadrement : Maximilien Servajean (`maximiliense`).

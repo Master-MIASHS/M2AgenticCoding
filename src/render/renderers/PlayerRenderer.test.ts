@@ -1,0 +1,278 @@
+import type Phaser from 'phaser'
+import { describe, expect, it, vi } from 'vitest'
+import type { GameState } from '../../../types/GameState'
+import { TileType } from '../../../types/Map'
+import type { Player } from '../../../types/Player'
+import { PLAYER_TEXTURE_KEY, PlayerRenderer } from './PlayerRenderer'
+
+interface SpriteMock {
+  alpha: number
+  angle: number
+  scaleX: number
+  scaleY: number
+  anims: {
+    currentAnim: { key: string } | null
+    isPlaying: boolean
+    stop: ReturnType<typeof vi.fn>
+  }
+  play: ReturnType<typeof vi.fn>
+  setAlpha: ReturnType<typeof vi.fn>
+  setAngle: ReturnType<typeof vi.fn>
+  setDepth: ReturnType<typeof vi.fn>
+  setDisplaySize: ReturnType<typeof vi.fn>
+  setFrame: ReturnType<typeof vi.fn>
+  setPosition: ReturnType<typeof vi.fn>
+  setScale: ReturnType<typeof vi.fn>
+  destroy: ReturnType<typeof vi.fn>
+}
+
+function createSpriteMock(): SpriteMock {
+  const sprite = {
+    alpha: 1,
+    angle: 0,
+    scaleX: 1,
+    scaleY: 1,
+    anims: {
+      currentAnim: null,
+      isPlaying: false,
+      stop: vi.fn(),
+    },
+    play: vi.fn(),
+    setAlpha: vi.fn(),
+    setAngle: vi.fn(),
+    setDepth: vi.fn(),
+    setDisplaySize: vi.fn(),
+    setFrame: vi.fn(),
+    setPosition: vi.fn(),
+    setScale: vi.fn(),
+    destroy: vi.fn(),
+  } as SpriteMock
+
+  sprite.play.mockImplementation((key: string) => {
+    sprite.anims.currentAnim = { key }
+    sprite.anims.isPlaying = true
+    return sprite
+  })
+  sprite.anims.stop.mockImplementation(() => {
+    sprite.anims.isPlaying = false
+    return sprite
+  })
+  sprite.setAlpha.mockReturnValue(sprite)
+  sprite.setAngle.mockReturnValue(sprite)
+  sprite.setDepth.mockReturnValue(sprite)
+  sprite.setDisplaySize.mockReturnValue(sprite)
+  sprite.setFrame.mockReturnValue(sprite)
+  sprite.setPosition.mockReturnValue(sprite)
+  sprite.setScale.mockReturnValue(sprite)
+
+  return sprite
+}
+
+function createSceneMock() {
+  const frames = new Set<string>()
+  const animations = new Set<string>()
+  const sprites: SpriteMock[] = []
+  const texture = {
+    getSourceImage: vi.fn(() => ({ width: 1254, height: 1254 })),
+    has: vi.fn((frameName: string) => frames.has(frameName)),
+    add: vi.fn((frameName: string) => {
+      frames.add(frameName)
+      return {}
+    }),
+  }
+  const scene = {
+    textures: {
+      get: vi.fn(() => texture),
+    },
+    anims: {
+      exists: vi.fn((animationKey: string) => animations.has(animationKey)),
+      create: vi.fn((animation: { key: string }) => {
+        animations.add(animation.key)
+        return animation
+      }),
+    },
+    add: {
+      sprite: vi.fn(() => {
+        const sprite = createSpriteMock()
+        sprites.push(sprite)
+        return sprite
+      }),
+    },
+    time: {
+      now: 0,
+    },
+    tweens: {
+      add: vi.fn(),
+      killTweensOf: vi.fn(),
+    },
+  }
+
+  return {
+    scene: scene as unknown as Phaser.Scene,
+    sceneMock: scene,
+    texture,
+    sprites,
+  }
+}
+
+function player(overrides: Partial<Player> = {}): Player {
+  return {
+    id: 'player-1',
+    position: { x: 1, y: 2 },
+    direction: 'down',
+    speed: 1,
+    alive: true,
+    ...overrides,
+  }
+}
+
+function state(...players: Player[]): GameState {
+  return {
+    map: {
+      width: 4,
+      height: 4,
+      tiles: Array.from({ length: 4 }, () =>
+        Array.from({ length: 4 }, () => TileType.FLOOR),
+      ),
+      spawnPoints: [],
+    },
+    players,
+    bombs: [],
+    explosions: [],
+    status: 'playing',
+  }
+}
+
+describe('PlayerRenderer', () => {
+  it('creates the texture frames and directional animations only once', () => {
+    const { scene, sceneMock, texture } = createSceneMock()
+
+    new PlayerRenderer(scene)
+    new PlayerRenderer(scene)
+
+    expect(texture.add).toHaveBeenCalledTimes(16)
+    expect(sceneMock.anims.create).toHaveBeenCalledTimes(4)
+    expect(sceneMock.anims.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: `${PLAYER_TEXTURE_KEY}-walk-down-8`,
+        frameRate: 8,
+        repeat: -1,
+      }),
+    )
+  })
+
+  it('isolates animations created with different textures and frame rates', () => {
+    const { scene, sceneMock } = createSceneMock()
+
+    new PlayerRenderer(scene, {
+      textureKey: 'player-blue',
+      walkFrameRate: 6,
+    })
+    new PlayerRenderer(scene, {
+      textureKey: 'player-red',
+      walkFrameRate: 12,
+    })
+
+    const createdAnimations = sceneMock.anims.create.mock.calls.map(
+      ([animation]) =>
+        animation as unknown as {
+          key: string
+          frameRate: number
+          frames: { key: string }[]
+        },
+    )
+    const blueAnimations = createdAnimations.filter(({ key }) =>
+      key.startsWith('player-blue-walk-'),
+    )
+    const redAnimations = createdAnimations.filter(({ key }) =>
+      key.startsWith('player-red-walk-'),
+    )
+
+    expect(createdAnimations).toHaveLength(8)
+    expect(new Set(createdAnimations.map(({ key }) => key)).size).toBe(8)
+    expect(blueAnimations).toHaveLength(4)
+    expect(redAnimations).toHaveLength(4)
+    expect(blueAnimations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'player-blue-walk-down-6', frameRate: 6 }),
+      ]),
+    )
+    expect(redAnimations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'player-red-walk-down-12', frameRate: 12 }),
+      ]),
+    )
+    expect(blueAnimations.flatMap(({ frames }) => frames)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'player-blue' })]),
+    )
+    expect(redAnimations.flatMap(({ frames }) => frames)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'player-red' })]),
+    )
+  })
+
+  it('reuses a sprite and converts grid coordinates to tile centres', () => {
+    const { scene, sceneMock, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { tileSize: 64 })
+
+    renderer.render(state(player()))
+    renderer.render(
+      state(
+        player({
+          position: { x: 2, y: 3 },
+          direction: 'right',
+        }),
+      ),
+    )
+
+    expect(sceneMock.add.sprite).toHaveBeenCalledTimes(1)
+    expect(sceneMock.add.sprite).toHaveBeenCalledWith(
+      96,
+      160,
+      PLAYER_TEXTURE_KEY,
+      `${PLAYER_TEXTURE_KEY}-down-0`,
+    )
+    expect(sprites[0].setPosition).toHaveBeenLastCalledWith(160, 224)
+    expect(sprites[0].play).toHaveBeenCalledWith(
+      `${PLAYER_TEXTURE_KEY}-walk-right-8`,
+    )
+  })
+
+  it('uses a static directional frame while the player is idle', () => {
+    const { scene, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene)
+
+    renderer.render(state(player({ direction: 'up' })))
+
+    expect(sprites[0].anims.stop).toHaveBeenCalledOnce()
+    expect(sprites[0].setFrame).toHaveBeenCalledWith(
+      `${PLAYER_TEXTURE_KEY}-up-0`,
+    )
+  })
+
+  it('starts the death tween once without modifying the player state', () => {
+    const { scene, sceneMock } = createSceneMock()
+    const renderer = new PlayerRenderer(scene)
+    const deadPlayer = player({ alive: false })
+    const gameState = state(deadPlayer)
+
+    renderer.render(gameState)
+    renderer.render(gameState)
+
+    expect(sceneMock.tweens.add).toHaveBeenCalledTimes(1)
+    expect(sceneMock.tweens.add).toHaveBeenCalledWith(
+      expect.objectContaining({ alpha: 0, angle: 90, duration: 500 }),
+    )
+    expect(deadPlayer).toEqual(player({ alive: false }))
+  })
+
+  it('destroys sprites for players removed from the state', () => {
+    const { scene, sceneMock, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene)
+
+    renderer.render(state(player()))
+    renderer.render(state())
+
+    expect(sceneMock.tweens.killTweensOf).toHaveBeenCalledWith(sprites[0])
+    expect(sprites[0].destroy).toHaveBeenCalledOnce()
+  })
+})
