@@ -1,7 +1,13 @@
 <!-- Svelte/Application — écran de partie : <BomberGame map={...} players={...} onGameOver={...} /> -->
 <script lang="ts">
+  import Phaser from 'phaser'
+  import { onMount } from 'svelte'
+  import type { GameState } from '../../types/GameState'
   import type { GameMap } from '../../types/Map'
   import type { Player } from '../../types/Player'
+  import { GameController } from '../controller/GameController'
+  import { DEFAULT_TILE_SIZE } from '../render/renderers/gridPosition'
+  import { GameScene } from '../render/scenes/GameScene'
   import Hud from './Hud.svelte'
 
   interface Props {
@@ -13,32 +19,71 @@
 
   let { map, players, onGameOver }: Props = $props()
 
+  let phaserMount: HTMLDivElement | undefined = $state()
+  let gameState = $state<GameState | null>(null)
+
   // TODO(Core/Rules): Player n'expose ni `name` ni `lives` : on affiche l'id
   // et une vie tant qu'il est en vie, en attendant que l'interface les ajoute.
   const hudPlayers = $derived(
-    players.map((p) => ({ id: p.id, name: p.id, lives: p.alive ? 1 : 0, alive: p.alive })),
+    (gameState?.players ?? players).map((p) => ({
+      id: p.id,
+      name: p.id,
+      lives: p.alive ? 1 : 0,
+      alive: p.alive,
+    })),
   )
 
-  let phaserMount: HTMLDivElement | undefined = $state()
+  // Ce composant ne modifie jamais le GameState : il crée le GameController,
+  // le relie au HUD et à la GameScene, et relaie la fin de partie à l'app.
+  onMount(() => {
+    const controller = new GameController(map, players)
+    controller.subscribe((state) => {
+      gameState = state
+    })
+    controller.onGameOver((winnerId) => onGameOver?.(winnerId))
 
-  // TODO(Phaser/Rendering): instancier le jeu Phaser (GameScene) sur `phaserMount`
-  // et le relier au GameController, qui appellera `onGameOver`. Ce composant ne
-  // modifie jamais le GameState : il ne fait que transmettre des intentions.
+    const scene = new GameScene()
+    // Abonnement seulement une fois la scène créée : elle reçoit ensuite
+    // chaque état (explosions comprises, elles ne durent qu'un tick).
+    const connectScene = () => {
+      controller.subscribe((state) => scene.setGameState(state))
+      controller.start()
+    }
+
+    const game = new Phaser.Game({
+      type: Phaser.AUTO,
+      parent: phaserMount,
+      width: map.width * DEFAULT_TILE_SIZE,
+      height: map.height * DEFAULT_TILE_SIZE,
+      backgroundColor: '#111111',
+      scene: [scene],
+      scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+    })
+
+    // `scene.events` n'existe qu'une fois la scène initialisée par le
+    // SceneManager, qui le fait lui-même sur READY (abonné avant nous).
+    game.events.once(Phaser.Core.Events.READY, () => {
+      if (scene.sys.settings.status > Phaser.Scenes.CREATING) {
+        connectScene()
+      } else {
+        scene.events.once(Phaser.Scenes.Events.CREATE, connectScene)
+      }
+    })
+
+    return () => {
+      controller.destroy()
+      game.destroy(true)
+    }
+  })
 </script>
 
 <div class="bomber-game">
   <Hud players={hudPlayers} />
-  <div class="bomber-game__canvas-mount" bind:this={phaserMount}>
-    <p class="bomber-game__placeholder">
-      Carte {map.width}×{map.height} — {players.length} joueur(s)
-    </p>
-  </div>
-  {#if onGameOver}
-    <!-- TEMP: déclencheur manuel tant que le GameController n'est pas branché. -->
-    <button class="btn btn--secondary" type="button" onclick={() => onGameOver(null)}>
-      Fin de partie
-    </button>
-  {/if}
+  <div
+    class="bomber-game__canvas-mount"
+    style:aspect-ratio="{map.width} / {map.height}"
+    bind:this={phaserMount}
+  ></div>
 </div>
 
 <style>
@@ -50,16 +95,10 @@
   }
 
   .bomber-game__canvas-mount {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 24rem;
+    width: 100%;
+    max-height: 75vh;
     background: #111;
-    color: #888;
     border-radius: var(--radius, 0.5rem);
-  }
-
-  .bomber-game__placeholder {
-    margin: 0;
+    overflow: hidden;
   }
 </style>
