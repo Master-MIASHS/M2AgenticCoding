@@ -199,15 +199,41 @@ describe('TrackerBotStrategy', () => {
     expect(TrackerBotStrategy.decide(asBotState<TrackerState>(state), 't1').direction).toBe('none')
   })
 
-  it('NE traverse PAS les WALL_DESTRUCTIBLE', () => {
+  it('contourne un WALL_DESTRUCTIBLE par BFS pour atteindre le joueur', () => {
+    // Carte 7×5 — le chemin direct (y=2) est barré par un WALL_DESTRUCTIBLE en x=3.
+    // Le Tracker doit passer par la rangée y=1 ou y=3.
+    //   # # # # # # #
+    //   # . . . . . #
+    //   # T . X . P #   ← WALL_DESTRUCTIBLE en (3,2)
+    //   # . . . . . #
+    //   # # # # # # #
     const state: State = {
       map:      buildMap(7, 5, [], [{ x: 3, y: 2 }]),
       monsters: [buildMonster('t1', 'tracker', { x: 1, y: 2 }, ['can_track_player'])],
       players:  [{ id: 'p1', position: { x: 5, y: 2 }, alive: true }],
       tick: 0,
     }
-    // Le couloir direct est bloqué par un WALL_DESTRUCTIBLE → ne doit pas aller right
-    expect(TrackerBotStrategy.decide(asBotState<TrackerState>(state), 't1').direction).not.toBe('right')
+    // BFS trouve un chemin en passant par y=1 ou y=3 — première direction : 'up' ou 'down'
+    const dir = TrackerBotStrategy.decide(asBotState<TrackerState>(state), 't1').direction
+    expect(['up', 'down']).toContain(dir) // contourne, ne traverse jamais le WALL_DESTRUCTIBLE
+    // Vérifier qu'il atteint le joueur en simulant sans jamais entrer dans le mur
+    const final = simulate(state, 't1', TrackerBotStrategy, 12, false)
+    expect(final.monsters[0].position).toEqual({ x: 5, y: 2 })
+  })
+
+  it('retourne "none" si le joueur est entièrement injoignable (BFS épuisé)', () => {
+    // Couloir 7×3 : le WALL_DESTRUCTIBLE en x=3 bouche le seul passage.
+    // Le Tracker ne peut pas contourner → injoignable → 'none'.
+    //   # # # # # # #
+    //   # T . X . P #
+    //   # # # # # # #
+    const state: State = {
+      map:      buildMap(7, 3, [], [{ x: 3, y: 1 }]),
+      monsters: [buildMonster('t1', 'tracker', { x: 1, y: 1 }, ['can_track_player'])],
+      players:  [{ id: 'p1', position: { x: 5, y: 1 }, alive: true }],
+      tick: 0,
+    }
+    expect(TrackerBotStrategy.decide(asBotState<TrackerState>(state), 't1').direction).toBe('none')
   })
 
   it('speed = 1.5 si distance ≤ 4', () => {
@@ -249,7 +275,10 @@ describe('TrackerBotStrategy', () => {
 
 describe('Ghost vs Tracker — comportements distincts', () => {
 
-  it('Ghost traverse WALL_DESTRUCTIBLE, Tracker contourne', () => {
+  it('Ghost traverse WALL_DESTRUCTIBLE, Tracker reste bloqué (injoignable en couloir étroit)', () => {
+    // Carte 7×3 — le WALL_DESTRUCTIBLE en x=3 est le SEUL passage.
+    // Ghost : peut le traverser → va à droite.
+    // Tracker : ne peut pas le traverser NI contourner (couloir trop étroit) → 'none'.
     const map = buildMap(7, 3, [], [{ x: 3, y: 1 }])
 
     const stateGhost: State = {
@@ -264,6 +293,31 @@ describe('Ghost vs Tracker — comportements distincts', () => {
     }
 
     expect(GhostBotStrategy.decide(asBotState<GhostState>(stateGhost), 'g1').direction).toBe('right')
-    expect(TrackerBotStrategy.decide(asBotState<TrackerState>(stateTracker), 't1').direction).not.toBe('right')
+    // Tracker : joueur injoignable via BFS → attend sur place
+    expect(TrackerBotStrategy.decide(asBotState<TrackerState>(stateTracker), 't1').direction).toBe('none')
+  })
+
+  it('Ghost fonce en ligne droite, Tracker choisit le chemin le plus court (BFS)', () => {
+    // Carte 7×5 avec WALL_DESTRUCTIBLE en x=3 y=2 — le Tracker peut contourner.
+    // Ghost prend le chemin direct (traverse le mur) → premier pas 'right'.
+    // Tracker contourne par y=1 ou y=3 → premier pas 'up' ou 'down'.
+    const map = buildMap(7, 5, [], [{ x: 3, y: 2 }])
+
+    const stateGhost: State = {
+      map, tick: 0,
+      monsters: [buildMonster('g1', 'ghost', { x: 1, y: 2 }, ['can_pass_through_destructible_wall'])],
+      players:  [{ id: 'p1', position: { x: 5, y: 2 }, alive: true }],
+    }
+    const stateTracker: State = {
+      map, tick: 0,
+      monsters: [buildMonster('t1', 'tracker', { x: 1, y: 2 }, ['can_track_player'])],
+      players:  [{ id: 'p1', position: { x: 5, y: 2 }, alive: true }],
+    }
+
+    // Ghost : gradient Manhattan → va directement à droite
+    expect(GhostBotStrategy.decide(asBotState<GhostState>(stateGhost), 'g1').direction).toBe('right')
+    // Tracker : BFS → contourne par le haut ou le bas, jamais 'right' immédiat (qui mène au cul-de-sac)
+    const trackerDir = TrackerBotStrategy.decide(asBotState<TrackerState>(stateTracker), 't1').direction
+    expect(['up', 'down']).toContain(trackerDir)
   })
 })
