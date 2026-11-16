@@ -88,7 +88,6 @@ export class KeyboardInput {
         // Capture activée, et pas d'événement à la répétition automatique du système.
         const key = keyboard.addKey(keyName, true, false)
         key.on('down', () => this.press(action, key))
-        key.on('up', () => this.release(key))
         this.keys.push(key)
       }
     }
@@ -100,7 +99,8 @@ export class KeyboardInput {
       return
     }
 
-    // Une touche relâchée sans événement « up » (fenêtre qui perd le focus) n'est plus répétée.
+    // Les touches relâchées ne sont plus répétées, même sans événement « up »
+    // (fenêtre qui perd le focus) : seul compte l'état réel de la touche.
     this.forget((held) => !held.key.isDown)
     const current = this.held.at(-1)
     const now = this.scene.time.now
@@ -130,10 +130,6 @@ export class KeyboardInput {
     this.held.push({ key, direction: action })
     this.lastMoveAt = this.scene.time.now
     this.intents.onPlayerMove(action)
-  }
-
-  private release(key: Phaser.Input.Keyboard.Key): void {
-    this.forget((held) => held.key === key)
   }
 
   /** Retire les touches enfoncées qui vérifient `matches`. */
