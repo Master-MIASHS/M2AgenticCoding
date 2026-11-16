@@ -28,14 +28,47 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByRole('heading', { name: 'Partie en cours' })).toBeTruthy()
   })
 
-  it('partie → lobby au clic sur « Fin de partie »', async () => {
+  async function playUntilGameOver(endButton: RegExp) {
     render(App)
-
     await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
-    await fireEvent.click(screen.getByRole('button', { name: 'Fin de partie' }))
+    await fireEvent.click(screen.getByRole('button', { name: endButton }))
+  }
 
+  it('partie → écran de victoire avec le gagnant', async () => {
+    await playUntilGameOver(/victoire de p1/)
+
+    expect(screen.getByRole('heading', { name: 'Victoire !' })).toBeTruthy()
+    expect(screen.getByText('p1')).toBeTruthy()
+  })
+
+  it('partie → écran d’égalité quand il n’y a pas de gagnant', async () => {
+    await playUntilGameOver(/égalité/)
+
+    expect(screen.getByRole('heading', { name: 'Égalité !' })).toBeTruthy()
+  })
+
+  it('« Rejouer » relance une partie avec la même configuration', async () => {
+    render(App)
+    await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    await fireEvent.click(screen.getByRole('radio', { name: /Usine abandonnée/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    await fireEvent.click(screen.getByRole('button', { name: /égalité/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Rejouer' }))
+
+    expect(screen.getByRole('heading', { name: 'Partie en cours' })).toBeTruthy()
+    expect(JSON.parse(screen.getByText(/levelId/).textContent ?? '').levelId).toBe('abandoned-factory')
+  })
+
+  it('« Changer de niveau » ramène au lobby, « Accueil » à l’accueil', async () => {
+    await playUntilGameOver(/victoire de p1/)
+    await fireEvent.click(screen.getByRole('button', { name: 'Changer de niveau' }))
     expect(screen.getByRole('heading', { name: 'Lobby' })).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    await fireEvent.click(screen.getByRole('button', { name: /victoire de p1/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Accueil' }))
+    expect(screen.getByRole('heading', { name: 'BOOM!' })).toBeTruthy()
   })
 
   it('transmet à la partie la configuration choisie dans le Lobby', async () => {

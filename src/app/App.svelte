@@ -2,6 +2,7 @@
 <script lang="ts">
   import Home from './Home.svelte'
   import Lobby from './Lobby.svelte'
+  import GameOver from './GameOver.svelte'
 
   // Forme de l'objet émis par <Lobby onStart={...} /> : la changer implique de modifier Lobby.svelte.
   interface GameConfig {
@@ -9,10 +10,11 @@
     playerCount: 1 | 2
   }
 
-  type Screen = 'home' | 'lobby' | 'game'
+  type Screen = 'home' | 'lobby' | 'game' | 'gameover'
 
   let screen = $state<Screen>('home')
   let gameConfig = $state<GameConfig | null>(null)
+  let winnerId = $state<string | null>(null)
 
   function goHome(): void {
     screen = 'home'
@@ -27,10 +29,14 @@
     screen = 'game'
   }
 
-  // Compatible avec onGameOver?: (winnerId: string | null) => void de <BomberGame> ;
-  // winnerId sera lu quand l'écran de victoire existera.
-  function endGame(): void {
-    screen = 'lobby'
+  // Signature de onGameOver?: (winnerId: string | null) => void de <BomberGame>.
+  function endGame(winner: string | null): void {
+    winnerId = winner
+    screen = 'gameover'
+  }
+
+  function replay(): void {
+    if (gameConfig) startGame(gameConfig)
   }
 </script>
 
@@ -44,7 +50,7 @@
       <Lobby onStart={startGame} />
     </div>
   </main>
-{:else}
+{:else if screen === 'game'}
   <!--
     TODO(feat/hud-bombergame) : remplacer par
     <BomberGame map={...} players={...} onGameOver={endGame} />.
@@ -59,8 +65,17 @@
     <h1 class="dev-title">Partie en cours</h1>
     <p class="dev-note">Rendu fourni par le lot <code>feat/hud-bombergame</code>.</p>
     <pre class="panel dev-config">{JSON.stringify(gameConfig, null, 2)}</pre>
-    <button class="btn btn--secondary" type="button" onclick={() => endGame()}>Fin de partie</button>
+    <div class="dev-actions">
+      <button class="btn btn--secondary" type="button" onclick={() => endGame('p1')}>
+        Fin de partie : victoire de p1
+      </button>
+      <button class="btn btn--secondary" type="button" onclick={() => endGame(null)}>
+        Fin de partie : égalité
+      </button>
+    </div>
   </main>
+{:else}
+  <GameOver {winnerId} onReplay={replay} onChangeLevel={goToLobby} onHome={goHome} />
 {/if}
 
 <style>
@@ -95,6 +110,13 @@
 
   .dev-note code {
     color: var(--color-accent-2);
+  }
+
+  .dev-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
   }
 
   .dev-config {
