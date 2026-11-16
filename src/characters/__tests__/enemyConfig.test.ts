@@ -22,9 +22,10 @@ describe('ENEMY_CONFIGS', () => {
     }
   });
 
-  it('ne donne bombDamage/bombRange à aucun ennemi sans capacité de poser des bombes', () => {
+  it('ne donne bombCapacity/bombDamage/bombRange à aucun ennemi sans capacité de poser des bombes', () => {
     for (const cfg of Object.values(ENEMY_CONFIGS)) {
       if (!cfg.abilities.canPlaceBomb) {
+        expect(cfg.bombCapacity).toBeUndefined();
         expect(cfg.bombDamage).toBeUndefined();
         expect(cfg.bombRange).toBeUndefined();
       }
