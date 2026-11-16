@@ -39,9 +39,10 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     abilities: {},
   },
   // Facile — traverse les murs destructibles
+  // speed aligné sur GHOST_STATS (GhostBot.ts, IA_characters) : 0.5, pas 1.
   ghost: {
     enemyType: 'ghost',
-    speed: 1,
+    speed: 0.5,
     health: 1,
     damage: 1,
     abilities: { canPassDestructible: true },
