@@ -67,9 +67,18 @@
   <main class="screen">
     <button class="btn btn--ghost" type="button" onclick={goToLobby}><span aria-hidden="true">←</span> Quitter la partie</button>
     <BomberGame map={game.map} players={game.players} onGameOver={endGame} />
+    <p class="controls-hint">
+      {#if game.players.length === 1}
+        Se déplacer : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou les flèches · Bombe : <kbd>Espace</kbd> ou <kbd>Entrée</kbd>
+      {:else}
+        <strong>p1</strong> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Espace</kbd>
+        <span aria-hidden="true">·</span>
+        <strong>p2</strong> : flèches + <kbd>Entrée</kbd>
+      {/if}
+    </p>
   </main>
 {:else}
-  <GameOver {winnerId} onReplay={replay} onChangeLevel={goToLobby} onHome={goHome} />
+  <GameOver {winnerId} solo={game?.players.length === 1} onReplay={replay} onChangeLevel={goToLobby} onHome={goHome} />
 {/if}
 
 <style>
@@ -86,5 +95,25 @@
     background: #f4f6fb;
     border-radius: var(--radius);
     box-shadow: var(--shadow-lg);
+  }
+
+  .controls-hint {
+    position: relative;
+    margin: 0;
+    color: var(--color-text-dim);
+    font-size: 0.9rem;
+  }
+
+  .controls-hint kbd {
+    display: inline-block;
+    min-width: 1.6em;
+    margin: 0 0.1em;
+    padding: 0.1em 0.4em;
+    font: inherit;
+    font-size: 0.8em;
+    color: var(--color-text);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
   }
 </style>

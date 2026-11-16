@@ -214,4 +214,23 @@ describe('BomberGame', () => {
 
     expect(game.sound.volume).toBe(0.8)
   })
+
+  it('relie le clavier au GameController, et le détache au démontage', async () => {
+    const { unmount } = render(BomberGame, { props: { map, players: makePlayers() } })
+    lastGame().boot()
+    const p2 = () => screen.getByText('p2').closest('li')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }))
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' }))
+    await flush()
+    const moved = lastScene().setGameState.mock.calls.at(-1)?.[0]
+    expect(moved.players.find((p: Player) => p.id === 'p2').position).toEqual({ x: 2, y: 0 })
+    expect(p2()).toBeTruthy()
+
+    unmount()
+    const calls = lastScene().setGameState.mock.calls.length
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' }))
+    expect(lastScene().setGameState).toHaveBeenCalledTimes(calls)
+  })
 })
+

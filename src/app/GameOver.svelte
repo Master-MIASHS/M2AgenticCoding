@@ -3,17 +3,22 @@
   interface Props {
     /** Id du joueur gagnant, `null` en cas d'égalité ou si tous les joueurs sont éliminés. */
     winnerId: string | null
+    /** Partie à un joueur : sans gagnant possible, la fin est une défaite. */
+    solo?: boolean
     onReplay: () => void
     onChangeLevel: () => void
     onHome: () => void
   }
 
-  let { winnerId, onReplay, onChangeLevel, onHome }: Props = $props()
+  let { winnerId, solo = false, onReplay, onChangeLevel, onHome }: Props = $props()
 </script>
 
 <main class="screen gameover">
   <p class="gameover__eyebrow">Fin de partie</p>
-  {#if winnerId === null}
+  {#if winnerId === null && solo}
+    <h1 class="gameover__title gameover__title--draw">Défaite…</h1>
+    <p class="gameover__subtitle">Tu as été éliminé. Retente ta chance !</p>
+  {:else if winnerId === null}
     <h1 class="gameover__title gameover__title--draw">Égalité !</h1>
     <p class="gameover__subtitle">Aucun survivant cette fois.</p>
   {:else}

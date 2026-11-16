@@ -5,8 +5,8 @@ import GameOver from '../GameOver.svelte'
 
 afterEach(cleanup)
 
-function renderGameOver(winnerId: string | null) {
-  const props = { winnerId, onReplay: vi.fn(), onChangeLevel: vi.fn(), onHome: vi.fn() }
+function renderGameOver(winnerId: string | null, solo = false) {
+  const props = { winnerId, solo, onReplay: vi.fn(), onChangeLevel: vi.fn(), onHome: vi.fn() }
   render(GameOver, { props })
   return props
 }
@@ -22,6 +22,12 @@ describe('GameOver', () => {
     renderGameOver(null)
     expect(screen.getByRole('heading', { name: 'Égalité !' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Victoire !' })).toBeNull()
+  })
+
+  it('affiche une défaite en solo quand il n’y a pas de gagnant', () => {
+    renderGameOver(null, true)
+    expect(screen.getByRole('heading', { name: 'Défaite…' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Égalité !' })).toBeNull()
   })
 
   it('chaque bouton appelle son callback', async () => {

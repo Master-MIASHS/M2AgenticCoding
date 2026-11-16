@@ -32,9 +32,10 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByRole('heading', { name: 'Partie en cours' })).toBeTruthy()
   })
 
-  async function playUntilGameOver(endButton: RegExp) {
+  async function playUntilGameOver(endButton: RegExp, { twoPlayers = false } = {}) {
     render(App)
     await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    if (twoPlayers) await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
     await fireEvent.click(screen.getByRole('button', { name: endButton }))
   }
@@ -46,10 +47,16 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByText('p1')).toBeTruthy()
   })
 
-  it('partie → écran d’égalité quand il n’y a pas de gagnant', async () => {
-    await playUntilGameOver(/égalité/)
+  it('à deux, partie sans gagnant → écran d’égalité', async () => {
+    await playUntilGameOver(/égalité/, { twoPlayers: true })
 
     expect(screen.getByRole('heading', { name: 'Égalité !' })).toBeTruthy()
+  })
+
+  it('seul, partie sans gagnant → écran de défaite', async () => {
+    await playUntilGameOver(/égalité/)
+
+    expect(screen.getByRole('heading', { name: 'Défaite…' })).toBeTruthy()
   })
 
   it('« Rejouer » relance une partie avec la même configuration', async () => {
