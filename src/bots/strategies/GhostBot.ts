@@ -26,8 +26,9 @@
  * ============================================================
  */
 
-import { GameMap, Tile, TileType } from "../../../types/Map";
-import { Position } from "../../../types/Position";
+import { TileType } from "../../../types/Map";
+import type { GameMap, Tile } from "../../../types/Map";
+import type { Position } from "../../../types/Position";
 
 /* ============================================================
  * 1. TYPES DE SUPPORT (hypothèse Game Core)

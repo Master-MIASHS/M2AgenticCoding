@@ -48,17 +48,6 @@ function vectorDot(
   return (a.x ?? a.dx ?? 0) * (b.x ?? b.dx ?? 0) + (a.y ?? a.dy ?? 0) * (b.y ?? b.dy ?? 0);
 }
 
-function angleBetween(v1: { x: number; y: number }, v2: { x: number; y: number }): number {
-  // Simplified: return difference in angles (0-360)
-  const dot = v1.x * v2.x + v1.y * v2.y;
-  const mag1 = Math.sqrt(v1.x * v1.x + v1.y * v1.y);
-  const mag2 = Math.sqrt(v2.x * v2.x + v2.y * v2.y);
-  if (mag1 === 0 || mag2 === 0) return 0;
-  let cos = dot / (mag1 * mag2);
-  cos = Math.max(-1, Math.min(1, cos));
-  return Math.acos(cos) * 180 / Math.PI;
-}
-
 /**
  * Décide la direction du gardien.
  * Privilégie de garder le bouclier face au joueur si possible.
@@ -167,8 +156,12 @@ export function tickShieldCooldown(state: GuardianState, deltaMs: number): void 
 /**
  * Gère la santé du bouclier.
  * Si le cooldown est écoulé et que le bouclier n'est pas plein, on régénère.
+ *
+ * NOTE : la régénération ne dépend pas encore de la position du joueur.
+ * Le paramètre `player` a donc été retiré (aucun appelant à ce jour) ;
+ * à réintroduire le jour où le bouclier s'orientera vers le joueur.
  */
-export function manageShield(state: GuardianState, player: { x: number; y: number }): void {
+export function manageShield(state: GuardianState): void {
   if (state.isDead) return;
 
   // Si le bouclier est faible, on peut régénérer (si cooldown expiré)

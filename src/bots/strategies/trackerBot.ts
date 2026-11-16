@@ -20,15 +20,22 @@
  *   - Ne traverse aucun mur (ni solide, ni destructible).
  *   - Mouvement aléatoire si aucun joueur n'est en vie.
  *
- * Types utilisés : contrat Core/Rules (types/Map.ts, types/Position.ts).
+ * Types : Position, GameMap et TileType viennent du contrat
+ *   partagé Core/Rules (types/Position.ts, types/Map.ts).
+ *   Ne pas les redéfinir localement : les valeurs de TileType
+ *   sont en majuscules ('WALL', 'WALL_DESTRUCTIBLE') et toute
+ *   copie locale divergente casse silencieusement les collisions.
  * ============================================================
  */
 
-import { GameMap, TileType } from '../../../types/Map'
-import { Position } from '../../../types/Position'
+import { TileType } from '../../../types/Map'
+import type { GameMap } from '../../../types/Map'
+import type { Position } from '../../../types/Position'
 
 /* ============================================================
- * 1. TYPES LOCAUX (ce qui n'est pas encore dans types/)
+ * 1. TYPES LOCAUX (hypothèse Game Core)
+ *    Position / GameMap / TileType sont importés du contrat
+ *    partagé ci-dessus et ne sont PAS redéfinis ici.
  * ============================================================ */
 
 type Direction = 'up' | 'down' | 'left' | 'right' | 'none'
@@ -149,6 +156,55 @@ function canEnterTile(map: GameMap, pos: Position): boolean {
   return tile !== TileType.WALL && tile !== TileType.WALL_DESTRUCTIBLE
 }
 
+/**
+ * Premier pas d'un plus court chemin de `from` vers `target`,
+ * en contournant les murs (solides ET destructibles).
+ *
+ * Un gradient de Manhattan ne suffit pas : il fait avancer le
+ * Tracker droit sur un WALL_DESTRUCTIBLE, où il reste collé,
+ * alors que sa spec dit qu'il contourne. On fait donc un BFS,
+ * en explorant les voisins dans l'ordre de DIRS pour que le
+ * résultat soit déterministe à distance égale.
+ *
+ * @returns la direction du premier pas, ou null si le joueur
+ *          est injoignable.
+ */
+function findPathDirection(
+  map: GameMap,
+  from: Position,
+  target: Position,
+): Direction | null {
+  if (from.x === target.x && from.y === target.y) return 'none'
+
+  const key = (p: Position) => `${p.x},${p.y}`
+  const seen = new Set<string>([key(from)])
+  const queue: { pos: Position; first: Direction }[] = []
+
+  // Amorce : chaque voisin accessible porte la direction du premier pas.
+  for (const { dir, dx, dy } of DIRS) {
+    const next = { x: from.x + dx, y: from.y + dy }
+    if (!canEnterTile(map, next)) continue
+    if (next.x === target.x && next.y === target.y) return dir
+    seen.add(key(next))
+    queue.push({ pos: next, first: dir })
+  }
+
+  while (queue.length > 0) {
+    const current = queue.shift()!
+    for (const { dx, dy } of DIRS) {
+      const next = { x: current.pos.x + dx, y: current.pos.y + dy }
+      if (!canEnterTile(map, next)) continue
+      if (next.x === target.x && next.y === target.y) return current.first
+      const k = key(next)
+      if (seen.has(k)) continue
+      seen.add(k)
+      queue.push({ pos: next, first: current.first })
+    }
+  }
+
+  return null
+}
+
 /* ============================================================
  * 6. STRATÉGIE PRINCIPALE
  * ============================================================ */
@@ -188,14 +244,16 @@ export const TrackerBotStrategy: BotStrategy = {
     // Vitesse adaptée à la proximité du joueur
     const speed = updateSpeedBasedOnDistance(monster.position, target)
 
-    // Direction qui minimise la distance de Manhattan au joueur
-    const best = walkable.reduce((bestSoFar, candidate) => {
-      const candidatePos = { x: monster.position.x + candidate.dx, y: monster.position.y + candidate.dy }
-      const bestPos      = { x: monster.position.x + bestSoFar.dx, y: monster.position.y + bestSoFar.dy }
-      return manhattan(candidatePos, target) < manhattan(bestPos, target) ? candidate : bestSoFar
-    })
+    // Premier pas d'un plus court chemin, murs contournés.
+    const step = findPathDirection(state.map, monster.position, target)
 
-    return { monsterId, direction: best.dir, speed }
+    // Joueur injoignable (couloir entièrement bloqué) : le Tracker
+    // attend plutôt que de s'enfermer dans un cul-de-sac.
+    if (step === null) {
+      return { monsterId, direction: 'none', speed }
+    }
+
+    return { monsterId, direction: step, speed }
   },
 }
 
