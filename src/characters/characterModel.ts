@@ -1,13 +1,19 @@
+import type { Effect } from '../../types/Effect';
 import type { Player } from '../../types/Player';
 
 /**
- * Personnage (joueur ou ennemi) avec ses points de vie.
+ * Personnage (joueur ou ennemi) avec ses points de vie et les boosts
+ * cumulés (capacité de bombe, portée, bouclier, capacités débloquées).
  * Modèle pur — aucun Phaser.Sprite ici, le lien passe par le
  * CharacterRenderer côté Rendering.
  */
 export interface Character extends Player {
   health: number;
   maxHealth: number;
+  bombCapacity?: number;
+  bombRange?: number;
+  shield?: number;
+  abilities?: Record<string, boolean>;
 }
 
 /**
@@ -29,4 +35,47 @@ export function applyDamage(character: Character, amount: number): Character {
   }
   const health = Math.max(0, character.health - amount);
   return { ...character, health, alive: health > 0 };
+}
+
+function asNumber(effect: Effect): number {
+  if (typeof effect.value !== 'number') {
+    throw new Error(`applyEffect: valeur invalide pour "${effect.stat}" (${String(effect.value)})`);
+  }
+  return effect.value;
+}
+
+/**
+ * Applique un effet (boost, soin...) au personnage et retourne le personnage
+ * mis à jour. Les stats numériques (`speed`, `bombCapacity`, `bombRange`,
+ * `shield`, `health`) s'ajoutent à la valeur courante ; `health` reste borné
+ * entre 0 et `maxHealth`, les autres stats ne descendent pas sous 0.
+ * `ability` débloque la capacité nommée par `effect.value` (ex. `'canKickBombs'`).
+ * `duration` n'est pas géré ici : l'expiration des effets temporaires est à la
+ * charge de l'appelant. Retourne le personnage inchangé s'il est mort.
+ */
+export function applyEffect(character: Character, effect: Effect): Character {
+  if (!character.alive) {
+    return character;
+  }
+
+  switch (effect.stat) {
+    case 'health': {
+      const health = Math.min(character.maxHealth, Math.max(0, character.health + asNumber(effect)));
+      return { ...character, health };
+    }
+    case 'speed':
+      return { ...character, speed: character.speed + asNumber(effect) };
+    case 'bombCapacity':
+      return { ...character, bombCapacity: Math.max(0, (character.bombCapacity ?? 0) + asNumber(effect)) };
+    case 'bombRange':
+      return { ...character, bombRange: Math.max(0, (character.bombRange ?? 0) + asNumber(effect)) };
+    case 'shield':
+      return { ...character, shield: Math.max(0, (character.shield ?? 0) + asNumber(effect)) };
+    case 'ability': {
+      if (typeof effect.value !== 'string') {
+        throw new Error(`applyEffect: valeur invalide pour "ability" (${String(effect.value)})`);
+      }
+      return { ...character, abilities: { ...character.abilities, [effect.value]: true } };
+    }
+  }
 }
