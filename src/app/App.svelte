@@ -4,6 +4,7 @@
   import Lobby from './Lobby.svelte'
   import GameOver from './GameOver.svelte'
   import BomberGame from './BomberGame.svelte'
+  import SoundControls from './SoundControls.svelte'
   import { createMapForLevel, createPlayers } from './gameSetup'
   import type { GameMap } from '../../types/Map'
   import type { Player } from '../../types/Player'
@@ -48,6 +49,10 @@
   }
 </script>
 
+<div class="sound-corner">
+  <SoundControls />
+</div>
+
 {#if screen === 'home'}
   <Home onPlay={goToLobby} />
 {:else if screen === 'lobby'}
@@ -68,6 +73,13 @@
 {/if}
 
 <style>
+  .sound-corner {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    z-index: 10;
+  }
+
   .lobby-surface {
     position: relative;
     width: min(100%, 64rem);
