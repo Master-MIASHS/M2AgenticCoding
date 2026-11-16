@@ -108,8 +108,9 @@ boom/
 │   │   ├── items.ts                              # bonus, consommables
 │   │   └── __tests__/
 │   ├── generation/                            # GENERATION / MAPS
+│   │   ├── rng.ts                                # createRng(seed) — LE SEUL PRNG seedé du projet
 │   │   ├── generateMap.ts                       # generateMap({ width, height, difficulty })
-│   │   ├── algorithms/                            # random, dfs/backtracking, prim, cellular automata
+│   │   ├── algorithms/                            # random, dfs/backtracking, prim, cellular automata — tous importent rng.ts, aucun n'en redéfinit un
 │   │   └── __tests__/                               # validité des cartes, accessibilité des spawns
 │   ├── render/                                 # PHASER / RENDERING
 │   │   ├── scenes/
@@ -153,4 +154,5 @@ Total indicatif : ~21–22 personnes pour ces 7 équipes — à ajuster légère
 - Tu respectes les interfaces déjà figées dans `types/`. Si une interface te semble insuffisante, tu le signales au lieu de la modifier toi-même.
 - Tu écris ou mets à jour les tests correspondant à ton périmètre.
 - Tu n'ajoutes aucune dépendance, aucun fichier de config global, ni aucune fonctionnalité qui ne serait pas explicitement demandée dans "Ta tâche".
+- Avant d'écrire une fonction utilitaire générique (ex. un PRNG seedé), tu vérifies qu'elle n'existe pas déjà ailleurs dans le repo (y compris sur une autre branche/PR) — tu la réutilises au lieu de la redéfinir. Exemple concret : `createRng(seed)` dans `src/generation/rng.ts` est le seul PRNG seedé du projet, tous les algorithmes de génération doivent l'importer plutôt que d'en écrire un localement.
 - Si la tâche te semble nécessiter de sortir de ton périmètre, tu t'arrêtes et tu l'expliques plutôt que d'élargir le scope toi-même.
