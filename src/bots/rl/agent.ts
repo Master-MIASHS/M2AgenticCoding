@@ -112,6 +112,10 @@ export function createRLBot(
     policy,
     decide(state: GameState, selfId: string): RLAction {
       const observation = encodeObservation(state, selfId)
+      // Agent mort ou absent de l'état : rien à décider. On renvoie 'wait',
+      // qui est le no-op universel de `applyAction`, même pour un ennemi dont
+      // l'ensemble d'actions ne contient pas 'wait' (le Slime, qui bouge
+      // toujours) : il n'y a alors de toute façon aucune action à jouer.
       if (observation === null) return 'wait'
 
       return table.greedy(observation, allowed) ?? fallbackAction(state, selfId, allowed)

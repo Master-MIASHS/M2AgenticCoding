@@ -23,18 +23,24 @@
  */
 
 import { RLBomberBotStrategy } from './strategies/RLbomberBot'
+import { RLGardienBotStrategy } from './strategies/RLgardienBot'
+import { RLGhostBotStrategy } from './strategies/RLGhostBot'
+import { RLSlimeBotStrategy } from './strategies/RLslimeBot'
+import { RLSprinterBotStrategy } from './strategies/RLsprinterBot'
+import { RLTrackerBotStrategy } from './strategies/RLtrackerBot'
 import type { RLBotStrategy } from './rl/types'
 
 /** Mode de jeu sélectionné pour les ennemis. */
 export type BotMode = 'normal' | 'rl'
 
-/**
- * Ennemis disponibles en mode RL, indexés par type d'ennemi.
- * Les 5 autres (ghost, tracker, sprinter, gardien, slime) viendront
- * s'ajouter ici au même format.
- */
+/** Les 6 ennemis du mode RL, indexés par type d'ennemi. */
 export const RL_STRATEGIES: Readonly<Record<string, RLBotStrategy>> = {
   [RLBomberBotStrategy.type]: RLBomberBotStrategy,
+  [RLGhostBotStrategy.type]: RLGhostBotStrategy,
+  [RLTrackerBotStrategy.type]: RLTrackerBotStrategy,
+  [RLSprinterBotStrategy.type]: RLSprinterBotStrategy,
+  [RLGardienBotStrategy.type]: RLGardienBotStrategy,
+  [RLSlimeBotStrategy.type]: RLSlimeBotStrategy,
 }
 
 /** Types d'ennemis jouables en mode RL. */

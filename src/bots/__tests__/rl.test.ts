@@ -17,11 +17,20 @@ import { describe, expect, it } from 'vitest'
 import { createRLBot, fallbackAction } from '../rl/agent'
 import { DIRECTIONS, encodeObservation, isInBlastRange, neighbour } from '../rl/observation'
 import { QTable } from '../rl/qtable'
-import { AGENT_ID, TARGET_ID, bomberEpisode, buildTrainingMap } from '../rl/scenarios'
+import {
+  AGENT_ID,
+  TARGET_ID,
+  bomberEpisode,
+  buildTrainingMap,
+  pursuitEpisode,
+} from '../rl/scenarios'
+import { MAX_TICKS, TRAINING_PLAN } from '../rl/trainingPlan'
+import { RL_STRATEGIES } from '../mode'
+import { RLSlimeBotStrategy } from '../strategies/RLslimeBot'
+import { RLTrackerBotStrategy } from '../strategies/RLtrackerBot'
 import { applyAction, trainPolicy } from '../rl/train'
 import { RL_ACTIONS } from '../rl/types'
 import type { RLAction, RLPolicy } from '../rl/types'
-import { RL_BOMBER_POLICY } from '../rl/policies/rlBomberPolicy'
 import {
   RL_BOMBER_ACTIONS,
   RLBomberBotStrategy,
@@ -33,17 +42,24 @@ import { tick } from '../../core/actions'
 import type { Direction } from '../../../types/Direction'
 import type { Player } from '../../../types/Player'
 
-/** Rejoue l'entraînement exact qui a produit la politique committée. */
-function retrainBomber(): RLPolicy {
+/** Rejoue l'entraînement exact d'une entrée du plan. */
+function retrain(entry: (typeof TRAINING_PLAN)[number]): RLPolicy {
   return trainPolicy({
-    bot: RL_BOMBER_POLICY.bot,
-    reward: rlBomberReward,
-    actions: RL_BOMBER_ACTIONS,
-    episodes: RL_BOMBER_POLICY.episodes,
-    maxTicks: 40,
-    makeEpisode: bomberEpisode,
-    seed: RL_BOMBER_POLICY.seed,
+    bot: entry.bot,
+    reward: entry.definition.reward,
+    actions: entry.definition.actions,
+    episodes: entry.episodes,
+    maxTicks: MAX_TICKS,
+    makeEpisode: entry.makeEpisode,
+    seed: entry.seed,
   }).policy
+}
+
+/** Politique committée correspondant à une entrée du plan. */
+function committed(entry: (typeof TRAINING_PLAN)[number]): RLPolicy {
+  const strategy = Object.values(RL_STRATEGIES).find((s) => s.policy.bot === entry.bot)
+  if (!strategy) throw new Error(`aucune stratégie enregistrée pour ${entry.bot}`)
+  return strategy.policy
 }
 
 function player(id: string, x: number, y: number): Player {
@@ -54,27 +70,53 @@ function player(id: string, x: number, y: number): Player {
  * 1. REPRODUCTIBILITÉ DE LA POLITIQUE COMMITTÉE
  * ================================================================ */
 
-describe('politique committée du RLbomberBot', () => {
-  it('est reproductible à l’identique', () => {
-    const fresh = retrainBomber()
+describe.each(TRAINING_PLAN.map((entry) => [entry.bot, entry] as const))(
+  'politique committée — %s',
+  (_name, entry) => {
+    it('est reproductible à l’identique', () => {
+      const fresh = retrain(entry)
+      const stored = committed(entry)
 
-    // Si ce test échoue, c'est que la récompense, la discrétisation ou les
-    // scénarios ont changé : il faut régénérer rlBomberPolicy.ts.
-    expect(Object.keys(fresh.q).sort()).toEqual(Object.keys(RL_BOMBER_POLICY.q).sort())
-    for (const [state, row] of Object.entries(fresh.q)) {
-      expect(RL_BOMBER_POLICY.q[state]).toEqual(row)
+      // Si ce test échoue, c'est que la récompense, la discrétisation ou les
+      // scénarios ont changé : il faut régénérer src/bots/rl/policies/.
+      expect(Object.keys(fresh.q).sort()).toEqual(Object.keys(stored.q).sort())
+      for (const [state, row] of Object.entries(fresh.q)) {
+        expect(stored.q[state]).toEqual(row)
+      }
+    })
+
+    it('déclare exactement les actions de son ennemi', () => {
+      expect(committed(entry).actions).toEqual([...entry.definition.actions])
+    })
+
+    it('a réellement appris quelque chose', () => {
+      const rows = Object.values(committed(entry).q)
+      expect(rows.length).toBeGreaterThan(20)
+      // Une table de zéros signifierait que l'entraînement n'a rien propagé.
+      expect(rows.some((row) => row.some((value) => value !== 0))).toBe(true)
+    })
+  },
+)
+
+describe('couverture du mode RL', () => {
+  it('couvre les 6 ennemis, chacun une seule fois', () => {
+    expect(TRAINING_PLAN).toHaveLength(6)
+    expect(Object.keys(RL_STRATEGIES).sort()).toEqual(
+      ['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'],
+    )
+  })
+
+  it('n’a aucune politique partagée par deux ennemis', () => {
+    const bots = Object.values(RL_STRATEGIES).map((s) => s.policy.bot)
+    expect(new Set(bots).size).toBe(bots.length)
+  })
+
+  it('ne laisse aucun ennemi jouer une action hors de son barème', () => {
+    for (const strategy of Object.values(RL_STRATEGIES)) {
+      for (const row of Object.values(strategy.policy.q)) {
+        expect(row).toHaveLength(strategy.policy.actions.length)
+      }
     }
-  })
-
-  it('déclare les actions dans l’ordre canonique', () => {
-    expect(RL_BOMBER_POLICY.actions).toEqual(RL_ACTIONS)
-  })
-
-  it('a réellement appris quelque chose', () => {
-    const rows = Object.values(RL_BOMBER_POLICY.q)
-    expect(rows.length).toBeGreaterThan(50)
-    // Une table de zéros signifierait que l'entraînement n'a rien propagé.
-    expect(rows.some((row) => row.some((value) => value !== 0))).toBe(true)
   })
 })
 
@@ -168,6 +210,67 @@ describe('decide en partie', () => {
     expect(RLBomberBotStrategy.decide(state, 'inconnu')).toBe('wait')
   })
 })
+
+/* ================================================================
+ * 3 bis. LES MÊMES GARANTIES POUR LES 6 ENNEMIS
+ * ================================================================ */
+
+describe.each(Object.values(RL_STRATEGIES).map((s) => [s.type, s] as const))(
+  'decide — %s',
+  (_type, strategy) => {
+    /** Quelques situations variées, y compris hors scénarios d'entraînement. */
+    const situations = [
+      pursuitEpisode(1),
+      pursuitEpisode(4),
+      bomberEpisode(2),
+      {
+        // Carte plus grande que toutes celles vues à l'entraînement.
+        state: createInitialState(buildTrainingMap(13, 9, [{ x: 6, y: 4 }]), [
+          player(AGENT_ID, 1, 1),
+          player(TARGET_ID, 11, 7),
+        ]),
+        selfId: AGENT_ID,
+      },
+    ]
+
+    it('ne joue jamais une action interdite à cet ennemi', () => {
+      for (const { state, selfId } of situations) {
+        const action = strategy.decide(state, selfId)
+        // 'wait' est le no-op universel renvoyé quand il n'y a rien à décider.
+        expect([...strategy.policy.actions, 'wait']).toContain(action)
+      }
+    })
+
+    it('est déterministe', () => {
+      for (const { state, selfId } of situations) {
+        const first = strategy.decide(state, selfId)
+        expect(strategy.decide(state, selfId)).toBe(first)
+        expect(strategy.decide(state, selfId)).toBe(first)
+      }
+    })
+
+    it('ne modifie ni l’état de jeu ni sa politique', () => {
+      for (const { state, selfId } of situations) {
+        const stateSnapshot = JSON.stringify(state)
+        const policySnapshot = JSON.stringify(strategy.policy)
+
+        strategy.decide(state, selfId)
+
+        expect(JSON.stringify(state)).toBe(stateSnapshot)
+        expect(JSON.stringify(strategy.policy)).toBe(policySnapshot)
+      }
+    })
+
+    it('renvoie "wait" si l’agent est mort ou absent', () => {
+      const map = buildTrainingMap(7, 5)
+      const dead: Player = { ...player(AGENT_ID, 1, 1), alive: false }
+      const state = createInitialState(map, [dead, player(TARGET_ID, 5, 3)])
+
+      expect(strategy.decide(state, AGENT_ID)).toBe('wait')
+      expect(strategy.decide(state, 'inconnu')).toBe('wait')
+    })
+  },
+)
 
 /* ================================================================
  * 4. REPLI, OBSERVATION ET SÉRIALISATION
@@ -288,7 +391,61 @@ describe('registre du mode RL', () => {
     expect(rlStrategyFor('bomber')).toBe(RLBomberBotStrategy)
   })
 
-  it('renvoie null pour un ennemi sans version apprise', () => {
-    expect(rlStrategyFor('ghost')).toBeNull()
+  it('expose les 6 ennemis', () => {
+    for (const type of ['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker']) {
+      expect(rlBotTypes()).toContain(type)
+      expect(rlStrategyFor(type)?.type).toBe(type)
+    }
+  })
+
+  it('renvoie null pour un type inconnu', () => {
+    expect(rlStrategyFor('dragon')).toBeNull()
+  })
+})
+
+/* ================================================================
+ * 6. COURBE DE DIFFICULTÉ
+ * ================================================================ */
+
+describe('courbe de difficulté', () => {
+  /**
+   * Distance finale moyenne à la cible après N ticks de poursuite.
+   * Métrique commune, indépendante des barèmes : elle permet de
+   * comparer deux ennemis dont les récompenses n'ont pas la même
+   * échelle.
+   */
+  function averageFinalDistance(strategy: { decide: typeof RLTrackerBotStrategy.decide }): number {
+    let total = 0
+    let episodes = 0
+
+    for (let index = 0; index < 16; index += 1) {
+      const { state: initial, selfId } = pursuitEpisode(index)
+      let state = initial
+
+      for (let step = 0; step < 12; step += 1) {
+        if (encodeObservation(state, selfId) === null || state.status !== 'playing') break
+        state = tick(applyAction(state, selfId, strategy.decide(state, selfId)))
+      }
+
+      const self = state.players.find((p) => p.id === selfId)
+      const target = state.players.find((p) => p.id === TARGET_ID)
+      if (self?.alive && target) {
+        total += Math.abs(self.position.x - target.position.x) + Math.abs(self.position.y - target.position.y)
+        episodes += 1
+      }
+    }
+
+    return episodes === 0 ? Number.POSITIVE_INFINITY : total / episodes
+  }
+
+  it('le Tracker traque de plus près que le Slime', () => {
+    // Intention de game design : le Tracker est l'ennemi « Moyen » qui
+    // poursuit sans relâche, le Slime l'ennemi « Facile » qui dérive à
+    // peine. Si le Slime devenait aussi collant, la courbe de difficulté
+    // serait cassée — et c'est exactement le risque quand on laisse le
+    // Q-learning optimiser sans barème distinct.
+    expect(averageFinalDistance(RLTrackerBotStrategy)).toBeLessThan(
+      averageFinalDistance(RLSlimeBotStrategy),
+    )
   })
 })

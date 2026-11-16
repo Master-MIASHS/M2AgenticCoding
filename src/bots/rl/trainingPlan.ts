@@ -1,0 +1,108 @@
+/**
+ * ============================================================
+ * Plan d'entraînement des 6 ennemis RL
+ * ------------------------------------------------------------
+ * Source unique de vérité : ce fichier décrit COMMENT chaque
+ * politique a été produite. La génération des fichiers de
+ * politiques et le test de reproductibilité le lisent tous les
+ * deux, donc ils ne peuvent pas décrire deux entraînements
+ * différents.
+ *
+ * Changer une récompense, un scénario ou un nombre d'épisodes fait
+ * échouer le test de reproductibilité, qui rappelle alors qu'il
+ * faut régénérer les politiques.
+ * ============================================================
+ */
+
+import { RL_BOMBER_DEFINITION } from '../strategies/RLbomberBot'
+import { RL_GARDIEN_DEFINITION } from '../strategies/RLgardienBot'
+import { RL_GHOST_DEFINITION } from '../strategies/RLGhostBot'
+import { RL_SLIME_DEFINITION } from '../strategies/RLslimeBot'
+import { RL_SPRINTER_DEFINITION } from '../strategies/RLsprinterBot'
+import { RL_TRACKER_DEFINITION } from '../strategies/RLtrackerBot'
+import { bomberEpisode, guardianEpisode, pursuitEpisode } from './scenarios'
+import type { Episode } from './train'
+import type { RLBotDefinition } from './types'
+
+/** Une entrée du plan : quoi entraîner, sur quoi, et combien. */
+export interface TrainingEntry {
+  /** Nom du module de politique, sans extension (ex. 'rlBomberPolicy'). */
+  readonly module: string
+  /** Nom de la constante exportée (ex. 'RL_BOMBER_POLICY'). */
+  readonly constant: string
+  /** Identifiant écrit dans la politique. */
+  readonly bot: string
+  readonly definition: RLBotDefinition
+  readonly makeEpisode: (index: number) => Episode
+  readonly episodes: number
+  readonly seed: number
+}
+
+/** Graine commune : la date de l'entraînement, pour la traçabilité. */
+const SEED = 20261116
+
+/**
+ * Les 4 poursuivants partagent les scénarios de poursuite, le Bomber
+ * a les siens (il pose des bombes), le Gardien les sien (il tient une
+ * zone). Le nombre d'épisodes reste modeste : la suite de tests
+ * réentraîne les 6 à chaque exécution, et doit rester rapide en CI.
+ */
+export const TRAINING_PLAN: readonly TrainingEntry[] = [
+  {
+    module: 'rlBomberPolicy',
+    constant: 'RL_BOMBER_POLICY',
+    bot: 'rl-bomber',
+    definition: RL_BOMBER_DEFINITION,
+    makeEpisode: bomberEpisode,
+    episodes: 4000,
+    seed: SEED,
+  },
+  {
+    module: 'rlGhostPolicy',
+    constant: 'RL_GHOST_POLICY',
+    bot: 'rl-ghost',
+    definition: RL_GHOST_DEFINITION,
+    makeEpisode: pursuitEpisode,
+    episodes: 2500,
+    seed: SEED,
+  },
+  {
+    module: 'rlTrackerPolicy',
+    constant: 'RL_TRACKER_POLICY',
+    bot: 'rl-tracker',
+    definition: RL_TRACKER_DEFINITION,
+    makeEpisode: pursuitEpisode,
+    episodes: 2500,
+    seed: SEED,
+  },
+  {
+    module: 'rlSprinterPolicy',
+    constant: 'RL_SPRINTER_POLICY',
+    bot: 'rl-sprinter',
+    definition: RL_SPRINTER_DEFINITION,
+    makeEpisode: pursuitEpisode,
+    episodes: 2500,
+    seed: SEED,
+  },
+  {
+    module: 'rlGardienPolicy',
+    constant: 'RL_GARDIEN_POLICY',
+    bot: 'rl-gardien',
+    definition: RL_GARDIEN_DEFINITION,
+    makeEpisode: guardianEpisode,
+    episodes: 2500,
+    seed: SEED,
+  },
+  {
+    module: 'rlSlimePolicy',
+    constant: 'RL_SLIME_POLICY',
+    bot: 'rl-slime',
+    definition: RL_SLIME_DEFINITION,
+    makeEpisode: pursuitEpisode,
+    episodes: 1500,
+    seed: SEED,
+  },
+]
+
+/** Ticks maximum par épisode, commun à tous les entraînements. */
+export const MAX_TICKS = 40

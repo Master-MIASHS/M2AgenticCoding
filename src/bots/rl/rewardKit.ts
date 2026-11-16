@@ -1,0 +1,156 @@
+/**
+ * ============================================================
+ * Trousse de récompenses — briques communes aux 6 ennemis RL
+ * ------------------------------------------------------------
+ * Tous les ennemis partagent les mêmes enjeux de base : ne pas
+ * mourir, éviter les souffles, et se rapprocher ou non de leur
+ * cible. Ces briques évitent de réécrire ce socle six fois ; chaque
+ * RLxxxBot.ts n'ajoute que ce qui le caractérise.
+ *
+ * ⚠️ LIMITE STRUCTURANTE, valable pour les 6 ennemis.
+ * Le Core ne modélise AUCUNE des capacités de leurs fiches :
+ *   - pas de vitesse par entité (Ghost 0.5, Sprinter 2.0) ;
+ *   - pas de traversée de murs destructibles (Ghost) ;
+ *   - pas de bouclier ni de PV multiples (Gardien, 3 PV) ;
+ *   - pas d'immunité du poseur (Bomber).
+ * `movePlayer` avance d'une case, `resolveGameRules` tue en un coup,
+ * et `canMoveTo` bloque tout le monde de la même façon.
+ *
+ * Les 6 ennemis RL ne se distinguent donc que par trois leviers :
+ * leurs ACTIONS permises, leur RÉCOMPENSE, et leurs SCÉNARIOS. Leurs
+ * capacités propres resteront invisibles tant que le Core ne les
+ * aura pas implémentées — ce n'est pas au mode RL de les simuler
+ * dans son coin, sous peine de redéfinir les règles du jeu.
+ * ============================================================
+ */
+
+import type { GameState } from '../../../types/GameState'
+import type { Player } from '../../../types/Player'
+import type { Position } from '../../../types/Position'
+import { findTarget, isInBlastRange, manhattan } from './observation'
+import type { RLAction } from './types'
+
+/** Barème commun. Chaque ennemi peut le surcharger partiellement. */
+export const BASE_REWARDS = {
+  death: -100,
+  kill: 100,
+  inDanger: -8,
+  idle: -0.2,
+} as const
+
+export function playerById(state: GameState, id: string): Player | undefined {
+  return state.players.find((p) => p.id === id)
+}
+
+/** Centre géométrique de la carte — repère de garde du Gardien. */
+export function mapCentre(state: GameState): Position {
+  return {
+    x: Math.floor(state.map.width / 2),
+    y: Math.floor(state.map.height / 2),
+  }
+}
+
+/**
+ * Issue terminale commune : mort de l'agent, ou élimination de sa cible.
+ * Renvoie `null` si l'épisode continue, auquel cas l'appelant applique
+ * sa propre récompense.
+ */
+export function terminalReward(
+  before: GameState,
+  after: GameState,
+  selfId: string,
+  rewards: { death: number; kill: number } = BASE_REWARDS,
+): number | null {
+  const selfBefore = playerById(before, selfId)
+  const selfAfter = playerById(after, selfId)
+  if (!selfBefore || !selfAfter) return 0
+
+  if (selfBefore.alive && !selfAfter.alive) return rewards.death
+
+  const targetBefore = findTarget(before, selfId)
+  if (targetBefore) {
+    const targetAfter = playerById(after, targetBefore.id)
+    if (targetAfter && !targetAfter.alive) return rewards.kill
+  }
+
+  return null
+}
+
+/** Pénalité si l'agent termine le tick dans un souffle actif. */
+export function dangerPenalty(
+  after: GameState,
+  selfId: string,
+  penalty: number = BASE_REWARDS.inDanger,
+): number {
+  const self = playerById(after, selfId)
+  if (!self || !self.alive) return 0
+  return isInBlastRange(after, self.position) ? penalty : 0
+}
+
+/**
+ * Récompense de poursuite : positive si l'agent s'est rapproché de la
+ * cible qu'il visait avant d'agir, négative s'il s'en est éloigné.
+ *
+ * On mesure par rapport à la cible d'AVANT : si elle meurt ou si une
+ * autre devient plus proche, comparer deux cibles différentes
+ * produirait un signal incohérent.
+ */
+export function pursuitReward(
+  before: GameState,
+  after: GameState,
+  selfId: string,
+  closer: number,
+  farther: number,
+): number {
+  const selfBefore = playerById(before, selfId)
+  const selfAfter = playerById(after, selfId)
+  const targetBefore = findTarget(before, selfId)
+  if (!selfBefore || !selfAfter || !targetBefore) return 0
+
+  const was = manhattan(selfBefore.position, targetBefore.position)
+  const now = manhattan(selfAfter.position, targetBefore.position)
+  if (now < was) return closer
+  if (now > was) return farther
+  return 0
+}
+
+/**
+ * Prime de contact : l'agent vient d'arriver au corps à corps avec sa
+ * cible (distance 1).
+ *
+ * C'est l'objectif des 4 poursuivants, dont la fiche annonce
+ * `damage: 1` infligé au contact. Le Core ne modélise PAS ces dégâts
+ * — `resolveGameRules` ne tue que par explosion — donc le contact n'a
+ * aucun effet en jeu aujourd'hui. On le récompense quand même, pour
+ * que la politique apprenne le bon objectif : le jour où le Core
+ * appliquera les dégâts au contact, ces agents sauront déjà le
+ * chercher, sans réentraînement.
+ *
+ * La cible occupant sa case, `canMoveTo` empêche de toute façon de
+ * marcher dessus : la distance 1 est le plus près qu'on puisse être.
+ */
+export function contactReward(
+  before: GameState,
+  after: GameState,
+  selfId: string,
+  bonus: number,
+): number {
+  const selfBefore = playerById(before, selfId)
+  const selfAfter = playerById(after, selfId)
+  const targetBefore = findTarget(before, selfId)
+  if (!selfBefore || !selfAfter || !targetBefore) return 0
+
+  const was = manhattan(selfBefore.position, targetBefore.position)
+  const now = manhattan(selfAfter.position, targetBefore.position)
+  return now === 1 && was > 1 ? bonus : 0
+}
+
+/** Vrai si l'action est un déplacement (et non 'bomb' ni 'wait'). */
+export function isMove(action: RLAction): boolean {
+  return action !== 'bomb' && action !== 'wait'
+}
+
+/** Vrai si les deux positions partagent une ligne ou une colonne. */
+export function isAligned(a: Position, b: Position): boolean {
+  return a.x === b.x || a.y === b.y
+}

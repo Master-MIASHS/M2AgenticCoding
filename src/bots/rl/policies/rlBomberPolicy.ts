@@ -1,16 +1,15 @@
 /**
  * ============================================================
- * Politique figée du RLbomberBot — FICHIER GÉNÉRÉ
+ * Politique figée — FICHIER GÉNÉRÉ, ne pas éditer à la main
  * ------------------------------------------------------------
- * Ne pas éditer à la main. Produit par un entraînement
- * déterministe sur les scénarios de src/bots/rl/scenarios.ts.
- *
- * Le test « la politique committée est reproductible »
- * (src/bots/__tests__/rl.test.ts) réentraîne et compare : si tu
- * modifies la récompense, la discrétisation ou les scénarios, ce
- * test échoue et t'indique qu'il faut régénérer ce fichier.
- *
+ * Bot : rl-bomber
  * Clés d'état : 222  ·  graine : 20261116  ·  épisodes : 4000
+ *
+ * Produit par un entraînement déterministe décrit dans
+ * src/bots/rl/trainingPlan.ts. Le test « les politiques
+ * committées sont reproductibles » réentraîne et compare : si tu
+ * modifies une récompense, la discrétisation ou un scénario, il
+ * échoue et te rappelle de régénérer ce fichier.
  * ============================================================
  */
 
