@@ -1,0 +1,120 @@
+/**
+ * ============================================================
+ * Agent RL à politique figée
+ * ------------------------------------------------------------
+ * En partie, l'agent LIT sa Q-table et ne l'écrit jamais : le mode
+ * RL est reproductible, et deux parties identiques se déroulent à
+ * l'identique.
+ *
+ * Reste le cas d'un état jamais vu à l'entraînement. Une table
+ * creuse y répondrait 0 partout, et un argmax sur des zéros
+ * reviendrait à jouer la première action de la liste — soit
+ * « monter », indéfiniment, contre un mur. On y substitue donc un
+ * repli heuristique explicite et déterministe.
+ * ============================================================
+ */
+
+import type { GameState } from '../../../types/GameState'
+import { QTable } from './qtable'
+import {
+  DIRECTIONS,
+  encodeObservation,
+  findTarget,
+  isInBlastRange,
+  manhattan,
+  neighbour,
+} from './observation'
+import { canMoveTo } from '../../core/rules'
+import type { RLAction, RLBotStrategy, RLPolicy } from './types'
+
+/**
+ * Repli quand la politique ne connaît pas l'état : survivre d'abord,
+ * approcher ensuite. Volontairement simple — son rôle est d'éviter
+ * l'absurde, pas de concurrencer la politique apprise.
+ */
+export function fallbackAction(
+  state: GameState,
+  selfId: string,
+  allowed: readonly RLAction[],
+): RLAction {
+  const self = state.players.find((p) => p.id === selfId)
+  if (!self || !self.alive) return 'wait'
+
+  const moves = DIRECTIONS.filter(
+    (direction) => allowed.includes(direction) && canMoveTo(state, selfId, neighbour(self.position, direction)),
+  )
+
+  // 1. En danger : première case voisine sûre, dans l'ordre canonique.
+  if (isInBlastRange(state, self.position)) {
+    const escape = moves.find((direction) => !isInBlastRange(state, neighbour(self.position, direction)))
+    if (escape) return escape
+
+    // Aucune voisine hors souffle — fréquent sur une petite carte, où une
+    // bombe de portée 3 couvre toute la croix. Plutôt que d'attendre la mort
+    // sur place, on s'écarte le plus possible de la bombe la plus proche :
+    // le souffle peut encore s'arrêter sur un mur, et la fuite continue au
+    // tick suivant.
+    if (moves.length > 0 && state.bombs.length > 0) {
+      let best = moves[0]
+      let bestDistance = -1
+      for (const direction of moves) {
+        const cell = neighbour(self.position, direction)
+        const distance = Math.min(
+          ...state.bombs.map((bomb) => manhattan(cell, bomb.position)),
+        )
+        if (distance > bestDistance) {
+          best = direction
+          bestDistance = distance
+        }
+      }
+      return best
+    }
+
+    return allowed.includes('wait') ? 'wait' : (moves[0] ?? 'wait')
+  }
+
+  // 2. Hors de danger : se rapprocher de la cible sans entrer dans un souffle.
+  const target = findTarget(state, selfId)
+  if (target) {
+    const safe = moves.filter((direction) => !isInBlastRange(state, neighbour(self.position, direction)))
+    let best: RLAction | null = null
+    let bestDistance = manhattan(self.position, target.position)
+
+    for (const direction of safe) {
+      const distance = manhattan(neighbour(self.position, direction), target.position)
+      if (distance < bestDistance) {
+        best = direction
+        bestDistance = distance
+      }
+    }
+    if (best) return best
+  }
+
+  return allowed.includes('wait') ? 'wait' : (moves[0] ?? 'wait')
+}
+
+/**
+ * Construit un ennemi RL jouable à partir d'une politique figée.
+ *
+ * @param type    type d'ennemi, aligné sur le mode normal (ex. 'bomber')
+ * @param policy  politique entraînée hors-ligne
+ * @param allowed actions permises à cet ennemi
+ */
+export function createRLBot(
+  type: string,
+  policy: RLPolicy,
+  allowed: readonly RLAction[] = policy.actions,
+): RLBotStrategy {
+  const table = QTable.fromPolicy(policy)
+
+  return {
+    type,
+    policy,
+    decide(state: GameState, selfId: string): RLAction {
+      const observation = encodeObservation(state, selfId)
+      if (observation === null) return 'wait'
+
+      return table.greedy(observation, allowed) ?? fallbackAction(state, selfId, allowed)
+    },
+  }
+}
