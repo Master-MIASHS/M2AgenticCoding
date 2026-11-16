@@ -28,26 +28,33 @@
  * ============================================================
  */
 
-import { TileType } from '../../../types/Map'
+import type {
+  BotDefinition,
+  BotDirection,
+  BotGameState,
+  BotRandom,
+  BotStrategy,
+} from '../../../types/BotStrategy'
 import type { GameMap } from '../../../types/Map'
 import type { Position } from '../../../types/Position'
+import {
+  canEnterTile,
+  findNearestPlayer,
+  manhattan,
+  monsterById,
+  pickDirection,
+  walkableDirections,
+} from '../shared'
 
 /* ============================================================
- * 1. TYPES LOCAUX (hypothèse Game Core)
- *    Position / GameMap / TileType sont importés du contrat
- *    partagé ci-dessus et ne sont PAS redéfinis ici.
+ * 1. TYPES
+ *    Tout vient de types/BotStrategy.ts : plus aucun GameState,
+ *    Direction ni BotStrategy redéfini localement.
  * ============================================================ */
 
-type Direction = 'up' | 'down' | 'left' | 'right' | 'none'
-
-type PlayerRef = { id: string; position: Position; alive: boolean }
-
-type GameState = {
-  map: GameMap
-  players: PlayerRef[]
-  monsters: TrackerEntity[]
-  tick: number
-}
+/** Alias locaux, pour que le corps du fichier reste lisible. */
+type Direction = BotDirection
+type GameState = BotGameState
 
 /* ============================================================
  * 2. ENTITÉ & STATS
@@ -118,23 +125,6 @@ const DIRS: { dir: Direction; dx: number; dy: number }[] = [
   { dir: 'right', dx:  1, dy:  0 },
 ]
 
-function manhattan(a: Position, b: Position): number {
-  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
-}
-
-/**
- * find_nearest_player
- * Renvoie la position du joueur vivant le plus proche,
- * ou null si aucun joueur n'est en vie.
- */
-function findNearestPlayer(state: GameState, from: Position): Position | null {
-  const alive = state.players.filter(p => p.alive)
-  if (alive.length === 0) return null
-  return alive.reduce((closest, p) =>
-    manhattan(from, p.position) < manhattan(from, closest.position) ? p : closest
-  ).position
-}
-
 /**
  * update_speed_based_on_distance
  * Retourne 1.5 si le joueur est à portée courte, 1.0 sinon.
@@ -143,17 +133,13 @@ function updateSpeedBasedOnDistance(from: Position, target: Position): number {
   return manhattan(from, target) <= SPEED_BOOST_THRESHOLD ? SPEED_BOOST : SPEED_NORMAL
 }
 
-function isInsideMap(map: GameMap, pos: Position): boolean {
-  return pos.x >= 0 && pos.x < map.width && pos.y >= 0 && pos.y < map.height
-}
-
 /**
- * Le Tracker ne traverse aucun mur (ni indestructible, ni destructible).
+ * Le Tracker ne traverse aucun mur (ni indestructible, ni destructible) :
+ * il appelle donc `canEnterTile` partagé sans l'option de traversée,
+ * contrairement au Ghost.
  */
-function canEnterTile(map: GameMap, pos: Position): boolean {
-  if (!isInsideMap(map, pos)) return false
-  const tile = map.tiles[pos.y][pos.x]
-  return tile !== TileType.WALL && tile !== TileType.WALL_DESTRUCTIBLE
+function trackerCanEnter(map: GameMap, pos: Position): boolean {
+  return canEnterTile(map, pos)
 }
 
 /**
@@ -183,7 +169,7 @@ function findPathDirection(
   // Amorce : chaque voisin accessible porte la direction du premier pas.
   for (const { dir, dx, dy } of DIRS) {
     const next = { x: from.x + dx, y: from.y + dy }
-    if (!canEnterTile(map, next)) continue
+    if (!trackerCanEnter(map, next)) continue
     if (next.x === target.x && next.y === target.y) return dir
     seen.add(key(next))
     queue.push({ pos: next, first: dir })
@@ -193,7 +179,7 @@ function findPathDirection(
     const current = queue.shift()!
     for (const { dx, dy } of DIRS) {
       const next = { x: current.pos.x + dx, y: current.pos.y + dy }
-      if (!canEnterTile(map, next)) continue
+      if (!trackerCanEnter(map, next)) continue
       if (next.x === target.x && next.y === target.y) return current.first
       const k = key(next)
       if (seen.has(k)) continue
@@ -209,25 +195,16 @@ function findPathDirection(
  * 6. STRATÉGIE PRINCIPALE
  * ============================================================ */
 
-export interface BotStrategy {
-  decide(state: GameState, monsterId: string): TrackerAction
-}
-
 export const TrackerBotStrategy: BotStrategy = {
-  decide(state: GameState, monsterId: string): TrackerAction {
-    const monster = state.monsters.find(m => m.id === monsterId)
+  decide(state: GameState, monsterId: string, random: BotRandom = Math.random): TrackerAction {
+    const monster = monsterById(state, monsterId)
 
     if (!monster || !monster.alive) {
       return { monsterId, direction: 'none', speed: SPEED_NORMAL }
     }
 
     // Cases accessibles sans mur ni bord de carte
-    const walkable = DIRS.filter(({ dx, dy }) =>
-      canEnterTile(state.map, {
-        x: monster.position.x + dx,
-        y: monster.position.y + dy,
-      })
-    )
+    const walkable = walkableDirections(state, monster.position)
 
     if (walkable.length === 0) {
       return { monsterId, direction: 'none', speed: SPEED_NORMAL }
@@ -235,17 +212,16 @@ export const TrackerBotStrategy: BotStrategy = {
 
     const target = findNearestPlayer(state, monster.position)
 
-    // Pas de joueur vivant → patrouille aléatoire
+    // Pas de joueur vivant → patrouille, aléa injecté (voir BotRandom)
     if (!target) {
-      const random = walkable[Math.floor(Math.random() * walkable.length)]
-      return { monsterId, direction: random.dir, speed: SPEED_NORMAL }
+      return { monsterId, direction: pickDirection(walkable, random), speed: SPEED_NORMAL }
     }
 
     // Vitesse adaptée à la proximité du joueur
-    const speed = updateSpeedBasedOnDistance(monster.position, target)
+    const speed = updateSpeedBasedOnDistance(monster.position, target.position)
 
     // Premier pas d'un plus court chemin, murs contournés.
-    const step = findPathDirection(state.map, monster.position, target)
+    const step = findPathDirection(state.map, monster.position, target.position)
 
     // Joueur injoignable (couloir entièrement bloqué) : le Tracker
     // attend plutôt que de s'enfermer dans un cul-de-sac.
@@ -261,13 +237,7 @@ export const TrackerBotStrategy: BotStrategy = {
  * 7. ENREGISTREMENT (même pattern que GhostBot)
  * ============================================================ */
 
-export interface MonsterDefinition {
-  type: string
-  create: (id: string, position: Position) => TrackerEntity
-  strategy: BotStrategy
-}
-
-export const TRACKER_DEFINITION: MonsterDefinition = {
+export const TRACKER_DEFINITION: BotDefinition = {
   type: TRACKER_TYPE,
   create: createTracker,
   strategy: TrackerBotStrategy,
