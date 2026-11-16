@@ -12,15 +12,17 @@ import {
 } from '../strategies/trackerBot'
 import type { TrackerEntity } from '../strategies/trackerBot'
 
-const W = 'wall'
-const F = 'floor'
-const D = 'destructible'
+// Valeurs du contrat Core/Rules (types/Map.ts) — strings uppercase
+const W = 'WALL'
+const F = 'FLOOR'
+const D = 'WALL_DESTRUCTIBLE'
 
 /** Couloir horizontal de 9 cases de large, une seule ligne praticable (y = 1). */
 function corridor() {
   return {
     width: 9,
     height: 3,
+    spawnPoints: [],
     tiles: [
       [W, W, W, W, W, W, W, W, W],
       [W, F, F, F, F, F, F, F, W],

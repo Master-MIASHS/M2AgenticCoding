@@ -20,35 +20,18 @@
  *   - Ne traverse aucun mur (ni solide, ni destructible).
  *   - Mouvement aléatoire si aucun joueur n'est en vie.
  *
- * ⚠️ TODO : quand types/ sera figé par Core/Rules,
- *   remplacer les types locaux (section 1) par des imports :
- *     import { Position }            from '../../types/Position'
- *     import { GameMap, TileType }   from '../../types/Map'
- *     import { BotStrategy, ... }    from '../../types/BotStrategy'
+ * Types utilisés : contrat Core/Rules (types/Map.ts, types/Position.ts).
  * ============================================================
  */
 
+import { GameMap, TileType } from '../../../types/Map'
+import { Position } from '../../../types/Position'
+
 /* ============================================================
- * 1. TYPES LOCAUX (hypothèse Game Core — à remplacer par des imports)
+ * 1. TYPES LOCAUX (ce qui n'est pas encore dans types/)
  * ============================================================ */
 
-type Position = { x: number; y: number }
-
 type Direction = 'up' | 'down' | 'left' | 'right' | 'none'
-
-/** Tuile simplifiée : seules les valeurs utiles à la collision. */
-const enum TileType {
-  FLOOR       = 'floor',
-  WALL        = 'wall',
-  DESTRUCTIBLE = 'destructible',
-  SPAWN       = 'spawn',
-}
-
-type GameMap = {
-  width: number
-  height: number
-  tiles: string[][]   // string[][] pour compatibilité avec TileType en const enum
-}
 
 type PlayerRef = { id: string; position: Position; alive: boolean }
 
@@ -163,7 +146,7 @@ function isInsideMap(map: GameMap, pos: Position): boolean {
 function canEnterTile(map: GameMap, pos: Position): boolean {
   if (!isInsideMap(map, pos)) return false
   const tile = map.tiles[pos.y][pos.x]
-  return tile !== TileType.WALL && tile !== TileType.DESTRUCTIBLE
+  return tile !== TileType.WALL && tile !== TileType.WALL_DESTRUCTIBLE
 }
 
 /* ============================================================
