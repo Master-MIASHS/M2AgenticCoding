@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import type { GameState } from '../../../types/GameState'
+import { KeyboardInput, type PlayerIntents } from '../input'
 import { BombRenderer, preloadBombTexture } from '../renderers/BombRenderer'
 import { ExplosionRenderer, preloadExplosionTexture } from '../renderers/ExplosionRenderer'
 import {
@@ -15,6 +16,8 @@ export class GameScene extends Phaser.Scene {
   private bombRenderer?: BombRenderer
   private explosionRenderer?: ExplosionRenderer
   private gameState?: GameState
+  private keyboardInput?: KeyboardInput
+  private playerIntents?: PlayerIntents
 
   constructor() {
     super({ key: GameScene.KEY })
@@ -34,9 +37,16 @@ export class GameScene extends Phaser.Scene {
     this.bombRenderer = new BombRenderer(this)
     this.explosionRenderer = new ExplosionRenderer(this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this)
+    // Les intentions sont transmises à qui setPlayerIntents() a désigné, s'il y en a un.
+    this.keyboardInput = new KeyboardInput(this, {
+      onPlayerMove: (direction) => this.playerIntents?.onPlayerMove(direction),
+      onPlaceBomb: () => this.playerIntents?.onPlaceBomb(),
+    })
   }
 
   update(): void {
+    this.keyboardInput?.update()
+
     if (this.gameState) {
       this.playerRenderer?.render(this.gameState)
       this.bombRenderer?.render(this.gameState)
@@ -49,7 +59,18 @@ export class GameScene extends Phaser.Scene {
     this.gameState = gameState
   }
 
+  /**
+   * Indique à qui transmettre les intentions du clavier, par exemple
+   * `controllerIntents(controller, idDuJoueurLocal)` depuis <BomberGame />.
+   * Sans destinataire, les touches sont ignorées.
+   */
+  setPlayerIntents(intents: PlayerIntents | undefined): void {
+    this.playerIntents = intents
+  }
+
   private shutdown(): void {
+    this.keyboardInput?.destroy()
+    this.keyboardInput = undefined
     this.playerRenderer?.destroy()
     this.playerRenderer = undefined
     this.bombRenderer?.destroy()
