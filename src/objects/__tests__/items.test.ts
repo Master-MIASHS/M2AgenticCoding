@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import type { Effect } from '../../../types/Effect';
+import {
+  BOOST_EFFECTS,
+  createBoostItem,
+  createHeartItem,
+  pickUpItem,
+  type PickupTarget,
+} from '../items';
+
+interface Fighter extends PickupTarget {
+  speed: number;
+  health: number;
+}
+
+function applyEffect(fighter: Fighter, effect: Effect): Fighter {
+  if (effect.stat === 'speed' && typeof effect.value === 'number') {
+    return { ...fighter, speed: fighter.speed + effect.value };
+  }
+  if (effect.stat === 'health' && typeof effect.value === 'number') {
+    return { ...fighter, health: fighter.health + effect.value };
+  }
+  return fighter;
+}
+
+describe('catalogue de boosts', () => {
+  it('bomb_up accorde +1 bombCapacity', () => {
+    expect(BOOST_EFFECTS.bomb_up).toEqual({ stat: 'bombCapacity', value: 1 });
+  });
+
+  it('range_up accorde +1 bombRange', () => {
+    expect(BOOST_EFFECTS.range_up).toEqual({ stat: 'bombRange', value: 1 });
+  });
+
+  it('speed_up a une valeur numérique positive', () => {
+    expect(BOOST_EFFECTS.speed_up.stat).toBe('speed');
+    expect(BOOST_EFFECTS.speed_up.value).toBeGreaterThan(0);
+  });
+
+  it('shield est temporaire (a une duration)', () => {
+    expect(BOOST_EFFECTS.shield.stat).toBe('shield');
+    expect(BOOST_EFFECTS.shield.duration).toBeGreaterThan(0);
+  });
+
+  it('createBoostItem construit un Item cohérent avec le catalogue', () => {
+    const item = createBoostItem('item-1', { x: 3, y: 4 }, 'range_up');
+    expect(item).toEqual({
+      id: 'item-1',
+      position: { x: 3, y: 4 },
+      itemType: 'boost',
+      effect: BOOST_EFFECTS.range_up,
+    });
+  });
+
+  it('createHeartItem construit un Item de type heart avec le soin demandé', () => {
+    const item = createHeartItem('item-2', { x: 0, y: 0 }, 2);
+    expect(item).toEqual({
+      id: 'item-2',
+      position: { x: 0, y: 0 },
+      itemType: 'heart',
+      effect: { stat: 'health', value: 2 },
+    });
+  });
+});
+
+describe('pickUpItem', () => {
+  it("applique l'effet quand la cible est sur la case de l'item", () => {
+    const item = createBoostItem('item-1', { x: 1, y: 1 }, 'speed_up');
+    const fighter: Fighter = { id: 'p1', position: { x: 1, y: 1 }, speed: 1, health: 3 };
+    const result = pickUpItem(item, fighter, applyEffect);
+    expect(result.pickedUp).toBe(true);
+    expect(result.target.speed).toBe(1.5);
+  });
+
+  it('ne fait rien si la cible est sur une autre case', () => {
+    const item = createBoostItem('item-1', { x: 1, y: 1 }, 'speed_up');
+    const fighter: Fighter = { id: 'p1', position: { x: 5, y: 5 }, speed: 1, health: 3 };
+    const result = pickUpItem(item, fighter, applyEffect);
+    expect(result.pickedUp).toBe(false);
+    expect(result.target).toBe(fighter);
+  });
+
+  it("un cœur restaure de la vie au ramassage", () => {
+    const heart = createHeartItem('h1', { x: 2, y: 2 }, 1);
+    const fighter: Fighter = { id: 'p1', position: { x: 2, y: 2 }, speed: 1, health: 1 };
+    const result = pickUpItem(heart, fighter, applyEffect);
+    expect(result.pickedUp).toBe(true);
+    expect(result.target.health).toBe(2);
+  });
+
+  it("ne mute pas la cible d'origine", () => {
+    const item = createBoostItem('item-1', { x: 1, y: 1 }, 'bomb_up');
+    const fighter: Fighter = { id: 'p1', position: { x: 1, y: 1 }, speed: 1, health: 3 };
+    pickUpItem(item, fighter, applyEffect);
+    expect(fighter.speed).toBe(1);
+  });
+});
