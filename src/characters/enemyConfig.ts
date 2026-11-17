@@ -2,10 +2,7 @@
 // Données pures, sans Phaser ni classes : un ennemi = mêmes champs, valeurs différentes.
 
 // TODO: remplacer par l'import depuis types/ une fois les interfaces validées (Phase 0).
-//
-// Noms et stats alignés avec les bots déjà implémentés par l'équipe IA
-// (src/bots/strategies/ sur la branche IA_characters) : 'tracker' et
-// 'gardien', pas 'titan'/'shielder' — cf. discussion #103.
+// Noms 'tracker' et 'gardien' : ceux retenus par l'équipe Bots/IA (discussion #103).
 export interface Abilities {
   canPlaceBomb?: boolean;
   canPassDestructible?: boolean; // Ghost
@@ -39,10 +36,9 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     abilities: {},
   },
   // Facile — traverse les murs destructibles
-  // speed aligné sur GHOST_STATS (GhostBot.ts, IA_characters) : 0.5, pas 1.
   ghost: {
     enemyType: 'ghost',
-    speed: 0.5,
+    speed: 1,
     health: 1,
     damage: 1,
     abilities: { canPassDestructible: true },
