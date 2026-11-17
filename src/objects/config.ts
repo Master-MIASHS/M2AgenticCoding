@@ -68,8 +68,8 @@ export const ITEM_DROP_WEIGHTS: Record<Item['itemType'], number> = {
  * Les stats absentes ici sont instantanées (health) ou permanentes.
  */
 export const EFFECT_DURATIONS: Partial<Record<Effect['stat'], number>> = {
-  speed: 10,
-  shield: 5,
+  speed: 15,
+  shield: 15,
   bombCapacity: 15,
   bombRange: 15,
   ability: 10,
