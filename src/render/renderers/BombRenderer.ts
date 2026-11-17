@@ -1,6 +1,7 @@
 import type Phaser from 'phaser'
 import type { Bomb } from '../../../types/Bomb'
 import { ObservedFuseDurations } from '../adapters/fuseDuration'
+import { clamp01, interpolate } from './animationMath'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
 import { usePixelArtFiltering } from './pixelArt'
 
@@ -216,12 +217,4 @@ export class BombRenderer {
       this.observedFuseDurations.forget(bombId)
     }
   }
-}
-
-function clamp01(value: number): number {
-  return Math.min(1, Math.max(0, value))
-}
-
-function interpolate(from: number, to: number, progress: number): number {
-  return from + (to - from) * clamp01(progress)
 }
