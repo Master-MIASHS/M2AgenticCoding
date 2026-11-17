@@ -47,6 +47,9 @@ export class GameScene extends Phaser.Scene {
   /** Called by the GameController when a new read-only state is available. */
   setGameState(gameState: GameState): void {
     this.gameState = gameState
+    // Une explosion ne reste dans l'état que pendant un tick : on la transmet dès
+    // réception, pour ne pas la manquer si plusieurs états arrivent entre deux frames.
+    this.explosionRenderer?.render(gameState)
   }
 
   private shutdown(): void {
