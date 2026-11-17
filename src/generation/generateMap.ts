@@ -1,7 +1,7 @@
 import type { GameMap } from '../../types/Map';
 import type { Rng } from './rng';
 import { createRng } from './rng';
-import { isMapFullyAccessible } from './grid';
+import { isMapFullyAccessible, scatterDestructibleWalls } from './grid';
 import { generateRandomMap } from './algorithms/random';
 
 /**
@@ -42,6 +42,18 @@ const MAX_RETRIES = 20;
  * nouvelle seed (dérivée de façon déterministe) jusqu'à MAX_RETRIES. En
  * pratique, chaque algorithme (random compris) fait déjà cette vérification
  * en interne — ce filet est une sécurité en plus, pas la seule garantie.
+ *
+ * generateMap() place aussi des murs cassables sur la carte retournée par
+ * l'algorithme (scatterDestructibleWalls, voir grid.ts), mais seulement
+ * pour les algorithmes qui n'en placent aucun eux-mêmes — voir
+ * DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS ci-dessous. Un algorithme comme
+ * Prim, qui place les siens entre deux couloirs pour ouvrir des raccourcis
+ * réfléchis selon la forme de sa carte (proposition d'Omia), n'a pas besoin
+ * de ce passage générique en plus.
+ *
+ * scatterDestructibleWalls() vérifie elle-même, mur par mur, que les
+ * spawns restent reliés (voir grid.ts), donc ce passage ne peut pas casser
+ * une carte par ailleurs valide — pas besoin de revérifier juste après.
  */
 export function generateMap({ width, height, difficulty, seed }: GenerateMapOptions): GameMap {
   const baseSeed = seed ?? Date.now();
@@ -52,6 +64,10 @@ export function generateMap({ width, height, difficulty, seed }: GenerateMapOpti
     const rng: Rng = createRng(attemptSeed);
     const map = dispatch(difficulty, { width, height, rng });
 
+    if (!DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS.has(difficulty)) {
+      scatterDestructibleWalls(map.tiles, width, height, map.spawnPoints, rng);
+    }
+
     if (isMapFullyAccessible(map.tiles, map.spawnPoints)) {
       return map;
     }
@@ -61,6 +77,21 @@ export function generateMap({ width, height, difficulty, seed }: GenerateMapOpti
     `generateMap: impossible de générer une carte ${width}x${height} (difficulty="${difficulty}") avec des spawns accessibles après ${MAX_RETRIES} essais`
   );
 }
+
+/**
+ * Difficultés dont l'algorithme place déjà ses propres murs cassables, de
+ * façon pensée pour la forme de sa carte (ex: Prim les pose entre deux
+ * couloirs pour ouvrir des raccourcis optionnels, jamais nécessaires pour
+ * relier les spawns — proposition d'Omia). generateMap() ne déclenche le
+ * passage commun scatterDestructibleWalls() que pour les difficultés
+ * absentes de cet ensemble.
+ *
+ * À mettre à jour en même temps que dispatch() ci-dessous, au fur et à
+ * mesure que les algorithmes des autres arrivent : ajouter la valeur ici
+ * seulement si cet algo gère vraiment ses propres murs cassables (sinon le
+ * laisser au passage commun, comme le DFS d'Akil aujourd'hui).
+ */
+const DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS = new Set<Difficulty>(['random']);
 
 /**
  * Filet de sécurité à l'exécution : même si le type Difficulty n'autorise
