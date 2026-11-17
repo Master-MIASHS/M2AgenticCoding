@@ -1,0 +1,2059 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/>
+  <title>BOOM! — Visualiseur de bots (IA_characters + adaptatifs v2 + RL)</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:#111827;color:#e5e7eb;font-family:monospace;padding:16px;user-select:none}
+    h1{color:#f87171;margin-bottom:12px;font-size:20px}
+
+    .layout{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+
+    /* ── SIDEBAR ── */
+    .sidebar{width:300px;flex-shrink:0;display:flex;flex-direction:column;gap:10px}
+    .panel{background:#1f2937;border:1px solid #374151;border-radius:8px;padding:12px}
+    .panel h3{font-size:13px;color:#9ca3af;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}
+
+    .bot-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #374151;font-size:13px}
+    .bot-row:last-child{border-bottom:none}
+    .bot-row label{display:flex;align-items:center;gap:6px;cursor:pointer;flex:1}
+    .bot-icon{width:26px;height:26px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:14px}
+    .bot-info{font-size:11px;color:#6b7280;margin-top:2px;line-height:1.4}
+    .bot-state{font-size:11px;color:#f59e0b}
+    .group-h{font-size:10px;color:#6b7280;text-transform:uppercase;letter-spacing:.06em;margin:10px 0 4px}
+
+    input[type=checkbox]{accent-color:#f87171;width:14px;height:14px}
+
+    /* ── CONTROLS ── */
+    .controls{display:flex;flex-direction:column;gap:6px}
+    button{padding:7px 14px;border:1px solid #374151;border-radius:6px;background:#374151;
+           color:#e5e7eb;cursor:pointer;font-size:13px;font-family:monospace;transition:.15s}
+    button:hover{background:#4b5563}
+    button.active{background:#dc2626;border-color:#dc2626}
+    select{padding:6px 10px;border-radius:6px;background:#374151;color:#e5e7eb;
+           border:1px solid #4b5563;font-size:13px;font-family:monospace;width:100%}
+    .row{display:flex;gap:6px;align-items:center}
+    label.inline{font-size:12px;color:#9ca3af;white-space:nowrap}
+    input[type=range]{flex:1;accent-color:#f87171}
+
+    /* ── GRID ── */
+    #grid{display:inline-grid;gap:2px;background:#0f172a;padding:6px;border-radius:8px;line-height:1}
+    .cell{width:36px;height:36px;border-radius:3px;display:flex;align-items:center;
+          justify-content:center;font-size:17px;transition:background .1s}
+    .floor   {background:#1e293b}
+    .wall    {background:#334155}
+    .destruct{background:#78350f}
+    .spawn   {background:#172554}
+    /* bots (id = noms des fichiers src/bots/strategies de la branche) */
+    .ghost   {background:#5b21b6}
+    .slime   {background:#166534}
+    .gardien {background:#1e40af}
+    .bomber  {background:#92400e}
+    .sprinter{background:#854d0e}
+    .tracker {background:#9d174d}
+    /* adaptatifs (feat/adaptive-enemies — teintes claires = jumeaux adaptatifs) */
+    .ghostA   {background:#c4b5fd}
+    .slimeA   {background:#86efac}
+    .gardienA {background:#93c5fd}
+    .bomberA  {background:#fcd34d}
+    .sprinterA{background:#fb923c}
+    .trackerA {background:#f9a8d4}
+    /* RL (feat/rl-bots — Y. El Alaoui : Q-learning tabulaire) */
+    .rlGhost   {background:#0ea5e9}
+    .rlSlime   {background:#22c55e}
+    .rlGardien {background:#6366f1}
+    .rlBomber  {background:#ef4444}
+    .rlSprinter{background:#f59e0b}
+    .rlTracker {background:#14b8a6}
+    /* player */
+    .player  {background:#065f46}
+    /* effects */
+    .bomb-cell{background:#7c2d12}
+    .explo   {background:#dc2626;animation:flash .2s}
+    @keyframes flash{0%{background:#fef08a}100%{background:#dc2626}}
+
+    /* ── INFOBAR ── */
+    .infobar{margin-top:8px;font-size:12px;color:#6b7280;padding:6px 8px;
+             background:#1f2937;border-radius:6px}
+    .infobar b{color:#e5e7eb}
+
+    /* ── LOG ── */
+    #log{background:#0f172a;border-radius:6px;padding:8px;height:140px;
+         overflow-y:auto;font-size:11px;line-height:1.6}
+    .l{color:#6b7280}
+    .l.ev{color:#fbbf24}
+    .l.ok{color:#34d399}
+  </style>
+</head>
+<body>
+<h1>BOOM! — Visualiseur de bots
+  <span style="font-size:12px;color:#6b7280">· branches IA_characters + feat/adaptive-enemies v2 (M. Gomis) + feat/rl-bots (Y. El Alaoui) : 6 de base + 6 adaptatifs + 6 Q-learning · enemyConfig identique à main</span>
+</h1>
+
+<div class="layout">
+
+  <!-- ══ SIDEBAR ══════════════════════════════════════════════════ -->
+  <div class="sidebar">
+
+    <div class="panel">
+      <h3>Bots actifs (stratégies de la branche)</h3>
+      <div id="botList"></div>
+    </div>
+
+    <div class="panel controls">
+      <h3>Carte</h3>
+      <select id="mapSel">
+        <option value="main" selected>Main (generateMap 10×10)</option>
+        <option value="open">Ouverte 15×13</option>
+        <option value="classic">Classique 15×13</option>
+        <option value="maze">Dense 15×13</option>
+      </select>
+
+      <h3 style="margin-top:8px">Contrôles</h3>
+      <div class="row">
+        <button id="btnReset">↺ Reset</button>
+        <button id="btnStep">⏭ +1 tick</button>
+      </div>
+      <button id="btnPlay" class="active">⏸ Pause</button>
+      <button id="btnBomb">💣 Bombe du joueur (Espace)</button>
+      <div class="row">
+        <label class="inline">Vitesse</label>
+        <input type="range" id="speed" min="80" max="800" value="300" step="20"/>
+        <span id="speedLbl" style="font-size:11px;color:#9ca3af;min-width:40px">300ms</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>RL — Q-learning (feat/rl-bots)</h3>
+      <div style="font-size:11px;color:#6b7280;line-height:1.5">
+        Entraînement DÉTERMINISTE sur le vrai Core (aucun RNG) :
+        exploration en tourniquet, table creuse, politique figée en partie.
+        Plan (trainingPlan.ts) : bomber 4000 · poursuivants 2500 ·
+        slime 1500 épisodes · ≤ 40 ticks/épisode · graine 20261116.
+      </div>
+      <button id="btnTrain" style="width:100%">🧠 Entraîner les 6 bots</button>
+      <canvas id="rlCurve" width="544" height="128" style="width:100%;height:64px;background:#0f172a;border-radius:4px;margin-top:8px"></canvas>
+      <div id="rlProg" style="font-size:11px;line-height:1.6;margin-top:6px"><span style="color:#6b7280">En attente — cliquez « Entraîner les 6 bots ».</span></div>
+    </div>
+
+    <div class="panel">
+      <h3>Journal</h3>
+      <div id="log"></div>
+    </div>
+  </div>
+
+  <!-- ══ MAIN ═════════════════════════════════════════════════════ -->
+  <div>
+    <div id="grid"></div>
+    <div class="infobar">
+      Tick&nbsp;<b id="tickD">0</b>&nbsp;&nbsp;|&nbsp;&nbsp;
+      Joueur&nbsp;<b id="posD">(7,6)</b>&nbsp;&nbsp;|&nbsp;&nbsp;
+      Statut&nbsp;<b id="statusD">playing</b>&nbsp;&nbsp;|&nbsp;&nbsp;
+      Profil IA&nbsp;<b id="profD">—</b>&nbsp;&nbsp;|&nbsp;&nbsp;
+      Déplacer&nbsp;<b>← ↑ ↓ →</b>&nbsp;ou&nbsp;<b>WASD</b>&nbsp;·&nbsp;
+      <b>Espace</b>&nbsp;= bombe (portée 3, détonation 4 ticks — voir code de main)
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════════
+// DONNÉES DE TROIS BRANCHES
+// 1) IA_characters — les 6 stratégies de base :
+//    - types/Map.ts, src/core/*, src/characters/enemyConfig.ts :
+//      IDENTIQUES à main (aucun changement sur ces fichiers)
+//    - src/bots/strategies/*.ts : GhostBot, slimeBot, gardienBot,
+//      bomberBot, sprinterBot, trackerBot
+// 2) feat/adaptive-enemies v2 (M. Gomis) — 6 versions « Adaptatif » :
+//    - module d'observation partagé (adaptive/observation.ts) :
+//      fenêtre glissante de 12 positions du joueur
+//    - Adaptatif*Bot.ts : bots qui observent le joueur et s'adaptent
+//      (fuite, camp, trajectoire prévisible)
+//    - v2 : lead de visée ∝ vitesse mesurée (predictLead, plafond 6)
+// 3) feat/rl-bots (Y. El Alaoui) — 6 ennemis rejoués par des agents
+//    de Q-learning tabulaire : discrétisation locale, Q-table creuse,
+//    entraînement déterministe hors-ligne, politique figée en partie
+// ⚠ = divergence entre le fichier de stratégie et enemyConfig
+// ══════════════════════════════════════════════════════════════════
+
+// types/Map.ts — TileType (identique à main)
+const TILE = { FLOOR:'FLOOR', WALL:'WALL', WALL_DESTRUCTIBLE:'WALL_DESTRUCTIBLE', SPAWN:'SPAWN' }
+
+// src/core/actions.ts (identique à main)
+const BOMB_RANGE  = 3   // portée par défaut d'une bombe (joueur)
+const BOMB_FUSION = 3   // timer initial d'une bombe
+
+// src/characters/enemyConfig.ts (identique à main)
+const ENEMY_CONFIGS = {
+  slime:    { speed:0.5, health:1, damage:0.5, attackRange:0 },
+  ghost:    { speed:1,   health:1, damage:1,   attackRange:0, canPassDestructible:true },
+  titan:    { speed:1,   health:5, damage:1,   attackRange:4, canPlaceBomb:true,
+              bombRange:4, canSummonSlimes:true, size:2 },
+  bomber:   { speed:1,   health:1, damage:0,   attackRange:0, canPlaceBomb:true,
+              bombRange:2, immuneToOwnExplosion:true },
+  sprinter: { speed:2,   health:1, damage:1,   attackRange:0, canDestroyBlocks:true },
+  shielder: { speed:0.5, health:3, damage:1,   attackRange:0,
+              shield:{ hp:2, regenSeconds:[5,8] } },
+}
+
+// Stats codées en dur dans les fichiers de stratégie de la branche
+const GHOST_STATS    = { speed:0.5, hp:1 }            // GhostBot.ts    (⚠ enemyConfig : speed 1)
+const BOMBER_STATS   = { speed:1.0, hp:1, damage:1, range:2 }  // bomberBot.ts (⚠ enemyConfig : damage 0)
+const SPRINTER_STATS = { speed:2.0, hp:1 }            // sprinterBot.ts (identique à la config)
+const GARDIAN_SHIELD = { hp:2, cooldownMs:2000 }      // gardienBot.ts  (⚠ enemyConfig : régén. 5-8 s)
+const TRACKER_STATS  = { speed:1.0, hp:1 }            // trackerBot.ts  (⚠ absent d'enemyConfig)
+const SPEED_BOOST_THRESHOLD = 4                       // trackerBot.ts
+const SPEED_BOOST = 1.5                               // trackerBot.ts
+
+// Hypothèses de démo (les fonctions correspondantes sont des "deps"
+// déclarées mais NON implémentées dans les fichiers de la branche)
+const BOMBER_NEAR_OWN_BOMB = 2  // isNearOwnBombs non défini : on prend la portée de sa bombe
+const SPRINTER_STUN_TICKS  = 4  // updateStun non implémenté : durée de stun supposée
+// TEST (mécanique demandée, absente du core) : les bombes du joueur et
+// des Bombers cassent le premier mur WALL touché par l'explosion.
+
+// ══════════════════════════════════════════════════════════════════
+// MODULE D'OBSERVATION ADAPTATIF (adaptive/observation.ts, port fidèle v2)
+// Fenêtre glissante de 12 positions du joueur → profil estimé :
+// vitesse (cases/tick), fuite/approche, camp, trajectoire prévisible.
+// Chaque bot adaptatif porte sa propre mémoire (brain) — aucun état global.
+// v2 : predictLead donne un lead de visée proportionnel à la vitesse
+// mesurée (plafond 6 cases) — remplace les leads fixes de la v1.
+// ══════════════════════════════════════════════════════════════════
+const HISTORY_WINDOW    = 12
+const FAST_PLAYER_SPEED = 0.75
+const OBS_MAX_JUMP      = 8   // v2 : 2-3 cases/tick possibles (touche maintenue) ; >8 = « téléportation »
+
+function createAdaptiveMemory(){ return { samples:[] } }
+
+function observePlayer(memory, playerPos, selfPos) {
+  const empty={speed:0,fleeing:false,closing:false,camping:false,predictable:false,
+               dominantDirection:null,directionChanges:0,movedInWindow:0}
+  if (playerPos===null) return empty
+  const last=memory.samples[memory.samples.length-1]
+  if (last && man(last,playerPos)>OBS_MAX_JUMP) memory.samples=[]
+  memory.samples.push({x:playerPos.x,y:playerPos.y})
+  if (memory.samples.length>HISTORY_WINDOW) memory.samples.shift()
+  const s=memory.samples
+  if (s.length<2) return {...empty}
+  let totalMove=0, movedInWindow=0, directionChanges=0, lastDir=null, lastMoved=false
+  for(let i=1;i<s.length;i++){
+    totalMove+=man(s[i-1],s[i])
+    const dx=s[i].x-s[i-1].x, dy=s[i].y-s[i-1].y
+    if (dx===0&&dy===0){ lastMoved=false; continue }
+    movedInWindow++
+    const step=Math.abs(dx)>=Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up')
+    if (lastDir!==null&&lastDir!==step) directionChanges++
+    lastDir=step; lastMoved=true
+  }
+  const speed=totalMove/(s.length-1)
+  const first=s[0], fin=s[s.length-1]
+  const dot=(fin.x-first.x)*(fin.x-selfPos.x)+(fin.y-first.y)*(fin.y-selfPos.y)
+  return { speed, fleeing:dot>0, closing:dot<0,
+           camping:s.length>=4&&totalMove<=1,
+           predictable:lastMoved&&movedInWindow>=2&&directionChanges===0&&speed>=FAST_PLAYER_SPEED,
+           dominantDirection:lastDir, directionChanges, movedInWindow }
+}
+
+function predictPosition(pos,dir,lead) {
+  if (dir===null||lead<=0) return {x:pos.x,y:pos.y}
+  const v={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}}[dir]
+  return {x:pos.x+v.x*lead, y:pos.y+v.y*lead}
+}
+
+// v2 : lead de visée ∝ vitesse MESURÉE du joueur (un joueur qui maintient
+// une touche fait 2-3 cases/tick — un lead fixe sous-visait sa trajectoire).
+// reactionTicks : horizon d'anticipation (2 pour le lent Ghost/Bomber).
+function predictLead(obs,reactionTicks=1,maxLead=6) {
+  if (!obs.predictable) return 0
+  const lead=Math.round(obs.speed*reactionTicks)
+  return Math.min(maxLead,Math.max(1,lead))
+}
+
+// Constantes des 6 Adaptatif*Bot.ts (port fidèle v2 — les leads fixes ont
+// été remplacés par predictLead dans le module d'observation)
+const AGGRO_RANGE=6, BLOCKED_TICKS_FOR_BFS=5
+const BOOST_T_FAST=6, BOOST_T_SLOW=2, BOOST_T_BASE=4
+const SPEED_BOOST_FAST=1.75, SLOW_PLAYER_SPEED=0.25
+const RAMP_SECONDS=60, FEINT_PHASE_SECONDS=10, FEINT_ALIGNED_TICKS=3
+
+// Sidebar : un bot par fichier de stratégie (id = nom du monstre)
+// group : 'base' = IA_characters · 'adaptatif' = adaptive-enemies v2 · 'rl' = rl-bots
+const BOT_DEFS = [
+  { id:'ghost',    name:'Ghost',    emoji:'👻', cls:'ghost', group:'base',
+    desc:'GhostBot.ts · vit 0.5 (⚠ config : 1) · PV 1 · traque le joueur · traverse les WALL_DESTRUCTIBLE' },
+  { id:'slime',    name:'Slime',    emoji:'🐌', cls:'slime', group:'base',
+    desc:'slimeBot.ts · vit 0.5 (⚠ fiche du bot : 1) · PV 1 · garde sa direction, la change contre un mur' },
+  { id:'gardien',  name:'Gardien ★', emoji:'🛡️', cls:'gardien', group:'base',
+    desc:'★ dernier bot de M. Gomis · gardienBot.ts · vit 0.5 (⚠ fiche : 1) · PV 3 · bouclier 2 PV face au joueur · régén. 2 s fixe (⚠ config : 5–8 s)' },
+  { id:'bomber',   name:'Bomber',   emoji:'💣', cls:'bomber', group:'base',
+    desc:'bomberBot.ts · vit 1 · PV 1 (⚠ dégâts 1 ici, 0 en config) · bombes portée 2 · immunisé à ses propres explosions' },
+  { id:'sprinter', name:'Sprinter', emoji:'⚡', cls:'sprinter', group:'base',
+    desc:'sprinterBot.ts · vit 2 · PV 1 · patrouille → charge verrouillée · détruit les WALL_DESTRUCTIBLE · sonné contre un mur' },
+  { id:'tracker',  name:'Tracker',  emoji:'🎯', cls:'tracker', group:'base',
+    desc:'trackerBot.ts · vit 1 → 1.5 si dist ≤ 4 · PV 1 · BFS plus court chemin (contourne les deux murs) · attend si injoignable · ⚠ ABSENT d\'enemyConfig' },
+  // ── feat/adaptive-enemies : observent le joueur (fenêtre 12 ticks) et s'adaptent ──
+  { id:'ghostA',   name:'Ghost A',   emoji:'👁️', cls:'ghostA', group:'adaptatif',
+    desc:'AdaptatifGhostBot.ts · vise la prédiction (lead ∝ vitesse, horizon 2) si fuite en droite ligne · repli BFS après 5 ticks de stagnation' },
+  { id:'slimeA',   name:'Slime A',   emoji:'🐍', cls:'slimeA', group:'adaptatif',
+    desc:'AdaptatifslimeBot.ts · réagit si joueur ≤ 6 cases · vise la prédiction (lead ∝ vitesse) si fuite en droite ligne · sinon déambule' },
+  { id:'gardienA', name:'Gardien A ★', emoji:'🪖', cls:'gardienA', group:'adaptatif',
+    desc:'★ dernier commit de M. Gomis · bouclier plein → avance · endommagé → tient · cassé → recule · joueur fonceur → recul anticipé' },
+  { id:'bomberA',  name:'Bomber A',  emoji:'🧨', cls:'bomberA', group:'adaptatif',
+    desc:'AdaptatifbomberBot.ts · bombe anticipée (lead ∝ vitesse, horizon 2) · stoppe face à un campé à portée · après 60 s : plus de retraite' },
+  { id:'sprinterA',name:'Sprinter A',emoji:'💨', cls:'sprinterA', group:'adaptatif',
+    desc:'AdaptatifsprinterBot.ts · file sur la ligne/colonne du joueur · feinte 10 s (3 ticks d\'alignement) · mémorise les murs · ⚠ dep moveTowards absente (hypothèse démo)' },
+  { id:'trackerA', name:'Tracker A', emoji:'📡', cls:'trackerA', group:'adaptatif',
+    desc:'AdaptatiftrackerBot.ts · boost 1.75 joueur rapide ≤6 · 1.5 lent/campé ≤2 · sinon 1.5 ≤4 · BFS prédictif (lead ∝ vitesse) · glouton si injoignable' },
+  // ── feat/rl-bots (Y. El Alaoui) : Q-learning tabulaire, politique figée ──
+  { id:'rlGhost',   name:'RL Ghost',   emoji:'👾', cls:'rlGhost', group:'rl',
+    desc:'RLGhostBot.ts · 2500 épisodes · contact +40 · contourne les murs · ⚠ limite Core : pas de traversée de blocs ni de vitesse 0.5' },
+  { id:'rlSlime',   name:'RL Slime',   emoji:'🧟', cls:'rlSlime', group:'rl',
+    desc:'RLslimeBot.ts · 1500 épisodes · barème plat (closer +0.3) · ⚠ pas d\'action wait : bouge toujours · apprend surtout à éviter les souffles' },
+  { id:'rlGardien', name:'RL Gardien', emoji:'🦾', cls:'rlGardien', group:'rl',
+    desc:'RLgardienBot.ts · 2500 épisodes · tient le centre (poste = mapCentre, rayon 2) · s\'interpose entre l\'intrus et le centre · ⚠ pas de bouclier ni 3 PV (Core)' },
+  { id:'rlBomber',  name:'RL Bomber',  emoji:'🎇', cls:'rlBomber', group:'rl',
+    desc:'RLbomberBot.ts · 4000 épisodes · bombe utile +15 / inutile −3 · ⚠ pas d\'immunité : apprend à fuir ses propres bombes (règles Core)' },
+  { id:'rlSprinter',name:'RL Sprinter',emoji:'🦿', cls:'rlSprinter', group:'rl',
+    desc:'RLsprinterBot.ts · 2500 épisodes · élan +1.5 (cap conservé), charge alignée +3, tournant −1.5 · ⚠ pas de vitesse 2 ni stun (Core)' },
+  { id:'rlTracker', name:'RL Tracker', emoji:'📟', cls:'rlTracker', group:'rl',
+    desc:'RLtrackerBot.ts · 2500 épisodes · contact +50 · closer +1.5 (+3 si dist ≤ 4, le « boost » du mode normal) · ⚠ pas de BFS : pas à pas' },
+]
+
+// ══════════════════════════════════════════════════════════════════
+// CARTES
+// ══════════════════════════════════════════════════════════════════
+// Pourtour WALL + 4 SPAWN dans les coins intérieurs :
+// idem generateMap() (src/generation/generateMap.ts), identique à main.
+
+function baseTiles(w,h){
+  const t=Array.from({length:h},(_,y)=>
+    Array.from({length:w},(__,x)=>
+      (x===0||x===w-1||y===0||y===h-1)?TILE.WALL:TILE.FLOOR))
+  t[1][1]=TILE.SPAWN
+  t[1][w-2]=TILE.SPAWN
+  t[h-2][1]=TILE.SPAWN
+  t[h-2][w-2]=TILE.SPAWN
+  return t
+}
+
+function buildMap(type){
+  if (type==='main') {
+    // generateMap({width:10,height:10}) — reproduit exactement le code de main
+    const w=10,h=10
+    const t=baseTiles(w,h)
+    t[2][Math.floor(w*0.4)]=TILE.WALL_DESTRUCTIBLE
+    t[h-4][Math.floor(w*0.6)]=TILE.WALL_DESTRUCTIBLE
+    return {w,h,tiles:t}
+  }
+  const w=15,h=13
+  const t=baseTiles(w,h)
+  if (type==='classic' || type==='maze'){
+    for(let y=2;y<h-1;y+=2) for(let x=2;x<w-1;x+=2) t[y][x]=TILE.WALL
+    const safe=new Set(['1,1','2,1','1,2','13,1','12,1','13,2',
+                        '1,11','2,11','1,10','13,11','12,11','13,10',
+                        '1,3','13,3',
+                        '7,6','1,6','13,6'])
+    const p=type==='classic'?0.35:0.55
+    for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++){
+      if (t[y][x]===TILE.FLOOR && !safe.has(`${x},${y}`) && Math.random()<p)
+        t[y][x]=TILE.WALL_DESTRUCTIBLE
+    }
+  }
+  return {w,h,tiles:t}
+}
+
+// ══════════════════════════════════════════════════════════════════
+// STATE GLOBAL
+// ══════════════════════════════════════════════════════════════════
+let G=null     // { w,h,tiles, player, bombs[], bombSeq, explosions[], tick, status, bots{} }
+let autoId=null
+
+// ══════════════════════════════════════════════════════════════════
+// HELPERS COMMUNS
+// ══════════════════════════════════════════════════════════════════
+// Ordre up,down,left,right : identique aux tableaux DIRS/DIRECTIONS
+// des fichiers de stratégie (déterminisme du BFS du Tracker).
+const DIRS=[{d:'up',dx:0,dy:-1},{d:'down',dx:0,dy:1},{d:'left',dx:-1,dy:0},{d:'right',dx:1,dy:0}]
+
+function man(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
+
+function tileAt(x,y){
+  if (x<0||x>=G.w||y<0||y>=G.h) return TILE.WALL
+  return G.tiles[y][x]
+}
+
+// src/core/rules.ts — blocksMovement : WALL et WALL_DESTRUCTIBLE bloquent
+function blocksMovement(t){ return t===TILE.WALL || t===TILE.WALL_DESTRUCTIBLE }
+
+function canEnter(x,y,passDestruct=false){
+  const t=tileAt(x,y)
+  if (t===TILE.WALL) return false
+  if (t===TILE.WALL_DESTRUCTIBLE && !passDestruct) return false
+  // une bombe posée bloque la case (rules.canMoveTo)
+  if (G.bombs.some(b=>b.position.x===x&&b.position.y===y)) return false
+  return true
+}
+
+function walkable(pos,passDestruct=false){
+  return DIRS.filter(d=>canEnter(pos.x+d.dx,pos.y+d.dy,passDestruct))
+}
+
+function bestToward(pos,target,passDestruct=false){
+  const dirs=walkable(pos,passDestruct)
+  if(!dirs.length) return null
+  return dirs.reduce((b,c)=>{
+    const cp={x:pos.x+c.dx,y:pos.y+c.dy}, bp={x:pos.x+b.dx,y:pos.y+b.dy}
+    return man(cp,target)<man(bp,target)?c:b
+  })
+}
+
+function randomWalk(pos,passDestruct=false){
+  const dirs=walkable(pos,passDestruct)
+  return dirs.length?dirs[Math.floor(Math.random()*dirs.length)]:null
+}
+
+function hasSight(ax,ay,bx,by,passDestruct=false){
+  // même ligne
+  if (ay===by) {
+    const step=bx>ax?1:-1
+    for(let x=ax+step;x!==bx;x+=step){
+      const t=tileAt(x,ay)
+      if (t===TILE.WALL) return false
+      if (t===TILE.WALL_DESTRUCTIBLE&&!passDestruct) return false
+    }
+    return true
+  }
+  // même colonne
+  if (ax===bx) {
+    const step=by>ay?1:-1
+    for(let y=ay+step;y!==by;y+=step){
+      const t=tileAt(ax,y)
+      if (t===TILE.WALL) return false
+      if (t===TILE.WALL_DESTRUCTIBLE&&!passDestruct) return false
+    }
+    return true
+  }
+  return false
+}
+
+function dot(ax,ay,bx,by){return ax*bx+ay*by}
+
+// enemyConfig.speed = cases par tick (0.5 → 1 case toutes les 2 ticks, 2 → 2 cases/tick)
+function steps(bot,speed){
+  bot.mv+=speed
+  const n=Math.floor(bot.mv)
+  bot.mv-=n
+  return n
+}
+
+// ══════════════════════════════════════════════════════════════════
+// LES 6 STRATÉGIES (ports fidèles de src/bots/strategies/*.ts)
+// ══════════════════════════════════════════════════════════════════
+
+// ── 1. GHOST (GhostBot.ts) ────────────────────────────────────────
+// Chasse le joueur vivant le plus proche (gradient de Manhattan).
+// can_pass_through_destructible_wall : traverse les WALL_DESTRUCTIBLE.
+function stepGhost(bot) {
+  const n=steps(bot,GHOST_STATS.speed)
+  for(let i=0;i<n;i++){
+    const d=bestToward(bot,G.player,true)
+    if(!d) break
+    bot.x+=d.dx; bot.y+=d.dy
+  }
+}
+
+// ── 2. SLIME (slimeBot.ts) ────────────────────────────────────────
+// Garde sa direction tant que le déplacement est valide ;
+// changeDirection (direction aléatoire) quand il touche un mur.
+// 1 pas de déambulation (corps du slime de base — réutilisé par le Slime A)
+function slimeWanderStep(bot) {
+  const cur=DIRS.find(d=>d.d===bot.dir)
+  if (cur && canEnter(bot.x+cur.dx,bot.y+cur.dy)) {
+    bot.x+=cur.dx; bot.y+=cur.dy
+  } else {
+    const d=DIRS[Math.floor(Math.random()*DIRS.length)]
+    bot.dir=d.d
+    if (canEnter(bot.x+d.dx,bot.y+d.dy)) { bot.x+=d.dx; bot.y+=d.dy }
+  }
+}
+function stepSlime(bot) {
+  const n=steps(bot,ENEMY_CONFIGS.slime.speed)
+  for(let i=0;i<n;i++) slimeWanderStep(bot)
+}
+
+// ── 3. GARDIEN (gardienBot.ts) ★ dernier bot de M. Gomis ─────────
+// PV 3 · bouclier 2 PV orienté vers le joueur (dot product).
+// - pas face au joueur → rotate (consomme le tick, pas de déplacement)
+// - face au joueur → avance dans sa direction (le bouclier suit)
+// - mur → changeDirection aléatoire
+// - explosion frontale (même ligne/colonne, devant lui) → le bouclier encaisse
+// - bouclier brisé → régén. complète après cooldown fixe de 2 s
+function stepGardien(bot) {
+  // tickShieldCooldown + manageShield
+  bot.shieldCd=Math.max(0,bot.shieldCd-getSpeed())
+  if (bot.shieldHp<GARDIAN_SHIELD.hp && bot.shieldCd<=0) {
+    bot.shieldHp=GARDIAN_SHIELD.hp
+    log("🛡️ Gardien : bouclier régénéré (2 s après la casse)","ok")
+  }
+  const n=steps(bot,ENEMY_CONFIGS.shielder.speed)
+  for(let i=0;i<n;i++){
+    const dx=G.player.x-bot.x, dy=G.player.y-bot.y
+    if ((dx!==0||dy!==0) && dot(bot.fd.dx,bot.fd.dy,dx,dy)<=0) {
+      // rotate : le bouclier se re-oriente vers le joueur (dirToward)
+      bot.fd = Math.abs(dx)>=Math.abs(dy) ? {dx:Math.sign(dx),dy:0} : {dx:0,dy:Math.sign(dy)}
+      continue
+    }
+    const d=DIRS.find(x=>x.dx===bot.fd.dx&&x.dy===bot.fd.dy)
+    if (d && canEnter(bot.x+d.dx,bot.y+d.dy)) {
+      bot.x+=d.dx; bot.y+=d.dy
+    } else {
+      const r=DIRS[Math.floor(Math.random()*DIRS.length)]
+      bot.fd={dx:r.dx,dy:r.dy}
+    }
+  }
+}
+
+// Le gardien bloque-t-il l'explosion venue de src ? (isExplosionBlocked)
+function gardienBlocks(bot,src) {
+  if (!bot.alive || bot.shieldHp<=0) return false
+  const dx=src.x-bot.x, dy=src.y-bot.y
+  if (dx===0 && dy===0) return true
+  return dot(bot.fd.dx,bot.fd.dy,-dx,-dy)>0 && (dx===0 || dy===0)
+}
+
+// ── 4. BOMBER (bomberBot.ts) ──────────────────────────────────────
+// hunting : joueur aligné + visible + à portée 2 → pose bombe portée 2
+// retreating : s'écarte de ses bombes tant qu'il en est "près"
+// isHurtByExplosion : immunisé à ses propres explosions uniquement
+// S'éloigner de la bombe propre la plus proche (réutilisé par le Bomber A)
+function bomberAvoidStep(bot, ownerId) {
+  const myBombs=G.bombs.filter(b=>b.ownerId===ownerId)
+  const nearest=myBombs.length
+    ? myBombs.reduce((a,b)=>man(bot,b.position)<man(bot,a.position)?b:a)
+    : null
+  if (!nearest) return
+  const dirs=walkable(bot,false)
+  if (dirs.length) {
+    const best=dirs.reduce((b,c)=>{
+      const cp={x:bot.x+c.dx,y:bot.y+c.dy}, bp={x:bot.x+b.dx,y:bot.y+b.dy}
+      return man(cp,nearest.position)>man(bp,nearest.position)?c:b
+    })
+    bot.x+=best.dx; bot.y+=best.dy
+  }
+}
+function stepBomber(bot) {
+  const p=G.player
+  if (bot.mode==='retreating') {
+    const myBombs=G.bombs.filter(b=>b.ownerId==='bomber')
+    const nearest=myBombs.length
+      ? myBombs.reduce((a,b)=>man(bot,b.position)<man(bot,a.position)?b:a)
+      : null
+    if (!nearest || man(bot,nearest.position)>BOMBER_NEAR_OWN_BOMB) {
+      bot.mode='hunting'
+      return
+    }
+    bomberAvoidStep(bot,'bomber')
+    return
+  }
+  // hunting
+  const inBlast=(bot.x===p.x||bot.y===p.y) && man(bot,p)<=BOMBER_STATS.range &&
+                hasSight(bot.x,bot.y,p.x,p.y)
+  const canPlace=!G.bombs.some(b=>b.position.x===bot.x&&b.position.y===bot.y)
+  if (inBlast && canPlace) {
+    placeBotBomb('bomber',bot.x,bot.y,BOMBER_STATS.range)
+    bot.mode='retreating'
+    log('💣 Le Bomber pose une bombe (portée 2) !','ev')
+    return
+  }
+  const d=bestToward(bot,p,false)
+  if (d) { bot.x+=d.dx; bot.y+=d.dy }
+}
+
+// ── 5. SPRINTER (sprinterBot.ts) ──────────────────────────────────
+// patrol : joueur aligné + LOS (les blocs destructibles sont ignorés,
+// canDestroyBlocks) → verrouille la direction, mode charging
+// charging : détruit les blocs sur sa route, sonné contre WALL/bombe
+// stunned : updateStun (non implémenté dans la branche) → 4 ticks ici
+function stepSprinter(bot) {
+  if (bot.mode==='stunned') {
+    bot.stunTimer--
+    if (bot.stunTimer<=0) { bot.mode='patrol'; log('⚡ Sprinter récupère','ok') }
+    return
+  }
+  const n=steps(bot,SPRINTER_STATS.speed)
+  for(let i=0;i<n;i++){
+    if (bot.mode==='patrol') {
+      const p=G.player
+      if ((bot.x===p.x||bot.y===p.y) && hasSight(bot.x,bot.y,p.x,p.y,true)) {
+        bot.chargeDir = bot.x===p.x ? (p.y>bot.y?'down':'up') : (p.x>bot.x?'right':'left')
+        bot.mode='charging'
+        log('⚡ Sprinter lance une charge !','ev')
+      }
+    }
+    if (bot.mode==='charging') {
+      const d=DIRS.find(x=>x.d===bot.chargeDir)
+      if (!d) { bot.mode='patrol'; continue }
+      const nx=bot.x+d.dx, ny=bot.y+d.dy
+      const t=tileAt(nx,ny)
+      if (t===TILE.WALL_DESTRUCTIBLE) {
+        G.tiles[ny][nx]=TILE.FLOOR
+        log('⚡ Sprinter détruit un bloc !','ev')
+      }
+      if (t===TILE.WALL || G.bombs.some(b=>b.position.x===nx&&b.position.y===ny)) {
+        bot.mode='stunned'; bot.stunTimer=SPRINTER_STUN_TICKS
+        log('⚡ Sprinter étourdi !','ev')
+        break
+      }
+      bot.x=nx; bot.y=ny
+    } else {
+      const cd=DIRS.find(x=>x.d===bot.patrolDir)
+      if (cd && canEnter(bot.x+cd.dx,bot.y+cd.dy)) {
+        bot.x+=cd.dx; bot.y+=cd.dy
+      } else {
+        const d=randomWalk(bot)
+        if(d){bot.patrolDir=d.d;bot.x+=d.dx;bot.y+=d.dy}
+      }
+    }
+  }
+}
+
+// ── 6. TRACKER (trackerBot.ts) — ⚠ absent d'enemyConfig ──────────
+// Traque le joueur le plus proche (Manhattan).
+// Vit 1.0, boost 1.5 si distance ≤ 4.
+// findPathDirection : BFS du plus court chemin (contourne WALL et
+// WALL_DESTRUCTIBLE, déterministe : voisins dans l'ordre DIRS).
+// Joueur injoignable → attend (direction 'none').
+function trackerCanEnter(x,y) {
+  if (x<0||x>=G.w||y<0||y>=G.h) return false
+  const t=G.tiles[y][x]
+  if (t===TILE.WALL || t===TILE.WALL_DESTRUCTIBLE) return false
+  if (G.bombs.some(b=>b.position.x===x&&b.position.y===y)) return false // hypothèse démo
+  return true
+}
+
+function trackerFirstStep(bot, target) {
+  const p=target||G.player
+  if (bot.x===p.x&&bot.y===p.y) return 'none'
+  const key=(x,y)=>x+','+y
+  const seen=new Set([key(bot.x,bot.y)])
+  const queue=[]
+  for (const {d,dx,dy} of DIRS) {
+    const nx=bot.x+dx, ny=bot.y+dy
+    if (!trackerCanEnter(nx,ny)) continue
+    if (nx===p.x&&ny===p.y) return d
+    seen.add(key(nx,ny))
+    queue.push({x:nx,y:ny,first:d})
+  }
+  while (queue.length) {
+    const cur=queue.shift()
+    for (const {dx,dy} of DIRS) {
+      const nx=cur.x+dx, ny=cur.y+dy
+      if (!trackerCanEnter(nx,ny)) continue
+      if (nx===p.x&&ny===p.y) return cur.first
+      const k=key(nx,ny)
+      if (seen.has(k)) continue
+      seen.add(k)
+      queue.push({x:nx,y:ny,first:cur.first})
+    }
+  }
+  return null
+}
+
+function stepTracker(bot) {
+  const dist=man(bot,G.player)
+  const speed = dist<=SPEED_BOOST_THRESHOLD ? SPEED_BOOST : TRACKER_STATS.speed
+  const n=steps(bot,speed)
+  for(let i=0;i<n;i++){
+    const dir=trackerFirstStep(bot)
+    if (!dir || dir==='none') break // injoignable ou sur la case : le Tracker attend
+    const d=DIRS.find(x=>x.d===dir)
+    bot.x+=d.dx; bot.y+=d.dy
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════
+// LES 6 VERSIONS ADAPTATIVES (port de feat/adaptive-enemies v2, M. Gomis)
+// v2 : les visées utilisent predictLead (lead ∝ vitesse mesurée) au lieu
+// des leads fixes (INTERCEPT_LEAD, SLIME_LEAD_TILES, BOMB_LEAD, ...).
+// Chacune porte un brain {player: AdaptiveMemory, ...} — mémoire privée.
+// observePlayer est appelé UNE FOIS par tick par bot (fenêtre en ticks,
+// pas en sous-pas) — sinon la vitesse estimée du joueur serait faussée.
+// Deps non implémentées dans la branche (moveTowards, isNearOwnBombs,
+// updateStun, isAligned...) = équivalents démo commentés.
+// ══════════════════════════════════════════════════════════════════
+
+// ── A1. GHOST A (AdaptatifGhostBot.ts) ────────────────────────────
+// G1 : vise la prédiction (lead ∝ vitesse, horizon 2 ticks : le fantôme
+//      est lent) si le joueur fuit en droite ligne.
+// G2 : après 5 ticks où le glouton ne rapproche plus → BFS (contourne
+//      WALL, traverse WALL_DESTRUCTIBLE). G3 : sans joueur → patrouille.
+function ghostFirstStep(bot, target) {
+  if (bot.x===target.x && bot.y===target.y) return 'none'
+  const key=(x,y)=>x+','+y
+  const seen=new Set([key(bot.x,bot.y)])
+  const queue=[]
+  for (const {d,dx,dy} of DIRS) {
+    const nx=bot.x+dx, ny=bot.y+dy
+    if (!canEnter(nx,ny,true)) continue
+    if (nx===target.x&&ny===target.y) return d
+    seen.add(key(nx,ny))
+    queue.push({x:nx,y:ny,first:d})
+  }
+  while (queue.length) {
+    const cur=queue.shift()
+    for (const {dx,dy} of DIRS) {
+      const nx=cur.x+dx, ny=cur.y+dy
+      if (!canEnter(nx,ny,true)) continue
+      if (nx===target.x&&ny===target.y) return cur.first
+      const k=key(nx,ny)
+      if (seen.has(k)) continue
+      seen.add(k)
+      queue.push({x:nx,y:ny,first:cur.first})
+    }
+  }
+  return null
+}
+
+function decideGhostA(bot) {
+  const walk=DIRS.filter(d=>canEnter(bot.x+d.dx,bot.y+d.dy,true))
+  if (!walk.length) return null
+  if (!G.player.alive) {
+    bot.brain.blockedTicks=0
+    return walk[Math.floor(Math.random()*walk.length)]
+  }
+  const obs=bot.obs   // échantillonné une fois par tick (voir stepGhostA)
+  const aim=predictPosition(G.player,obs.dominantDirection,predictLead(obs,2))
+  let best=null, bestD=Infinity
+  for (const c of walk) {
+    const d=man({x:bot.x+c.dx,y:bot.y+c.dy},aim)
+    if (d<bestD) { best=c; bestD=d }
+  }
+  if (!best) return null
+  if (man({x:bot.x+best.dx,y:bot.y+best.dy},aim) < man(bot,aim)) bot.brain.blockedTicks=0
+  else bot.brain.blockedTicks++
+  if (bot.brain.blockedTicks>=BLOCKED_TICKS_FOR_BFS) {
+    const onMap=aim.x>=0&&aim.x<G.w&&aim.y>=0&&aim.y<G.h
+    const t=(onMap&&tileAt(aim.x,aim.y)!==TILE.WALL)?aim:G.player
+    const s=ghostFirstStep(bot,t)
+    bot.brain.blockedTicks=0
+    if (s==='none') return null
+    if (s!==null) return DIRS.find(x=>x.d===s)
+  }
+  return best
+}
+
+function stepGhostA(bot) {
+  bot.obs=observePlayer(bot.brain.player,G.player,bot)   // 1 échantillon / tick
+  const n=steps(bot,GHOST_STATS.speed)
+  for(let i=0;i<n;i++){
+    const d=decideGhostA(bot)
+    if(!d) break
+    bot.x+=d.dx; bot.y+=d.dy
+  }
+}
+
+// ── A2. SLIME A (AdaptatifslimeBot.ts) ────────────────────────────
+// A1 : réagit si joueur ≤ 6 cases (sinon déambulation de base).
+// A2 : vise la prédiction (lead ∝ vitesse mesurée) si fuite en droite
+//      ligne — au clic (1 case/tick) comme à la touche maintenue.
+// A3 : aucun pas ne rapproche → déambule (garde sa direction).
+function stepSlimeA(bot) {
+  const obs=observePlayer(bot.brain.player,G.player,bot)   // 1 échantillon / tick
+  const n=steps(bot,ENEMY_CONFIGS.slime.speed)
+  if(!n) return
+  if(!G.player.alive || man(bot,G.player)>AGGRO_RANGE) { slimeWanderStep(bot); return }
+  const target=predictPosition(G.player,obs.dominantDirection,predictLead(obs))
+  const dx=target.x-bot.x, dy=target.y-bot.y
+  const dominantH=Math.abs(dx)>=Math.abs(dy)
+  let best=null, bestD=Infinity
+  for(const c of DIRS){
+    const nx=bot.x+c.dx, ny=bot.y+c.dy
+    if(!canEnter(nx,ny)) continue
+    const d=man({x:nx,y:ny},target)
+    if(best===null){ best=c; bestD=d; continue }
+    if(d<bestD){ best=c; bestD=d; continue }
+    if(d===bestD){
+      const cDom=dominantH?c.dx!==0:c.dy!==0
+      const bDom=dominantH?best.dx!==0:best.dy!==0
+      if(cDom&&!bDom) best=c
+    }
+  }
+  if(best===null){ slimeWanderStep(bot); return }
+  if(man({x:bot.x+best.dx,y:bot.y+best.dy},G.player)>=man(bot,G.player)){ slimeWanderStep(bot); return }
+  bot.dir=best.d
+  bot.x+=best.dx; bot.y+=best.dy
+}
+
+// ── A3. GARDIEN A (AdaptatifgardienBot.ts) ★ dernier commit M. Gomis
+// S1 : bouclier plein → avance · endommagé → tient position.
+// S2 : joueur fonceur (closing + vitesse ≥ 0.75) → recul anticipé.
+// S3 : bouclier cassé → recul en direction opposée au joueur.
+// Bouclier : mêmes règles que la base (2 PV, régén 2 s, gardienBlocks).
+function awayFromPlayer(from, player) {
+  const dx=player.x-from.x, dy=player.y-from.y
+  const t=Math.abs(dx)>=Math.abs(dy) ? {dx:Math.sign(dx),dy:0} : {dx:0,dy:Math.sign(dy)}
+  return {dx:-t.dx, dy:-t.dy}
+}
+function stepGardienA(bot) {
+  // tickShieldCooldown + manageShield (comme la base, à chaque tick)
+  bot.shieldCd=Math.max(0,bot.shieldCd-getSpeed())
+  if (bot.shieldHp<GARDIAN_SHIELD.hp && bot.shieldCd<=0) {
+    bot.shieldHp=GARDIAN_SHIELD.hp
+    log('🛡️ Gardien A : bouclier régénéré (2 s après la casse)','ok')
+  }
+  const p=G.player
+  const obs=observePlayer(bot.brain.player,p,bot)   // 1 échantillon / tick
+  const playerChargingFast=obs.closing&&obs.speed>=FAST_PLAYER_SPEED
+  const n=steps(bot,ENEMY_CONFIGS.shielder.speed)
+  if(!n) return
+  const toPlayer={x:p.x-bot.x,y:p.y-bot.y}
+  if (dot(bot.fd.dx,bot.fd.dy,toPlayer.x,toPlayer.y)<=0) {
+    bot.fd=(Math.abs(toPlayer.x)>=Math.abs(toPlayer.y))?{dx:Math.sign(toPlayer.x),dy:0}:{dx:0,dy:Math.sign(toPlayer.y)}
+    bot.lastState='pivot'
+    return
+  }
+  const tryRetreat=()=>{
+    const away=awayFromPlayer(bot,p)
+    const d=DIRS.find(x=>x.dx===away.dx&&x.dy===away.dy)
+    if (d && canEnter(bot.x+d.dx,bot.y+d.dy)) { bot.x+=d.dx; bot.y+=d.dy }
+    else { const r=DIRS[Math.floor(Math.random()*DIRS.length)]; bot.fd={dx:r.dx,dy:r.dy} }
+  }
+  if (bot.shieldHp<=0) { bot.lastState='recule'; tryRetreat(); return }
+  if (bot.shieldHp>=GARDIAN_SHIELD.hp) {
+    bot.lastState='avance'
+    const d=DIRS.find(x=>x.dx===bot.fd.dx&&x.dy===bot.fd.dy)
+    if (d && canEnter(bot.x+d.dx,bot.y+d.dy)) { bot.x+=d.dx; bot.y+=d.dy }
+    else { const r=DIRS[Math.floor(Math.random()*DIRS.length)]; bot.fd={dx:r.dx,dy:r.dy} }
+    return
+  }
+  if (playerChargingFast) { bot.lastState='recul anticipé'; tryRetreat(); return }
+  bot.lastState='tiens'
+}
+
+// ── A4. BOMBER A (AdaptatifbomberBot.ts) ──────────────────────────
+// B1 : bombe anticipée (lead ∝ vitesse, horizon 2 ticks : la mèche a le
+// temps de tourner). B2 : joueur campé à portée → stoppe l'approche.
+// B3 : après 60 s, ne recule plus.
+function isInBlastRange(from,to,range) {
+  return (to.x===from.x||to.y===from.y) && man(from,to)<=range &&
+         hasSight(from.x,from.y,to.x,to.y,false)
+}
+function stepBomberA(bot) {
+  bot.brain.time+=getSpeed()/1000   // B3 : horloge de la rampe (s/tick)
+  if (bot.mode==='retreating') {
+    const myBombs=G.bombs.filter(b=>b.ownerId==='bomberA')
+    const nearest=myBombs.length
+      ? myBombs.reduce((a,b)=>man(bot,b.position)<man(bot,a.position)?b:a)
+      : null
+    const near=nearest&&man(bot,nearest.position)<=BOMBER_NEAR_OWN_BOMB
+    if (near && bot.brain.time<RAMP_SECONDS) bomberAvoidStep(bot,'bomberA')
+    else { bot.mode='hunting' }
+    return
+  }
+  if (!G.player.alive) { const d=randomWalk(bot); if(d){bot.x+=d.dx;bot.y+=d.dy} return }
+  const obs=observePlayer(bot.brain.player,G.player,bot)   // 1 échantillon / tick
+  const bombTarget=predictPosition(G.player,obs.dominantDirection,predictLead(obs,2))
+  const canPlace=!G.bombs.some(b=>b.position.x===bot.x&&b.position.y===bot.y)
+  if (canPlace && isInBlastRange(bot,bombTarget,BOMBER_STATS.range)) {
+    placeBotBomb('bomberA',bot.x,bot.y,BOMBER_STATS.range)
+    log('💣 Le Bomber A pose une bombe anticipée (visée '+(obs.predictable?'prédite':'actuelle')+')','ev')
+    bot.mode='retreating'
+    bomberAvoidStep(bot,'bomberA')
+    return
+  }
+  // B2 : joueur campé déjà à portée → on laisse la bombe travailler
+  if (obs.camping && isInBlastRange(bot,bombTarget,BOMBER_STATS.range)) { bot.lastState='campé → stop'; return }
+  // moveTowards : NOUVEAU dep, NON implémenté dans la branche
+  // (src/characters/movement.ts = TODO) → hypothèse démo : pas glouton
+  bot.lastState='approche'
+  const d=bestToward(bot,G.player,false)
+  if (d) { bot.x+=d.dx; bot.y+=d.dy }
+}
+
+// ── A5. SPRINTER A (AdaptatifsprinterBot.ts) ──────────────────────
+// P1 : file sur la ligne/colonne du joueur (alignement avant charge).
+// P2 : feinte 10 s — alignement+LOS soutenu 3 ticks avant la charge.
+// P3 : direction du dernier mur mémorisée (pas de re-charge tant que
+//      la case est encore bloquée).
+// ⚠ moveTowards (nouveau dep) absente de la branche → pas glouton.
+function alignmentTarget(from,player) {
+  const rowDist=Math.abs(player.y-from.y), colDist=Math.abs(player.x-from.x)
+  return rowDist<=colDist ? {x:from.x,y:player.y} : {x:player.x,y:from.y}
+}
+function dirTowardsName(a,b) {
+  const dx=b.x-a.x, dy=b.y-a.y
+  if (Math.abs(dx)>=Math.abs(dy))
+    return dx===0 ? (dy===0?'up':(dy>0?'down':'up')) : (dx>0?'right':'left')
+  return dy>0?'down':'up'
+}
+function sprinterBlockedNext(bot,dirName) {
+  const d=DIRS.find(x=>x.d===dirName)
+  const nx=bot.x+d.dx, ny=bot.y+d.dy
+  return tileAt(nx,ny)===TILE.WALL || G.bombs.some(b=>b.position.x===nx&&b.position.y===ny)
+}
+function chargeStepA(bot) {
+  const d=DIRS.find(x=>x.d===bot.chargeDir)
+  if(!d){ bot.mode='patrol'; return }
+  const nx=bot.x+d.dx, ny=bot.y+d.dy
+  const t=tileAt(nx,ny)
+  if (t===TILE.WALL_DESTRUCTIBLE) {
+    G.tiles[ny][nx]=TILE.FLOOR
+    log('💨 Sprinter A détruit un bloc !','ev')
+  }
+  if (t===TILE.WALL || G.bombs.some(b=>b.position.x===nx&&b.position.y===ny)) {
+    bot.brain.lastWallDir=bot.chargeDir   // P3 : mur mémorisé
+    bot.mode='stunned'; bot.stunTimer=SPRINTER_STUN_TICKS
+    log('💨 Sprinter A étourdi (mur mémorisé)','ev')
+    return
+  }
+  bot.x=nx; bot.y=ny
+}
+function stepSprinterA(bot) {
+  bot.brain.time+=getSpeed()/1000
+  if (bot.mode==='stunned') {
+    bot.stunTimer--
+    if (bot.stunTimer<=0) { bot.mode='patrol'; bot.brain.alignedTicks=0; log('💨 Sprinter A récupère','ok') }
+    return
+  }
+  const n=steps(bot,SPRINTER_STATS.speed)
+  if(!n) return
+  // Décision UNE FOIS par tick (compteur de feinte), puis n sous-pas
+  let plan='patrol', chargeDir=null
+  if (bot.mode==='patrol') {
+    if (G.player.alive) {
+      observePlayer(bot.brain.player,G.player,bot)   // 1 échantillon / tick
+      const aligned=(bot.x===G.player.x||bot.y===G.player.y) &&
+                    hasSight(bot.x,bot.y,G.player.x,G.player.y,true)
+      if (!aligned) { bot.brain.alignedTicks=0; plan='align' }
+      else {
+        bot.brain.alignedTicks++
+        const req=bot.brain.time<FEINT_PHASE_SECONDS?FEINT_ALIGNED_TICKS:1
+        if (bot.brain.alignedTicks<req) plan='patrol'
+        else {
+          const dir=dirTowardsName(bot,G.player)
+          if (bot.brain.lastWallDir===dir && sprinterBlockedNext(bot,dir)) plan='align' // P3
+          else { plan='charge'; chargeDir=dir }
+        }
+      }
+    } else bot.brain.alignedTicks=0
+  }
+  for(let i=0;i<n;i++){
+    if (bot.mode==='charging'||chargeDir) {
+      if (chargeDir) { bot.chargeDir=chargeDir; bot.mode='charging' }
+      chargeStepA(bot)
+      chargeDir=null
+      if (bot.mode==='stunned') break
+      continue
+    }
+    if (plan==='align' && G.player.alive) {
+      const t=alignmentTarget(bot,G.player)
+      const d=bestToward(bot,t,false)   // moveTowards ≈ pas glouton (démo)
+      if (d) { bot.x+=d.dx; bot.y+=d.dy }
+      continue
+    }
+    // patrouille de base
+    const cd=DIRS.find(x=>x.d===bot.patrolDir)
+    if (cd && canEnter(bot.x+cd.dx,bot.y+cd.dy)) { bot.x+=cd.dx; bot.y+=cd.dy }
+    else { const d=randomWalk(bot); if(d){bot.patrolDir=d.d;bot.x+=d.dx;bot.y+=d.dy} }
+  }
+}
+
+// ── A6. TRACKER A (AdaptatiftrackerBot.ts) ────────────────────────
+// T1 : boost dynamique (1.75 joueur rapide ≤6 · 1.5 lent/campé ≤2 ·
+//      sinon 1.5 ≤4). T2 : BFS vers la prédiction (lead ∝ vitesse) si
+//      sur la carte. T3 : injoignable → meilleur pas glouton.
+function adaptiveBoostSpeed(obs,dist) {
+  if (obs.speed>=FAST_PLAYER_SPEED) return dist<=BOOST_T_FAST?SPEED_BOOST_FAST:TRACKER_STATS.speed
+  if (obs.camping||obs.speed<=SLOW_PLAYER_SPEED) return dist<=BOOST_T_SLOW?SPEED_BOOST:TRACKER_STATS.speed
+  return dist<=BOOST_T_BASE?SPEED_BOOST:TRACKER_STATS.speed
+}
+function stepTrackerA(bot) {
+  if(!G.player.alive){ const d=randomWalk(bot); if(d){bot.x+=d.dx;bot.y+=d.dy} return }
+  const dist=man(bot,G.player)
+  const obs=observePlayer(bot.brain.player,G.player,bot)   // 1 échantillon / tick
+  const speed=adaptiveBoostSpeed(obs,dist)
+  bot.lastSpeed=speed
+  const n=steps(bot,speed)
+  if(!n) return
+  const predicted=predictPosition(G.player,obs.dominantDirection,predictLead(obs))
+  const aim=(predicted.x>=0&&predicted.x<G.w&&predicted.y>=0&&predicted.y<G.h)?predicted:G.player
+  for(let i=0;i<n;i++){
+    const s=trackerFirstStep(bot,aim)
+    if (s==='none') break
+    if (s!==null) { const d=DIRS.find(x=>x.d===s); bot.x+=d.dx; bot.y+=d.dy; continue }
+    // T3 : glouton vers le joueur réel (le BFS retente au tick suivant)
+    const dirs=walkable(bot,false)
+    let best=null, bestD=Infinity
+    for(const c of dirs){
+      const d=man({x:bot.x+c.dx,y:bot.y+c.dy},G.player)
+      if(d<bestD){ best=c; bestD=d }
+    }
+    if (best && bestD<man(bot,G.player)) { bot.x+=best.dx; bot.y+=best.dy }
+    else break
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════
+// LES 6 ENNEMIS RL (port de feat/rl-bots, Y. El Alaoui)
+// Q-learning tabulaire : discrétisation locale de l'état, Q-table
+// creuse (seuls les états visités), exploration en TOURNIQUET (aucun
+// RNG : le contrat du projet interdit un PRNG maison), politique
+// FIGÉE en partie. L'environnement d'entraînement est le VRAI Core
+// (RC ci-dessous : movePlayer / placeBomb / tick, identiques à main).
+// ⚠ Limite documentée par la branche : le Core ne modélise ni vitesse
+// par entité, ni bouclier / PV multiples, ni immunité du poseur — les
+// 6 RL ne se distinguent que par leurs ACTIONS, leur RÉCOMPENSE et
+// leurs SCÉNARIOS. 1 case/tick pour tous (pas de vitesse par entité).
+// ══════════════════════════════════════════════════════════════════
+
+// ── RC : mini-Core fidèle (src/core/*, identique à main) ──────────
+// Immuable (chaque fonction renvoie un nouvel état) — c'est sur ces
+// règles exactes que les politiques sont entraînées.
+const RC = {
+  seq:0,
+  createInitialState(map,players){
+    return { map, players, bombs:[], explosions:[], status:'playing' }
+  },
+  canMoveTo(state,playerId,pos){
+    if (pos.x<0||pos.x>=state.map.width||pos.y<0||pos.y>=state.map.height) return false
+    const row=state.map.tiles[pos.y]
+    if (!row) return false
+    const t=row[pos.x]
+    if (t===TILE.WALL||t===TILE.WALL_DESTRUCTIBLE) return false
+    if (state.bombs.some(b=>b.position.x===pos.x&&b.position.y===pos.y)) return false
+    return !state.players.some(p=>p.alive&&p.id!==playerId
+      &&p.position.x===pos.x&&p.position.y===pos.y)
+  },
+  isHitByExplosion(map,explosion,pos){
+    if (pos.x<0||pos.x>=map.width||pos.y<0||pos.y>=map.height) return false
+    const dx=pos.x-explosion.position.x, dy=pos.y-explosion.position.y
+    if (dx!==0&&dy!==0) return false
+    const distance=Math.abs(dx)+Math.abs(dy)
+    if (distance>explosion.range) return false
+    const stepX=Math.sign(dx), stepY=Math.sign(dy)
+    for (let s=1;s<=distance;s++){
+      const row=map.tiles[explosion.position.y+stepY*s]
+      const t=row?row[explosion.position.x+stepX*s]:undefined
+      if (t===TILE.WALL||t===TILE.WALL_DESTRUCTIBLE) return false
+    }
+    return true
+  },
+  resolveGameRules(state){
+    if (state.status!=='playing') return state
+    let died=false
+    const players=state.players.map(p=>{
+      if (!p.alive||!state.explosions.some(e=>RC.isHitByExplosion(state.map,e,p.position))) return p
+      died=true
+      return {...p,alive:false}
+    })
+    const survivors=players.filter(p=>p.alive).length
+    const status= state.players.length===0?'playing':
+      survivors===0?'lost':
+      state.players.length>1&&survivors===1?'won':'playing'
+    if (!died&&status===state.status) return state
+    return {...state,players,status}
+  },
+  movePlayer(state,playerId,dir){
+    const p=state.players.find(x=>x.id===playerId)
+    if (!p||!p.alive||state.status!=='playing') return state
+    const o=RL.OFFSETS[dir]
+    const next={x:p.position.x+o.x,y:p.position.y+o.y}
+    if (!RC.canMoveTo(state,playerId,next)) return state
+    const players=state.players.map(x=>x.id===playerId?{...x,position:next,direction:dir}:x)
+    return RC.resolveGameRules({...state,players})
+  },
+  placeBomb(state,playerId){
+    const p=state.players.find(x=>x.id===playerId)
+    if (!p||!p.alive||state.status!=='playing') return state
+    if (state.bombs.some(b=>b.position.x===p.position.x&&b.position.y===p.position.y)) return state
+    const bomb={ id:`rc${RC.seq++}`, ownerId:playerId,
+                 position:{x:p.position.x,y:p.position.y}, range:BOMB_RANGE, timer:BOMB_FUSION }
+    return {...state,bombs:[...state.bombs,bomb]}
+  },
+  tick(state){
+    if (state.status!=='playing') return state
+    const remaining=[], explosions=[]
+    for (const bomb of state.bombs) {
+      if (bomb.timer<=0) explosions.push({id:`exp-${bomb.id}`,position:bomb.position,range:bomb.range})
+      else remaining.push({...bomb,timer:bomb.timer-1})
+    }
+    return RC.resolveGameRules({...state,bombs:remaining,explosions})
+  },
+}
+
+// ── RL : discrétisation de l'état (rl/observation.ts) ─────────────
+// Empreinte locale : direction grossière de la cible (9), palier de
+// distance (3), voisines franchissables (16), danger ici (2), voisines
+// dans le souffle (16) → ≤ 13 824 états, bien moins en pratique.
+const RL = {
+  ACTIONS:['up','right','down','left','bomb','wait'],   // ordre canonique (rl/types.ts)
+  DIRS4:['up','right','down','left'],
+  OFFSETS:{up:{x:0,y:-1},right:{x:1,y:0},down:{x:0,y:1},left:{x:-1,y:0}},
+
+  neighbour(pos,dir){
+    const o=this.OFFSETS[dir]
+    return {x:pos.x+o.x,y:pos.y+o.y}
+  },
+  // Joueur vivant le plus proche (égalité → premier dans state.players)
+  findTarget(state,selfId){
+    const self=state.players.find(p=>p.id===selfId)
+    if (!self) return null
+    let best=null, bestD=Infinity
+    for (const c of state.players) {
+      if (c.id===selfId||!c.alive) continue
+      const d=man(self.position,c.position)
+      if (d<bestD) { best=c; bestD=d }
+    }
+    return best
+  },
+  // Cellule touchée par une des bombes posées (murs compris : on traite
+  // chaque bombe comme l'explosion qu'elle produira → l'agent anticipe).
+  isInBlastRange(state,cell){
+    return state.bombs.some(b=>RC.isHitByExplosion(state.map,{id:b.id,position:b.position,range:b.range},cell))
+  },
+  encodeObservation(state,selfId){
+    const self=state.players.find(p=>p.id===selfId)
+    if (!self||!self.alive) return null
+    const target=this.findTarget(state,selfId)
+    const dirX=target?Math.sign(target.position.x-self.position.x):0
+    const dirY=target?Math.sign(target.position.y-self.position.y):0
+    const dist=target?man(self.position,target.position):0
+    const bucket=!target?2:dist<=1?0:dist<=3?1:2
+    const bits=f=>f.reduce((a,v,i)=>v?a|(1<<i):a,0)
+    const walkable=bits(this.DIRS4.map(d=>RC.canMoveTo(state,selfId,this.neighbour(self.position,d))))
+    const dangerAround=bits(this.DIRS4.map(d=>this.isInBlastRange(state,this.neighbour(self.position,d))))
+    const dangerHere=this.isInBlastRange(state,self.position)?1:0
+    const hasTarget=target?1:0
+    return `${hasTarget}|${dirX},${dirY}|${bucket}|${walkable}|${dangerHere}|${dangerAround}`
+  },
+}
+
+// ── RLQTable : Q-table creuse sérialisable (rl/qtable.ts) ─────────
+class RLQTable {
+  constructor(actions=RL.ACTIONS){ this.actions=actions; this.values=new Map() }
+  rowOf(state){
+    let row=this.values.get(state)
+    if (!row) { row=new Array(this.actions.length).fill(0); this.values.set(state,row) }
+    return row
+  }
+  knows(state){ return this.values.has(state) }
+  get(state,action){
+    const i=this.actions.indexOf(action)
+    return i<0?0:this.rowOf(state)[i]
+  }
+  set(state,action,value){
+    const i=this.actions.indexOf(action)
+    if (i<0) return
+    this.rowOf(state)[i]=value
+  }
+  maxValue(state){
+    if (!this.values.has(state)) return 0
+    return Math.max(...this.rowOf(state))
+  }
+  // null si état inconnu OU toutes les actions permises valent 0 :
+  // l'appelant joue alors le repli, jamais un argmax arbitraire.
+  greedy(state,allowed=this.actions){
+    if (!this.values.has(state)) return null
+    const row=this.rowOf(state)
+    let best=null, bestValue=-Infinity
+    for (const a of this.actions) {
+      if (!allowed.includes(a)) continue
+      const v=row[this.actions.indexOf(a)]
+      if (v>bestValue) { best=a; bestValue=v }
+    }
+    return bestValue===0?null:best
+  }
+  get size(){ return this.values.size }
+  toPolicy(meta){
+    const q={}
+    for (const state of [...this.values.keys()].sort()) q[state]=[...this.rowOf(state)]
+    return {...meta,actions:[...this.actions],q}
+  }
+  static fromPolicy(policy){
+    const table=new RLQTable(policy.actions)
+    for (const [state,row] of Object.entries(policy.q)) {
+      if (row.length!==policy.actions.length)
+        throw new Error(`Politique « ${policy.bot} » corrompue : ${row.length} valeurs pour ${policy.actions.length} actions.`)
+      table.values.set(state,[...row])
+    }
+    return table
+  }
+}
+
+// ── Trousse de récompenses (rl/rewardKit.ts) ──────────────────────
+const RL_BASE_REWARDS={ death:-100, kill:100, inDanger:-8, idle:-0.2 }
+function rlPlayerById(state,id){ return state.players.find(p=>p.id===id) }
+function rlMapCentre(state){ return {x:Math.floor(state.map.width/2),y:Math.floor(state.map.height/2)} }
+function rlTerminal(before,after,selfId,rewards=RL_BASE_REWARDS){
+  const sb=rlPlayerById(before,selfId), sa=rlPlayerById(after,selfId)
+  if (!sb||!sa) return 0
+  if (sb.alive&&!sa.alive) return rewards.death
+  const tb=RL.findTarget(before,selfId)
+  if (tb) { const ta=rlPlayerById(after,tb.id); if (ta&&!ta.alive) return rewards.kill }
+  return null
+}
+function rlDanger(after,selfId,penalty=RL_BASE_REWARDS.inDanger){
+  const self=rlPlayerById(after,selfId)
+  if (!self||!self.alive) return 0
+  return RL.isInBlastRange(after,self.position)?penalty:0
+}
+function rlPursuit(before,after,selfId,closer,farther){
+  const sb=rlPlayerById(before,selfId), sa=rlPlayerById(after,selfId), tb=RL.findTarget(before,selfId)
+  if (!sb||!sa||!tb) return 0
+  const was=man(sb.position,tb.position), now=man(sa.position,tb.position)
+  if (now<was) return closer
+  if (now>was) return farther
+  return 0
+}
+function rlContact(before,after,selfId,bonus){
+  const sb=rlPlayerById(before,selfId), sa=rlPlayerById(after,selfId), tb=RL.findTarget(before,selfId)
+  if (!sb||!sa||!tb) return 0
+  const was=man(sb.position,tb.position), now=man(sa.position,tb.position)
+  return now===1&&was>1?bonus:0
+}
+function rlIsMove(a){ return a!=='bomb'&&a!=='wait' }
+function rlIsAligned(a,b){ return a.x===b.x||a.y===b.y }
+
+// ── Les 6 barèmes (RLxxxBot.ts — seul morceau propre à chaque ennemi) ──
+const RL_BOMBER_REWARDS={ death:-100, kill:100, usefulBomb:15, uselessBomb:-3, inDanger:-8, closer:1, farther:-1, idle:-0.2 }
+function rlBomberReward(before,after,selfId,action){
+  const sb=rlPlayerById(before,selfId), sa=rlPlayerById(after,selfId)
+  if (!sb||!sa) return 0
+  if (sb.alive&&!sa.alive) return RL_BOMBER_REWARDS.death
+  const tb=RL.findTarget(before,selfId)
+  let reward=0
+  if (tb) { const ta=rlPlayerById(after,tb.id); if (ta&&!ta.alive) return RL_BOMBER_REWARDS.kill }
+  if (action==='bomb') {
+    // La bombe réellement posée sur SA case (comparer les compteurs ne
+    // dirait rien : le tick a pu en faire exploser).
+    const own=after.bombs.find(b=>b.ownerId===selfId
+      &&b.position.x===sb.position.x&&b.position.y===sb.position.y)
+    const covers=!!own&&!!tb&&RC.isHitByExplosion(after.map,{id:own.id,position:own.position,range:own.range},tb.position)
+    reward+=covers?RL_BOMBER_REWARDS.usefulBomb:RL_BOMBER_REWARDS.uselessBomb
+  } else if (action==='wait') {
+    reward+=RL_BOMBER_REWARDS.idle
+  } else if (tb) {
+    const was=man(sb.position,tb.position), now=man(sa.position,tb.position)
+    if (now<was) reward+=RL_BOMBER_REWARDS.closer
+    else if (now>was) reward+=RL_BOMBER_REWARDS.farther
+  }
+  if (sa.alive&&RL.isInBlastRange(after,sa.position)) reward+=RL_BOMBER_REWARDS.inDanger
+  return reward
+}
+
+const RL_GHOST_REWARDS={ death:-100, kill:100, contact:40, closer:1, farther:-1.5, inDanger:-8, idle:-0.3 }
+function rlGhostReward(before,after,selfId,action){
+  const terminal=rlTerminal(before,after,selfId,RL_GHOST_REWARDS)
+  if (terminal!==null) return terminal
+  let reward=rlContact(before,after,selfId,RL_GHOST_REWARDS.contact)
+  reward+=rlPursuit(before,after,selfId,RL_GHOST_REWARDS.closer,RL_GHOST_REWARDS.farther)
+  if (action==='wait') reward+=RL_GHOST_REWARDS.idle
+  reward+=rlDanger(after,selfId,RL_GHOST_REWARDS.inDanger)
+  return reward
+}
+
+const TRACKER_BOOST_THRESHOLD=4   // seuil du mode normal (trackerBot.ts)
+const RL_TRACKER_REWARDS={ death:-100, kill:100, contact:50, closer:1.5, closerBoosted:3, farther:-2, inDanger:-8, idle:-1 }
+function rlTrackerReward(before,after,selfId,action){
+  const terminal=rlTerminal(before,after,selfId,RL_TRACKER_REWARDS)
+  if (terminal!==null) return terminal
+  const self=rlPlayerById(before,selfId), target=RL.findTarget(before,selfId)
+  const inBoost=!!(self&&target)&&man(self.position,target.position)<=TRACKER_BOOST_THRESHOLD
+  let reward=rlContact(before,after,selfId,RL_TRACKER_REWARDS.contact)
+  reward+=rlPursuit(before,after,selfId,
+    inBoost?RL_TRACKER_REWARDS.closerBoosted:RL_TRACKER_REWARDS.closer,
+    RL_TRACKER_REWARDS.farther)
+  if (action==='wait') reward+=RL_TRACKER_REWARDS.idle
+  reward+=rlDanger(after,selfId,RL_TRACKER_REWARDS.inDanger)
+  return reward
+}
+
+const RL_SPRINTER_REWARDS={ death:-100, kill:100, contact:60, closer:2, farther:-2,
+                            momentum:1.5, alignedCharge:3, turn:-1.5, inDanger:-8, idle:-2 }
+function rlSprinterReward(before,after,selfId,action){
+  const terminal=rlTerminal(before,after,selfId,RL_SPRINTER_REWARDS)
+  if (terminal!==null) return terminal
+  const self=rlPlayerById(before,selfId), target=RL.findTarget(before,selfId)
+  let reward=rlContact(before,after,selfId,RL_SPRINTER_REWARDS.contact)
+  reward+=rlPursuit(before,after,selfId,RL_SPRINTER_REWARDS.closer,RL_SPRINTER_REWARDS.farther)
+  if (action==='wait') {
+    reward+=RL_SPRINTER_REWARDS.idle
+  } else if (rlIsMove(action)&&self) {
+    // L'élan ne compte que si le déplacement a vraiment eu lieu.
+    const sa=rlPlayerById(after,selfId)
+    const moved=!!sa&&(sa.position.x!==self.position.x||sa.position.y!==self.position.y)
+    if (moved) {
+      reward+=action===self.direction?RL_SPRINTER_REWARDS.momentum:RL_SPRINTER_REWARDS.turn
+      if (target&&rlIsAligned(self.position,target.position)) reward+=RL_SPRINTER_REWARDS.alignedCharge
+    } else {
+      reward+=RL_SPRINTER_REWARDS.turn   // charge dans un mur
+    }
+  }
+  reward+=rlDanger(after,selfId,RL_SPRINTER_REWARDS.inDanger)
+  return reward
+}
+
+const GARDIEN_POST_RADIUS=2
+const RL_GARDIEN_REWARDS={ death:-100, kill:40, onPost:2, perCellAway:-1.5, interposed:3, inDanger:-8, idle:0 }
+function rlGardienReward(before,after,selfId,action){
+  const terminal=rlTerminal(before,after,selfId,RL_GARDIEN_REWARDS)
+  if (terminal!==null) return terminal
+  const self=rlPlayerById(after,selfId)
+  if (!self||!self.alive) return 0
+  const centre=rlMapCentre(after)
+  const distPost=man(self.position,centre)
+  let reward=distPost<=GARDIEN_POST_RADIUS
+    ? RL_GARDIEN_REWARDS.onPost
+    : (distPost-GARDIEN_POST_RADIUS)*RL_GARDIEN_REWARDS.perCellAway
+  // S'interposer : plus près du centre que l'intrus.
+  const intruder=RL.findTarget(after,selfId)
+  if (intruder&&distPost<man(intruder.position,centre)) reward+=RL_GARDIEN_REWARDS.interposed
+  if (action==='wait') reward+=RL_GARDIEN_REWARDS.idle
+  reward+=rlDanger(after,selfId,RL_GARDIEN_REWARDS.inDanger)
+  return reward
+}
+
+const RL_SLIME_REWARDS={ death:-100, kill:20, closer:0.3, farther:-0.1, inDanger:-10, blocked:-0.5 }
+function rlSlimeReward(before,after,selfId){
+  const terminal=rlTerminal(before,after,selfId,RL_SLIME_REWARDS)
+  if (terminal!==null) return terminal
+  const sb=rlPlayerById(before,selfId), sa=rlPlayerById(after,selfId)
+  let reward=rlPursuit(before,after,selfId,RL_SLIME_REWARDS.closer,RL_SLIME_REWARDS.farther)
+  if (sb&&sa&&sb.position.x===sa.position.x&&sb.position.y===sa.position.y)
+    reward+=RL_SLIME_REWARDS.blocked   // se cogner dans un mur
+  reward+=rlDanger(after,selfId,RL_SLIME_REWARDS.inDanger)
+  return reward
+}
+
+// ── Scénarios d'entraînement (rl/scenarios.ts — 100 % déterministes,
+// dérivés de l'index d'épisode : aucun RNG, reproductible au bit près) ──
+const RL_AGENT_ID='rl-agent', RL_TARGET_ID='target'
+function rlBuildMap(w,h,destructibles=[]){
+  const tiles=Array.from({length:h},(_,y)=>Array.from({length:w},(__,x)=>
+    x===0||x===w-1||y===0||y===h-1?TILE.WALL:TILE.FLOOR))
+  for (const {x,y} of destructibles) if (tiles[y]&&tiles[y][x]!==undefined) tiles[y][x]=TILE.WALL_DESTRUCTIBLE
+  return {width:w,height:h,tiles,spawnPoints:[]}
+}
+const rlPlayer=(id,pos)=>({id,position:pos,direction:'right',speed:1,alive:true})
+function rlBomberEpisode(index){
+  const targets=[{x:3,y:2},{x:5,y:2},{x:1,y:2},{x:3,y:1},{x:3,y:3},{x:5,y:3},{x:1,y:1},{x:4,y:2}]
+  const agents=[{x:1,y:2},{x:1,y:1},{x:5,y:2},{x:3,y:3},{x:3,y:1},{x:1,y:3},{x:5,y:1},{x:2,y:2}]
+  const agentAt=agents[index%agents.length]
+  let targetAt=targets[(index*3+1)%targets.length]
+  if (agentAt.x===targetAt.x&&agentAt.y===targetAt.y) targetAt={x:4,y:2}   // même case → on décale
+  const map=rlBuildMap(7,5,index%3===0?[{x:2,y:3}]:[])
+  return { state:RC.createInitialState(map,[rlPlayer(RL_AGENT_ID,agentAt),rlPlayer(RL_TARGET_ID,targetAt)]),
+           selfId:RL_AGENT_ID }
+}
+function rlBombAt(pos,timer){ return { id:`seed-${pos.x}-${pos.y}`, ownerId:RL_TARGET_ID, position:pos, range:3, timer } }
+function rlPursuitEpisode(index){
+  const agents=[{x:1,y:1},{x:5,y:3},{x:1,y:3},{x:7,y:1},{x:3,y:2},{x:7,y:3},{x:5,y:1},{x:1,y:2}]
+  const targets=[{x:7,y:3},{x:1,y:1},{x:7,y:2},{x:1,y:3},{x:7,y:1},{x:1,y:2},{x:3,y:3},{x:5,y:2}]
+  const agentAt=agents[index%agents.length]
+  let targetAt=targets[(index*5+2)%targets.length]
+  if (agentAt.x===targetAt.x&&agentAt.y===targetAt.y) targetAt={x:4,y:2}
+  const map=rlBuildMap(9,5,index%4===0?[{x:4,y:1},{x:4,y:3}]:[])
+  const state=RC.createInitialState(map,[rlPlayer(RL_AGENT_ID,agentAt),rlPlayer(RL_TARGET_ID,targetAt)])
+  // Une bombe sur deux (mèche variable) : sans elle, ni mort ni danger,
+  // la politique n'apprendrait rien de la survie.
+  if (index%2===1)
+    return { state:{...state,bombs:[rlBombAt({x:Math.max(1,targetAt.x-1),y:targetAt.y},1+(index%3))]},
+             selfId:RL_AGENT_ID }
+  return { state, selfId:RL_AGENT_ID }
+}
+function rlGuardianEpisode(index){
+  const map=rlBuildMap(9,5,index%3===0?[{x:6,y:2}]:[])
+  const posts=[{x:4,y:2},{x:4,y:1},{x:3,y:2},{x:5,y:2},{x:4,y:3}]
+  const intruders=[{x:1,y:2},{x:7,y:2},{x:1,y:1},{x:7,y:3},{x:1,y:3}]
+  const post=posts[index%posts.length]
+  const intruder=intruders[(index*3+1)%intruders.length]
+  const state=RC.createInitialState(map,[rlPlayer(RL_AGENT_ID,post),rlPlayer(RL_TARGET_ID,intruder)])
+  if (index%2===1)
+    return { state:{...state,bombs:[rlBombAt({x:intruder.x,y:intruder.y===2?1:2},2)]},
+             selfId:RL_AGENT_ID }
+  return { state, selfId:RL_AGENT_ID }
+}
+
+// ── Les 6 définitions (RLxxxBot.ts) + plan (rl/trainingPlan.ts) ───
+// Ordre du plan : bomber 4000 · ghost/tracker/sprinter/gardien 2500 ·
+// slime 1500 épisodes — graine commune 20261116 (date, traçabilité).
+const RL_DEFS={
+  rlBomber:  { actions:RL.ACTIONS,                       reward:rlBomberReward,   episodes:4000, makeEpisode:rlBomberEpisode },
+  rlGhost:   { actions:['up','right','down','left','wait'], reward:rlGhostReward, episodes:2500, makeEpisode:rlPursuitEpisode },
+  rlTracker: { actions:['up','right','down','left','wait'], reward:rlTrackerReward, episodes:2500, makeEpisode:rlPursuitEpisode },
+  rlSprinter:{ actions:['up','right','down','left','wait'], reward:rlSprinterReward, episodes:2500, makeEpisode:rlPursuitEpisode },
+  rlGardien: { actions:['up','right','down','left','wait'], reward:rlGardienReward, episodes:2500, makeEpisode:rlGuardianEpisode },
+  rlSlime:   { actions:['up','right','down','left'],       reward:rlSlimeReward,   episodes:1500, makeEpisode:rlPursuitEpisode },
+}
+const RL_SEED=20261116, RL_MAX_TICKS=40
+const RL_PLAN=Object.keys(RL_DEFS).map(id=>({bot:id,def:RL_DEFS[id]}))
+
+// ── Entraînement (rl/train.ts), version CHUNKÉE pour le navigateur ──
+// Même algorithme que la branche : alpha 0.3, gamma 0.9, ≤ 40 ticks/
+// épisode, exploration en tourniquet (step % period === 0, period qui
+// grossit avec la progression). On rend la main tous les 100 épisodes.
+const RL_TRAIN={ running:false, policies:{}, curves:{}, current:null }
+
+async function trainPolicyChunked(def,botId,onProgress){
+  const actions=def.actions
+  const table=new RLQTable(actions)
+  const ALPHA=0.3, GAMMA=0.9
+  let exploreCursor=0, totalReturn=0, blockSum=0
+  for (let ep=0; ep<def.episodes; ep++){
+    const {state:initial,selfId}=def.makeEpisode(ep)
+    const progress=def.episodes<=1?1:ep/(def.episodes-1)
+    const period=1+Math.floor(progress*actions.length*4)   // tourniquet
+    let state=initial, epReturn=0
+    for (let step=0; step<RL_MAX_TICKS; step++){
+      const obs=RL.encodeObservation(state,selfId)
+      if (obs===null||state.status!=='playing') break
+      const explore=step%period===0
+      const action=explore
+        ? actions[exploreCursor++%actions.length]
+        : (table.greedy(obs,actions)??actions[exploreCursor++%actions.length])
+      const before=state
+      const acted=action==='wait'?before
+        :action==='bomb'?RC.placeBomb(before,selfId)
+        :RC.movePlayer(before,selfId,action)
+      const after=RC.tick(acted)
+      const reward=def.reward(before,after,selfId,action)
+      epReturn+=reward
+      const nextObs=RL.encodeObservation(after,selfId)
+      const terminal=nextObs===null||after.status!=='playing'
+      const bootstrap=terminal?0:GAMMA*table.maxValue(nextObs)
+      const current=table.get(obs,action)
+      table.set(obs,action,current+ALPHA*(reward+bootstrap-current))
+      state=after
+      if (terminal) break
+    }
+    totalReturn+=epReturn
+    blockSum+=epReturn
+    if ((ep+1)%100===0){
+      onProgress(ep+1,blockSum/100)   // moyenne du bloc de 100 épisodes
+      blockSum=0
+      await new Promise(r=>setTimeout(r,0))   // respiration navigateur
+    }
+  }
+  const policy=table.toPolicy({bot:botId,seed:RL_SEED,episodes:def.episodes})
+  return { policy, states:table.size,
+           averageReturn:def.episodes===0?0:totalReturn/def.episodes }
+}
+
+const RL_COLORS={ rlBomber:'#ef4444', rlGhost:'#0ea5e9', rlTracker:'#14b8a6',
+                  rlSprinter:'#f59e0b', rlGardien:'#6366f1', rlSlime:'#22c55e' }
+function rlSetProg(bot,done,total,info){
+  const el=document.getElementById('rlp-'+bot)
+  if (!el) return
+  if (done<total) {
+    el.innerHTML=`<span style="color:${RL_COLORS[bot]}">■</span> ${bot} · ${done}/${total} épisodes (${Math.round(done/total*100)} %)`
+  } else {
+    el.innerHTML=`<span style="color:${RL_COLORS[bot]}">■</span> <span style="color:#34d399">✓</span> ${bot} · ${info}`
+  }
+}
+function drawRlCurve(){
+  const cv=document.getElementById('rlCurve')
+  if (!cv) return
+  const ctx=cv.getContext('2d')
+  const W=cv.width, H=cv.height
+  ctx.clearRect(0,0,W,H)
+  // Échelle verticale : min/max globaux des récompenses (0 inclus).
+  let minV=0, maxV=0
+  for (const {bot} of RL_PLAN)
+    for (const v of RL_TRAIN.curves[bot]||[]){ if(v<minV)minV=v; if(v>maxV)maxV=v }
+  const pad=(maxV-minV)*0.1||1
+  minV-=pad; maxV+=pad
+  const yOf=v=>H-((v-minV)/(maxV-minV))*H
+  if (minV<0&&maxV>0){
+    ctx.strokeStyle='#4b5563'; ctx.lineWidth=1; ctx.setLineDash([3,3])
+    ctx.beginPath(); ctx.moveTo(0,yOf(0)); ctx.lineTo(W,yOf(0)); ctx.stroke()
+    ctx.setLineDash([])
+  }
+  // Moyenne glissante (fenêtre 50) pour lissier les blocs de 100 épisodes.
+  const smooth=a=>{
+    if (!a.length) return []
+    const out=[], N=50
+    for (let i=0;i<a.length;i++){
+      let s=0,n=0
+      for (let j=Math.max(0,i-N+1);j<=i;j++){ s+=a[j]; n++ }
+      out.push(s/n)
+    }
+    return out
+  }
+  for (const {bot} of RL_PLAN) {
+    const data=smooth(RL_TRAIN.curves[bot]||[])
+    if (!data.length) continue
+    ctx.strokeStyle=RL_COLORS[bot]; ctx.lineWidth=2
+    ctx.beginPath()
+    for (let i=0;i<data.length;i++){
+      const x=4+(i/(data.length-1||1))*(W-8)
+      const y=yOf(data[i])
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y)
+    }
+    ctx.stroke()
+  }
+}
+
+async function trainAllRL(){
+  if (RL_TRAIN.running) return
+  RL_TRAIN.running=true
+  const btn=document.getElementById('btnTrain')
+  btn.disabled=true
+  btn.textContent='⏳ Entraînement en cours…'
+  RL_TRAIN.policies={}
+  for (const {bot,def} of RL_PLAN) {
+    RL_TRAIN.curves[bot]=[]
+    rlSetProg(bot,0,def.episodes)
+  }
+  const t0=performance.now()
+  const total=RL_PLAN.reduce((n,{def})=>n+def.episodes,0)
+  log(`🧠 Entraînement RL démarré — ${total} épisodes déterministes (graine ${RL_SEED})`,'ev')
+  for (const {bot,def} of RL_PLAN) {
+    const res=await trainPolicyChunked(def,bot,(done,blockAvg)=>{
+      RL_TRAIN.curves[bot].push(blockAvg)
+      rlSetProg(bot,done,def.episodes)
+      if (done%100===0) drawRlCurve()
+    })
+    RL_TRAIN.policies[bot]={ policy:res.policy, table:RLQTable.fromPolicy(res.policy) }
+    rlSetProg(bot,def.episodes,def.episodes,`${res.states} états · R̄ ${res.averageReturn.toFixed(2)}`)
+    log(`🧠 ${bot} : ${def.episodes} épisodes · ${res.states} états · R̄ ${res.averageReturn.toFixed(2)}`,'ok')
+  }
+  drawRlCurve()
+  btn.disabled=false
+  btn.textContent='🧠 Réentraîner les 6 bots'
+  RL_TRAIN.running=false
+  log(`✅ Les 6 politiques RL sont figées — les bots RL sont opérationnels (${((performance.now()-t0)/1000).toFixed(1)} s)`,'ok')
+  render()
+}
+
+// ── Décision en partie (rl/agent.ts — politique figée) ────────────
+// Repli quand la politique ne connaît pas l'état : survivre d'abord
+// (fuir le souffle), approcher ensuite. Déterministe, volontairement
+// simple — il évite l'absurde, il ne concurrence pas la politique.
+function rlFallback(state,selfId,allowed){
+  const self=state.players.find(p=>p.id===selfId)
+  if (!self||!self.alive) return 'wait'
+  const moves=RL.DIRS4.filter(d=>allowed.includes(d)
+    &&RC.canMoveTo(state,selfId,RL.neighbour(self.position,d)))
+  // 1. En danger : première voisine sûre, dans l'ordre canonique.
+  if (RL.isInBlastRange(state,self.position)) {
+    const escape=moves.find(d=>!RL.isInBlastRange(state,RL.neighbour(self.position,d)))
+    if (escape) return escape
+    // Aucune voisine hors souffle : on s'écarte de la bombe la plus
+    // proche (le souffle peut encore s'arrêter sur un mur).
+    if (moves.length>0&&state.bombs.length>0) {
+      let best=moves[0], bestD=-1
+      for (const d of moves) {
+        const cell=RL.neighbour(self.position,d)
+        const dist=Math.min(...state.bombs.map(b=>man(cell,b.position)))
+        if (dist>bestD) { best=d; bestD=dist }
+      }
+      return best
+    }
+    return allowed.includes('wait')?'wait':(moves[0]||'wait')
+  }
+  // 2. Hors danger : approcher sans entrer dans un souffle.
+  const target=RL.findTarget(state,selfId)
+  if (target) {
+    const safe=moves.filter(d=>!RL.isInBlastRange(state,RL.neighbour(self.position,d)))
+    let best=null, bestD=man(self.position,target.position)
+    for (const d of safe) {
+      const dist=man(RL.neighbour(self.position,d),target.position)
+      if (dist<bestD) { best=d; bestD=dist }
+    }
+    if (best) return best
+  }
+  return allowed.includes('wait')?'wait':(moves[0]||'wait')
+}
+function rlDecide(bot,state){
+  const def=RL_DEFS[bot.id]
+  const stored=RL_TRAIN.policies[bot.id]
+  const obs=RL.encodeObservation(state,bot.id)
+  if (obs===null) return 'wait'
+  if (!stored) return rlFallback(state,bot.id,def.actions)
+  return stored.table.greedy(obs,def.actions)??rlFallback(state,bot.id,def.actions)
+}
+// État Core centré sur le bot RL + le joueur humain. Les autres bots de
+// la démo ne sont PAS des « players » : comme en partie réelle (Core),
+// les ennemis ne se bloquent pas mutuellement.
+function demoStateForRL(botId){
+  const bot=G.bots[botId]
+  return {
+    map:{ width:G.w, height:G.h, tiles:G.tiles, spawnPoints:[] },
+    players:[
+      { id:botId, position:{x:bot.x,y:bot.y}, direction:'right', speed:1, alive:bot.alive },
+      { id:'player', position:{x:G.player.x,y:G.player.y}, direction:'right', speed:1, alive:G.player.alive },
+    ],
+    bombs:G.bombs.map(b=>({ id:b.id, ownerId:b.ownerId,
+      position:{x:b.position.x,y:b.position.y}, range:b.range, timer:b.timer })),
+    explosions:[],
+    status:G.status,
+  }
+}
+function stepRLBot(bot){
+  if (!RL_TRAIN.policies[bot.id]) { bot.lastAction='—'; return }  // pas encore entraîné
+  const state=demoStateForRL(bot.id)
+  const action=rlDecide(bot,state)
+  bot.lastAction=action
+  if (action==='wait') return
+  if (action==='bomb') {
+    if (G.bombs.some(b=>b.position.x===bot.x&&b.position.y===bot.y)) return
+    // Bombes RL : portée 3 / détonation 3 (règles Core), coreRules=true
+    // → pas de TEST « mur cassé » dans explode() : c'est ce sur quoi
+    // la politique a été entraînée.
+    G.bombs.push({ id:`r${G.bombSeq++}`, ownerId:bot.id,
+                   position:{x:bot.x,y:bot.y}, range:3, timer:3, coreRules:true })
+    log(`💣 ${bot.name} pose une bombe RL (portée 3, règles Core)`,'ev')
+    return
+  }
+  const o=RL.OFFSETS[action]
+  const nx=bot.x+o.x, ny=bot.y+o.y
+  if (RC.canMoveTo(state,bot.id,{x:nx,y:ny})) { bot.x=nx; bot.y=ny }
+}
+
+// ══════════════════════════════════════════════════════════════════
+// BOMBES — port de src/core/actions.ts (tick) + rules.ts (explosion)
+// (identique à main : la branche ne touche pas le core)
+// Format d'une bombe = types/Bomb.ts : { id, ownerId, position, range, timer }
+// ══════════════════════════════════════════════════════════════════
+
+function placeBotBomb(ownerId,x,y,range) {
+  G.bombs.push({ id:`b${G.bombSeq++}`, ownerId, position:{x,y}, range, timer:BOMB_FUSION })
+}
+
+// tick() : décompte les timers, fait exploser celles qui arrivent à 0.
+// Ordre IDENTIQUE à actions.tick : vérifie timer<=0 AVANT de décompter,
+// donc une bombe posée (timer 3) explose au 4e tick (le commentaire du
+// code dit "au bout de BOMB_FUSION ticks" — off-by-one à trancher).
+function stepBombs() {
+  const remaining=[]
+  for (const b of G.bombs) {
+    if (b.timer<=0) explode(b)
+    else { b.timer--; remaining.push(b) }
+  }
+  G.bombs=remaining
+}
+
+// Explosion en croix de `range` cases, stoppée par WALL et
+// WALL_DESTRUCTIBLE (rules.isHitByExplosion / blocksMovement).
+// La case de la bombe est touchée (distance 0).
+// TEST : les bombes du joueur et des Bombers cassent le premier mur
+// WALL touché par l'explosion (mécanique demandée, absente du core).
+// Les bombes RL (coreRules:true) obéissent aux règles Core pures : pas de mur cassé.
+function explode(b) {
+  const cells=[{x:b.position.x,y:b.position.y}]
+  const breaker=(b.ownerId==='player'||b.ownerId==='bomber'||b.ownerId==='bomberA')&&!b.coreRules
+  for (const d of DIRS) {
+    for (let i=1;i<=b.range;i++) {
+      const x=b.position.x+d.dx*i, y=b.position.y+d.dy*i
+      const t=tileAt(x,y)
+      if (blocksMovement(t)) {
+        if (breaker && t===TILE.WALL) {
+          cells.push({x,y})
+          G.tiles[y][x]=TILE.FLOOR
+          log('💥 Un mur est cassé en ('+x+','+y+')','ev')
+        }
+        break
+      }
+      cells.push({x,y})
+    }
+  }
+  // Visuel : l'explosion reste affichée 3 ticks (dans main elle est transitoire, 1 tick)
+  for (const c of cells) G.explosions.push({x:c.x,y:c.y,ttl:3})
+  log(`💥 Explosion en (${b.position.x},${b.position.y}) — portée ${b.range}`,'ev')
+  applyExplosion(b,cells)
+}
+
+function hitBot(bot) {
+  bot.hp--
+  if (bot.hp<=0) {
+    bot.alive=false
+    log(`💀 Le ${bot.name} est détruit`,'ev')
+  } else {
+    log(`🔻 Le ${bot.name} prend 1 dégât (${bot.hp} PV restants)`,'ev')
+  }
+}
+
+function applyExplosion(b,cells) {
+  const hit=p=>cells.some(c=>c.x===p.x&&c.y===p.y)
+
+  // Joueur (types/Player.ts : alive, pas de PV → 1 coup = mort)
+  if (G.player.alive && hit(G.player)) {
+    G.player.alive=false
+    G.status='lost'
+    log('☠️ Le joueur est touché — partie perdue','ev')
+    stopAuto()
+  }
+
+  for (const def of BOT_DEFS) {
+    const bot=G.bots[def.id]
+    if (!bot.alive || !hit({x:bot.x,y:bot.y})) continue
+    // isHurtByExplosion (bomberBot) : immunisé à SES bombes uniquement
+    if ((def.id==='bomber'&&b.ownerId==='bomber') ||
+        (def.id==='bomberA'&&b.ownerId==='bomberA')) {
+      log(`💣 Le ${bot.name} est immunisé à sa propre explosion`,'ok')
+      continue
+    }
+    // isExplosionBlocked (gardienBot, réutilisé tel quel par l'adaptatif)
+    if ((def.id==='gardien'||def.id==='gardienA') && gardienBlocks(bot,{x:b.position.x,y:b.position.y})) {
+      bot.shieldHp--
+      if (bot.shieldHp<=0) {
+        bot.shieldCd=GARDIAN_SHIELD.cooldownMs
+        log(`🛡️ ${bot.name} : bouclier brisé (régén. 2 s)`,'ev')
+      } else {
+        log(`🛡️ ${bot.name} : le bouclier absorbe l'explosion (${bot.shieldHp} PV restants)`,'ev')
+      }
+      continue
+    }
+    hitBot(bot)
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════
+// JOUEUR — mouvement clavier + bombe (actions.placeBomb)
+// ══════════════════════════════════════════════════════════════════
+const KEY_DIR={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',
+               w:'up',s:'down',a:'left',d:'right',
+               W:'up',S:'down',A:'left',D:'right'}
+
+function placePlayerBomb() {
+  if (G.status!=='playing'||!G.player.alive) return
+  const p=G.player
+  if (G.bombs.some(b=>b.position.x===p.x&&b.position.y===p.y)) return
+  G.bombs.push({ id:`p${G.bombSeq++}`, ownerId:'player',
+                 position:{x:p.x,y:p.y}, range:BOMB_RANGE, timer:BOMB_FUSION })
+  log(`💣 Joueur : bombe posée (portée ${BOMB_RANGE}, détonation ${BOMB_FUSION} ticks)`,'ev')
+}
+
+document.addEventListener('keydown',e=>{
+  if (G.status!=='playing') return
+  if (e.key===' ') { e.preventDefault(); placePlayerBomb(); render(); return }
+  const dir=KEY_DIR[e.key]
+  if (!dir) return
+  e.preventDefault()
+  const d=DIRS.find(x=>x.d===dir)
+  if (!d) return
+  const nx=G.player.x+d.dx, ny=G.player.y+d.dy
+  if (canEnter(nx,ny,false)) {
+    G.player={x:nx,y:ny,alive:true}
+    render()
+  }
+})
+
+// ══════════════════════════════════════════════════════════════════
+// TICK
+// ══════════════════════════════════════════════════════════════════
+function tick() {
+  if (G.status!=='playing') return
+  // Vieillir explosions (visuel)
+  G.explosions=G.explosions.filter(e=>{e.ttl--;return e.ttl>0})
+
+  // Bombes d'abord, comme dans core/actions.ts tick()
+  stepBombs()
+
+  const active=getActive()
+  if (active.ghost    && G.bots.ghost.alive)    stepGhost   (G.bots.ghost)
+  if (active.slime    && G.bots.slime.alive)    stepSlime   (G.bots.slime)
+  if (active.gardien  && G.bots.gardien.alive)  stepGardien (G.bots.gardien)
+  if (active.bomber   && G.bots.bomber.alive)   stepBomber  (G.bots.bomber)
+  if (active.sprinter && G.bots.sprinter.alive) stepSprinter(G.bots.sprinter)
+  if (active.tracker  && G.bots.tracker.alive)  stepTracker (G.bots.tracker)
+  // Adaptatifs (feat/adaptive-enemies)
+  if (active.ghostA    && G.bots.ghostA.alive)    stepGhostA   (G.bots.ghostA)
+  if (active.slimeA    && G.bots.slimeA.alive)    stepSlimeA   (G.bots.slimeA)
+  if (active.gardienA  && G.bots.gardienA.alive)  stepGardienA (G.bots.gardienA)
+  if (active.bomberA   && G.bots.bomberA.alive)   stepBomberA  (G.bots.bomberA)
+  if (active.sprinterA && G.bots.sprinterA.alive) stepSprinterA(G.bots.sprinterA)
+  if (active.trackerA  && G.bots.trackerA.alive)  stepTrackerA (G.bots.trackerA)
+  // RL (feat/rl-bots) : politique figée, 1 case/tick (règles Core)
+  if (active.rlGhost    && G.bots.rlGhost.alive)    stepRLBot(G.bots.rlGhost)
+  if (active.rlSlime    && G.bots.rlSlime.alive)    stepRLBot(G.bots.rlSlime)
+  if (active.rlGardien  && G.bots.rlGardien.alive)  stepRLBot(G.bots.rlGardien)
+  if (active.rlBomber   && G.bots.rlBomber.alive)   stepRLBot(G.bots.rlBomber)
+  if (active.rlSprinter && G.bots.rlSprinter.alive) stepRLBot(G.bots.rlSprinter)
+  if (active.rlTracker  && G.bots.rlTracker.alive)  stepRLBot(G.bots.rlTracker)
+
+  // Debug : profil du joueur (1 échantillon / tick, mémoire dédiée)
+  G.debugObs=observePlayer(G.debugMem,G.player,G.player)
+
+  G.tick++
+  render()
+}
+
+// ══════════════════════════════════════════════════════════════════
+// RENDU
+// ══════════════════════════════════════════════════════════════════
+function render() {
+  const grid=document.getElementById('grid')
+  grid.style.gridTemplateColumns=`repeat(${G.w},36px)`
+  grid.innerHTML=''
+
+  // Construire calque de cellules
+  const cells=G.tiles.map(row=>row.map(t=>({tile:t,emo:'',cls:''})))
+
+  // Explosions
+  for (const e of G.explosions) cells[e.y][e.x]={tile:'explo',emo:'💥',cls:'explo'}
+
+  // Bombes (format main : b.position)
+  for (const b of G.bombs) {
+    const c=cells[b.position.y][b.position.x]
+    c.emo=b.timer<=1?'💥':'💣'; c.cls='bomb-cell'
+  }
+
+  // Bots
+  const active=getActive()
+  for (const def of BOT_DEFS) {
+    if (!active[def.id]) continue
+    const bot=G.bots[def.id]
+    if (!bot.alive) continue
+    const c=cells[bot.y][bot.x]
+    c.emo=def.emoji; c.cls=def.cls
+  }
+
+  // Joueur (toujours par-dessus)
+  const pc=cells[G.player.y][G.player.x]
+  pc.emo=G.player.alive?'🧑':'🪦'; pc.cls=G.player.alive?'player':'floor'
+
+  // DOM
+  for (let y=0;y<G.h;y++) for (let x=0;x<G.w;x++) {
+    const div=document.createElement('div')
+    div.className='cell'
+    const c=cells[y][x]
+    if (c.emo) {
+      div.classList.add(c.cls||'floor')
+      div.textContent=c.emo
+    } else {
+      const t=c.tile
+      div.classList.add(t===TILE.WALL?'wall':
+                        t===TILE.WALL_DESTRUCTIBLE?'destruct':
+                        t===TILE.SPAWN?'spawn':'floor')
+      div.textContent=t===TILE.WALL?'🧱':t===TILE.WALL_DESTRUCTIBLE?'📦':t===TILE.SPAWN?'🚩':''
+    }
+    grid.appendChild(div)
+  }
+
+  // Infobar
+  document.getElementById('tickD').textContent=G.tick
+  document.getElementById('posD').textContent=G.player.alive?`(${G.player.x},${G.player.y})`:'☠️ mort'
+  document.getElementById('statusD').textContent=G.status
+  // Profil du joueur tel qu'observé (mémoire debug, indépendante des bots)
+  const o=G.debugObs
+  const DIR_FR={up:'↑',down:'↓',left:'←',right:'→'}
+  document.getElementById('profD').textContent=o
+    ? (o.camping?'campé':o.speed>0
+        ? 'vit '+o.speed.toFixed(2)+' '+(DIR_FR[o.dominantDirection]||'')+(o.predictable?' · prévisible':'')
+        :'immobile')
+    :'—'
+
+  // Sidebar : états des bots
+  updateSideInfo()
+}
+
+function updateSideInfo() {
+  const b=G.bots
+  const dirName=f=> f.dx===0?(f.dy<0?'↑':'↓'):(f.dx<0?'←':'→')
+  const rlStateLine=bt=>bt.alive
+    ? `(${bt.x},${bt.y}) · ${bt.lastAction||'—'}${RL_TRAIN.policies[bt.id]?'':' · ⏳ à entraîner'}`
+    :'💀 mort'
+  const states={
+    ghost:    b.ghost.alive?`(${b.ghost.x},${b.ghost.y})`:'💀 mort',
+    slime:    b.slime.alive?`(${b.slime.x},${b.slime.y}) · ${b.slime.dir}`:'💀 mort',
+    gardien:  b.gardien.alive?
+      `(${b.gardien.x},${b.gardien.y}) · 🛡️${'❤️'.repeat(b.gardien.shieldHp)||'brisé'}${b.gardien.shieldHp>0?' '+dirName(b.gardien.fd):' ('+Math.ceil(b.gardien.shieldCd/1000)+'s)'}`
+      :'💀 mort',
+    bomber:   b.bomber.alive?`(${b.bomber.x},${b.bomber.y}) · ${b.bomber.mode}`:'💀 mort',
+    sprinter: b.sprinter.alive?`(${b.sprinter.x},${b.sprinter.y}) · ${b.sprinter.mode}${b.sprinter.stunTimer>0?' ('+b.sprinter.stunTimer+')':''}`:'💀 mort',
+    tracker:  b.tracker.alive?`(${b.tracker.x},${b.tracker.y}) · vit ${man(b.tracker,G.player)<=SPEED_BOOST_THRESHOLD?SPEED_BOOST:TRACKER_STATS.speed}`:'💀 mort',
+    // ── adaptatifs ──
+    ghostA:   b.ghostA.alive?`(${b.ghostA.x},${b.ghostA.y})${b.ghostA.brain.blockedTicks>0?' · glouton bloqué '+b.ghostA.brain.blockedTicks+'/5':''}`:'💀 mort',
+    slimeA:   b.slimeA.alive?`(${b.slimeA.x},${b.slimeA.y}) · ${b.slimeA.dir}${man(b.slimeA,G.player)<=AGGRO_RANGE?' (aggro)':' (errance)'}`:'💀 mort',
+    gardienA: b.gardienA.alive?
+      `(${b.gardienA.x},${b.gardienA.y}) · 🛡️${'❤️'.repeat(b.gardienA.shieldHp)||'brisé'}${b.gardienA.shieldHp>0?' '+dirName(b.gardienA.fd):' ('+Math.ceil(b.gardienA.shieldCd/1000)+'s)'} · ${b.gardienA.lastState||'—'}`
+      :'💀 mort',
+    bomberA:  b.bomberA.alive?`(${b.bomberA.x},${b.bomberA.y}) · ${b.bomberA.mode} · ${b.bomberA.brain.time<RAMP_SECONDS?'prudent':'agressif'} (${Math.floor(b.bomberA.brain.time)}s)`:'💀 mort',
+    sprinterA:b.sprinterA.alive?`(${b.sprinterA.x},${b.sprinterA.y}) · ${b.sprinterA.mode}${b.sprinterA.stunTimer>0?' ('+b.sprinterA.stunTimer+')':''}${b.sprinterA.brain.alignedTicks>0?' · aligné '+b.sprinterA.brain.alignedTicks:''}`:'💀 mort',
+    trackerA: b.trackerA.alive?`(${b.trackerA.x},${b.trackerA.y}) · vit ${b.trackerA.lastSpeed||TRACKER_STATS.speed}`:'💀 mort',
+    // ── RL (feat/rl-bots) : position + dernière action de la politique ──
+    rlGhost:   rlStateLine(b.rlGhost),
+    rlSlime:   rlStateLine(b.rlSlime),
+    rlGardien: rlStateLine(b.rlGardien),
+    rlBomber:  rlStateLine(b.rlBomber),
+    rlSprinter:rlStateLine(b.rlSprinter),
+    rlTracker: rlStateLine(b.rlTracker),
+  }
+  for (const [id,txt] of Object.entries(states)) {
+    const el=document.getElementById(`state-${id}`)
+    if(el) el.textContent=txt
+  }
+}
+
+// Case de spawn garantie au sol (FLOOR/SPAWN) : les 4 cartes ont des
+// murs/déstructibles différents — spirale déterministe vers la case
+// libre la plus proche de la position préférée.
+function initSpot(tiles,w,h,x,y){
+  const free=(xx,yy)=>xx>0&&xx<w-1&&yy>0&&yy<h-1
+    &&(tiles[yy][xx]===TILE.FLOOR||tiles[yy][xx]===TILE.SPAWN)
+  if (free(x,y)) return {x,y}
+  for(let r=1;r<Math.max(w,h);r++)
+    for(let dy=-r;dy<=r;dy++)
+      for(let dx=-r;dx<=r;dx++){
+        if (Math.max(Math.abs(dx),Math.abs(dy))!==r) continue
+        if (free(x+dx,y+dy)) return {x:x+dx,y:y+dy}
+      }
+  return {x,y}
+}
+
+// ══════════════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════════════
+function init() {
+  const mapType=document.getElementById('mapSel').value
+  const {w,h,tiles}=buildMap(mapType)
+  const rnd=()=>DIRS[Math.floor(Math.random()*DIRS.length)].d
+
+  G={
+    w,h,tiles,
+    player:{x:7,y:6,alive:true},
+    bombs:[], bombSeq:0,
+    explosions:[],
+    tick:0,
+    status:'playing',
+    debugMem:createAdaptiveMemory(), debugObs:null,
+    bots:{
+      ghost:    {x:1,   y:1,  name:'Ghost',   hp:GHOST_STATS.hp,    alive:true, mv:0},
+      slime:    {x:1,   y:h-2,name:'Slime',   hp:1,                 alive:true, mv:0, dir:rnd()},
+      gardien:  {x:1,   y:Math.floor(h/2), name:'Gardien', hp:3,    alive:true, mv:0,
+                 fd:{dx:1,dy:0}, shieldHp:GARDIAN_SHIELD.hp, shieldCd:0},
+      bomber:   {x:w-2, y:h-2,name:'Bomber',  hp:BOMBER_STATS.hp,   alive:true, mv:0, mode:'hunting'},
+      sprinter: {x:w-2, y:Math.floor(h/2), name:'Sprinter', hp:SPRINTER_STATS.hp, alive:true, mv:0,
+                 mode:'patrol', stunTimer:0, chargeDir:null, patrolDir:'left'},
+      tracker:  {x:w-2, y:1,  name:'Tracker', hp:TRACKER_STATS.hp,  alive:true, mv:0},
+      // ── adaptatifs (feat/adaptive-enemies) : brain = mémoire privée ──
+      ghostA:   {x:1,   y:3,  name:'Ghost A',   hp:GHOST_STATS.hp,   alive:true, mv:0,
+                 brain:{player:createAdaptiveMemory(), blockedTicks:0}},
+      slimeA:   {x:1,   y:h-3,name:'Slime A',   hp:1,                alive:true, mv:0, dir:rnd(),
+                 brain:{player:createAdaptiveMemory()}},
+      gardienA: {x:w-2, y:3,  name:'Gardien A', hp:3,                alive:true, mv:0, lastState:'',
+                 fd:{dx:-1,dy:0}, shieldHp:GARDIAN_SHIELD.hp, shieldCd:0,
+                 brain:{player:createAdaptiveMemory()}},
+      bomberA:  {x:w-2, y:h-3,name:'Bomber A',  hp:BOMBER_STATS.hp,  alive:true, mv:0, mode:'hunting', lastState:'',
+                 brain:{player:createAdaptiveMemory(), time:0}},
+      sprinterA:{x:w-3, y:1,  name:'Sprinter A',hp:SPRINTER_STATS.hp,alive:true, mv:0,
+                 mode:'patrol', stunTimer:0, chargeDir:null, patrolDir:'right',
+                 brain:{player:createAdaptiveMemory(), time:0, alignedTicks:0, lastWallDir:null}},
+      trackerA: {x:w-3, y:h-2,name:'Tracker A', hp:TRACKER_STATS.hp, alive:true, mv:0, lastSpeed:TRACKER_STATS.speed,
+                 brain:{player:createAdaptiveMemory()}},
+      // ── RL (feat/rl-bots) : politique figée, 1 case/tick (règles Core) ──
+      rlGhost:   Object.assign({ name:'RL Ghost',   hp:1, alive:true, lastAction:'—' },
+                               initSpot(tiles,w,h,2,2)),
+      rlSlime:   Object.assign({ name:'RL Slime',   hp:1, alive:true, lastAction:'—' },
+                               initSpot(tiles,w,h,2,7)),
+      rlGardien: Object.assign({ name:'RL Gardien', hp:1, alive:true, lastAction:'—' },
+                               initSpot(tiles,w,h,4,4)),
+      rlBomber:  Object.assign({ name:'RL Bomber',  hp:1, alive:true, lastAction:'—' },
+                               initSpot(tiles,w,h,3,3)),
+      rlSprinter:Object.assign({ name:'RL Sprinter',hp:1, alive:true, lastAction:'—' },
+                               initSpot(tiles,w,h,6,4)),
+      rlTracker: Object.assign({ name:'RL Tracker', hp:1, alive:true, lastAction:'—' },
+                               initSpot(tiles,w,h,4,7)),
+    },
+  }
+  document.getElementById('log').innerHTML='<div class="l ok">[ Partie démarrée — carte « '+mapType+' » — branches IA_characters + adaptive-enemies v2 + rl-bots ]</div>'
+  log('🧠 Adaptatifs v2 chargés (feat/adaptive-enemies, M. Gomis) : fenêtre glissante de 12 positions · visée à lead ∝ vitesse mesurée (predictLead, plafond 6)','ok')
+  log('🤖 6 bots RL chargés (feat/rl-bots, Y. El Alaoui) : cliquez « Entraîner les 6 bots » (≈15 500 épisodes déterministes) pour figer leurs politiques','ev')
+  log("⚠️ enemyConfig définit 6 ennemis dont TITAN (2×2, bombes 4, slimes) mais la branche ne contient aucun bot Titan. Le 6e bot est le TRACKER, qui lui n'est PAS dans enemyConfig.","ev")
+  render()
+}
+
+// ══════════════════════════════════════════════════════════════════
+// LOG
+// ══════════════════════════════════════════════════════════════════
+function log(msg, type='') {
+  const box=document.getElementById('log')
+  const d=document.createElement('div')
+  d.className='l'+(type?' '+type:'')
+  d.textContent=`[${G.tick}] ${msg}`
+  box.appendChild(d)
+  box.scrollTop=box.scrollHeight
+  // Limiter à 60 lignes
+  while(box.children.length>60) box.removeChild(box.firstChild)
+}
+
+// ══════════════════════════════════════════════════════════════════
+// CONTRÔLES
+// ══════════════════════════════════════════════════════════════════
+function getActive() {
+  const r={}
+  for(const def of BOT_DEFS){const el=document.getElementById(`cb-${def.id}`);r[def.id]=el&&el.checked}
+  return r
+}
+
+function getSpeed() { return parseInt(document.getElementById('speed').value) }
+
+function startAuto() {
+  if(autoId) return
+  autoId=setInterval(tick, getSpeed())
+  document.getElementById('btnPlay').textContent='⏸ Pause'
+  document.getElementById('btnPlay').classList.add('active')
+}
+function stopAuto() {
+  clearInterval(autoId); autoId=null
+  document.getElementById('btnPlay').textContent='▶ Lecture'
+  document.getElementById('btnPlay').classList.remove('active')
+}
+
+document.getElementById('btnReset').addEventListener('click',()=>{ stopAuto(); init() })
+document.getElementById('btnStep') .addEventListener('click',()=>{ stopAuto(); tick() })
+document.getElementById('btnPlay') .addEventListener('click',()=>{ autoId?stopAuto():startAuto() })
+document.getElementById('btnBomb') .addEventListener('click',()=>{ placePlayerBomb(); render() })
+document.getElementById('btnTrain').addEventListener('click',()=>{ trainAllRL() })
+document.getElementById('mapSel')  .addEventListener('change',()=>{ stopAuto(); init() })
+document.getElementById('speed')   .addEventListener('input',function(){
+  document.getElementById('speedLbl').textContent=this.value+'ms'
+  if(autoId){ stopAuto(); startAuto() }
+})
+
+// ══════════════════════════════════════════════════════════════════
+// CONSTRUIRE LA SIDEBAR DYNAMIQUEMENT (avant init : render a besoin
+// des cases à cocher via getActive)
+// ══════════════════════════════════════════════════════════════════
+const botList=document.getElementById('botList')
+let lastGroup=null
+for (const def of BOT_DEFS) {
+  if (def.group!==lastGroup) {
+    lastGroup=def.group
+    const h=document.createElement('div')
+    h.className='group-h'
+    const GROUP_LABELS={
+      base:'Bots de base (branche IA_characters)',
+      adaptatif:'Adaptatifs v2 (feat/adaptive-enemies — M. Gomis)',
+      rl:'RL — Q-learning (feat/rl-bots — Y. El Alaoui)',
+    }
+    h.textContent=GROUP_LABELS[def.group]||def.group
+    botList.appendChild(h)
+  }
+  const row=document.createElement('div')
+  row.className='bot-row'
+  row.innerHTML=`
+    <label>
+      <input type="checkbox" id="cb-${def.id}" checked/>
+      <span class="bot-icon ${def.cls}">${def.emoji}</span>
+      <span>
+        <div>${def.name}</div>
+        <div class="bot-info">${def.desc}</div>
+        <div class="bot-state" id="state-${def.id}">—</div>
+      </span>
+    </label>`
+  botList.appendChild(row)
+}
+
+// ══════════════════════════════════════════════════════════════════
+// DÉMARRAGE
+// ══════════════════════════════════════════════════════════════════
+init()
+startAuto()
+</script>
+</body>
+</html>
