@@ -12,7 +12,7 @@
 
 <main class="screen home">
   <p class="home__badge">💣 BOOM! — projet M2</p>
-  <h1 class="home__title">BOOM<span class="home__bang">!</span></h1>
+  <h1 class="home__title" aria-label="BOOM!">BOOM<span class="home__bang" aria-hidden="true">!</span></h1>
   <p class="home__tagline">Pose ta bombe. Cours. Survis.</p>
 
   <div class="home__actions">
@@ -65,6 +65,9 @@
   }
 
   .home__bang {
+    /* Calque propre (inline-block + transform) : le dégradé clippé du h1 ne s'y peint pas. */
+    color: var(--color-danger);
+    -webkit-text-fill-color: var(--color-danger);
     display: inline-block;
     animation: bang 1.8s ease-in-out infinite;
     transform-origin: 60% 80%;

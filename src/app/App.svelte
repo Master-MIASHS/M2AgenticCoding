@@ -1,19 +1,12 @@
 <!-- Svelte/Application — bascule Home / Lobby / BomberGame -->
 <script lang="ts">
   import Home from './Home.svelte'
+  import Lobby from './Lobby.svelte'
 
-  // TEMP: en attente de la Phase 0 (types/). Contrat confirmé avec le lot
-  // `feat/lobby` : forme exacte de l'objet passé à onStart({ levelId, playerCount }).
-  // Ne pas modifier sans repasser par eux — c'est leur composant qui la produit.
+  // Forme de l'objet émis par <Lobby onStart={...} /> : la changer implique de modifier Lobby.svelte.
   interface GameConfig {
     levelId: string
     playerCount: 1 | 2
-  }
-
-  // TEMP: config par défaut tant que <Lobby> n'est pas branché.
-  const MOCK_CONFIG: GameConfig = {
-    levelId: 'level-1',
-    playerCount: 1,
   }
 
   type Screen = 'home' | 'lobby' | 'game'
@@ -44,16 +37,11 @@
 {#if screen === 'home'}
   <Home onPlay={goToLobby} />
 {:else if screen === 'lobby'}
-  <!-- TODO(feat/lobby) : remplacer par <Lobby onStart={startGame} />. -->
   <main class="screen">
-    <span class="dev-badge">Placeholder — feat/lobby</span>
-    <h1 class="dev-title">Lobby</h1>
-    <p class="dev-note">Écran fourni par le lot <code>feat/lobby</code>.</p>
-    <div class="dev-actions">
-      <button class="btn btn--primary" type="button" onclick={() => startGame(MOCK_CONFIG)}>
-        Démarrer la partie
-      </button>
-      <button class="btn btn--secondary" type="button" onclick={goHome}>Retour à l'accueil</button>
+    <button class="btn btn--ghost" type="button" onclick={goHome}><span aria-hidden="true">←</span> Retour à l'accueil</button>
+    <!-- Lobby a un thème clair : sans surface claire, ses titres disparaissent sur le fond sombre. -->
+    <div class="lobby-surface">
+      <Lobby onStart={startGame} />
     </div>
   </main>
 {:else}
@@ -76,6 +64,14 @@
 {/if}
 
 <style>
+  .lobby-surface {
+    position: relative;
+    width: min(100%, 64rem);
+    background: #f4f6fb;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+  }
+
   .dev-badge {
     text-transform: uppercase;
     letter-spacing: 0.15em;
@@ -99,14 +95,6 @@
 
   .dev-note code {
     color: var(--color-accent-2);
-  }
-
-  .dev-actions {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.6rem;
-    margin-top: 0.5rem;
   }
 
   .dev-config {
