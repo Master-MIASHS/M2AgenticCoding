@@ -8,7 +8,7 @@ function samePosition(a: Position, b: Position): boolean {
   return a.x === b.x && a.y === b.y;
 }
 
-function isInBounds(map: GameMap, position: Position): boolean {
+export function isInBounds(map: GameMap, position: Position): boolean {
   return position.x >= 0 && position.x < map.width && position.y >= 0 && position.y < map.height;
 }
 

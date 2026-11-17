@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyMap } from '../../generation/grid';
 import { TileType } from '../../../types/Map';
 import type { GameState } from '../../../types/GameState';
-import { movePlayer } from '../actions';
+import { movePlayer, placeBomb, resolveExplosion, tick } from '../actions';
 
 function createState(): GameState {
   return {
@@ -55,5 +55,79 @@ describe('movePlayer', () => {
 
     expect(movePlayer(state, 'player-1', 'right')).toBe(state);
     expect(movePlayer(state, 'missing-player', 'right')).toBe(state);
+  });
+});
+
+describe('resolveExplosion', () => {
+  it('destroys soft walls in the blast and stops at hard walls', () => {
+    const state: GameState = {
+      map: createEmptyMap(5, 5),
+      players: [],
+      bombs: [{ id: 'b1', ownerId: 'player-1', position: { x: 2, y: 2 }, range: 2, timer: 0 }],
+      explosions: [],
+      status: 'playing',
+    };
+    state.map.tiles[2][3] = TileType.WALL_DESTRUCTIBLE; // (x: 3, y: 2), juste à droite de la bombe
+    state.map.tiles[2][4] = TileType.FLOOR; // (x: 4, y: 2), derrière le mur mou
+    state.map.tiles[2][1] = TileType.WALL; // (x: 1, y: 2), mur dur de l'autre côté
+
+    const next = resolveExplosion(state, 'b1');
+
+    expect(next.map.tiles[2][3]).toBe(TileType.FLOOR); // mur mou détruit
+    // Le mur mou arrête le souffle : la case juste derrière n'est pas touchée.
+    expect(next.explosions[0].cells).not.toContainEqual({ x: 4, y: 2 });
+    expect(next.map.tiles[2][1]).toBe(TileType.WALL); // mur dur intact
+    expect(next.bombs).toHaveLength(0);
+    expect(next.explosions).toHaveLength(1);
+    expect(next.explosions[0].cells).toContainEqual({ x: 2, y: 2 }); // origine incluse
+  });
+
+  it('detonates another bomb caught in the blast as part of the same chain', () => {
+    const state = createState();
+    state.bombs = [
+      { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 1 }, range: 2, timer: 0 },
+      { id: 'b2', ownerId: 'player-1', position: { x: 2, y: 1 }, range: 1, timer: 3 },
+    ];
+
+    const next = resolveExplosion(state, 'b1');
+
+    expect(next.bombs).toHaveLength(0);
+    expect(next.explosions.map((explosion) => explosion.id)).toEqual(
+      expect.arrayContaining(['exp-b1', 'exp-b2']),
+    );
+  });
+
+  it('does nothing if the bomb does not exist', () => {
+    const state = createState();
+
+    expect(resolveExplosion(state, 'unknown')).toBe(state);
+  });
+});
+
+describe('tick with chain reactions', () => {
+  it('resolves a chain reaction between two bombs within the same tick', () => {
+    const state = createState();
+    state.bombs = [
+      { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 1 }, range: 1, timer: 0 },
+      { id: 'b2', ownerId: 'player-1', position: { x: 2, y: 1 }, range: 1, timer: 5 },
+    ];
+
+    const next = tick(state);
+
+    expect(next.bombs).toHaveLength(0);
+    expect(next.explosions).toHaveLength(2);
+  });
+
+  it('places then detonates a bomb through placeBomb and tick', () => {
+    const withBomb = placeBomb(createState(), 'player-1');
+    expect(withBomb.bombs).toHaveLength(1);
+
+    let next = withBomb;
+    for (let i = 0; i < 3; i += 1) {
+      next = tick(next);
+    }
+
+    expect(next.bombs).toHaveLength(0);
+    expect(next.explosions).toHaveLength(1);
   });
 });
