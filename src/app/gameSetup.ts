@@ -4,9 +4,10 @@
 import type { GameMap } from '../../types/Map'
 import type { Player } from '../../types/Player'
 import { generateMap } from '../generation/generateMap'
+import { generateDfsMap } from '../generation/algorithms/dfs'
 
-// Tailles impaires classiques de Bomberman. generateMap n'a pas encore de
-// paramètre de difficulté : le niveau ne joue que sur la taille.
+// Tailles impaires classiques de Bomberman. Hard utilise le DFS ; les autres
+// niveaux conservent la carte statique en attendant leurs générateurs.
 const LEVEL_SIZES: Record<string, { width: number; height: number }> = {
   'training-ground': { width: 11, height: 9 },
   'abandoned-factory': { width: 13, height: 11 },
@@ -16,7 +17,8 @@ const LEVEL_SIZES: Record<string, { width: number; height: number }> = {
 const DEFAULT_SIZE = LEVEL_SIZES['training-ground']
 
 export function createMapForLevel(levelId: string): GameMap {
-  return generateMap(LEVEL_SIZES[levelId] ?? DEFAULT_SIZE)
+  const size = LEVEL_SIZES[levelId] ?? DEFAULT_SIZE
+  return levelId === 'volcanic-labyrinth' ? generateDfsMap(size) : generateMap(size)
 }
 
 export function createPlayers(map: GameMap, playerCount: number): Player[] {
