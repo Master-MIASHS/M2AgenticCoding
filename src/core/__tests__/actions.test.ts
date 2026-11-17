@@ -82,7 +82,7 @@ describe('resolveExplosion', () => {
     expect(next.explosions[0].cells).toContainEqual({ x: 2, y: 2 }); // origine incluse
   });
 
-  it('sets the timer of another bomb caught in the blast to 0', () => {
+  it('detonates another bomb caught in the blast as part of the same chain', () => {
     const state = createState();
     state.bombs = [
       { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 1 }, range: 2, timer: 0 },
@@ -91,7 +91,10 @@ describe('resolveExplosion', () => {
 
     const next = resolveExplosion(state, 'b1');
 
-    expect(next.bombs.find((bomb) => bomb.id === 'b2')?.timer).toBe(0);
+    expect(next.bombs).toHaveLength(0);
+    expect(next.explosions.map((explosion) => explosion.id)).toEqual(
+      expect.arrayContaining(['exp-b1', 'exp-b2']),
+    );
   });
 
   it('does nothing if the bomb does not exist', () => {
