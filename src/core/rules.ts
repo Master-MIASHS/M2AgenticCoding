@@ -8,7 +8,7 @@ function samePosition(a: Position, b: Position): boolean {
   return a.x === b.x && a.y === b.y;
 }
 
-function isInBounds(map: GameMap, position: Position): boolean {
+export function isInBounds(map: GameMap, position: Position): boolean {
   return position.x >= 0 && position.x < map.width && position.y >= 0 && position.y < map.height;
 }
 
@@ -36,10 +36,15 @@ export function canMoveTo(state: GameState, playerId: string, position: Position
   );
 }
 
-/** Vérifie si une explosion en croix atteint une case sans traverser les murs. */
+/** Utilise les cases calculées si présentes, sinon une croix bloquée par les murs. */
 export function isHitByExplosion(map: GameMap, explosion: Explosion, position: Position): boolean {
   if (!isInBounds(map, position)) {
     return false;
+  }
+
+  // La zone enregistrée reste valide même si la carte change après l'explosion.
+  if (explosion.cells !== undefined) {
+    return explosion.cells.some((cell) => samePosition(cell, position));
   }
 
   const dx = position.x - explosion.position.x;

@@ -41,3 +41,27 @@ export const FIRE = {
 
 /** Fumée de fin d'explosion. */
 export const SMOKE = { light: '#77717f', dark: '#4b4652' }
+
+/** Jeton des bonus : cadre doré, fond bleu nuit, et reflet qui les traverse. */
+export const ITEM_TOKEN = {
+  rimLight: '#ffe58a',
+  rim: '#f2b632',
+  rimShadow: '#b8741a',
+  backLight: '#3b4b8f',
+  back: '#2b3772',
+  backShadow: '#1e2654',
+  shineRim: '#fffbe8',
+  shineBack: '#6f82d6',
+}
+
+/** Cœur (vie). */
+export const HEART = { light: '#ff9a9a', base: '#e8363f', shadow: '#a01c2b' }
+
+/** Botte du bonus de vitesse. */
+export const SPEED_BOOT = { light: '#8ff0b8', base: '#2fbf71', shadow: '#1b7a47' }
+
+/** Botte du bonus « kick ». */
+export const KICK_BOOT = { light: '#ffc27a', base: '#d9822b', shadow: '#8a4a14' }
+
+/** Centre bleu du bouclier. */
+export const SHIELD = { light: '#8fb6ff', base: '#3a7bf0' }
