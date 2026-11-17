@@ -36,6 +36,26 @@ export const BOMB_DEFAULT_RANGE = 3;
 export const BOMB_DEFAULT_DAMAGE = 1;
 
 /**
+ * Nombre maximum de bombes posées en même temps par un joueur (consommé par
+ * `placeBomb` côté Core, accord point 3 de #29).
+ */
+export const BOMB_MAX_PER_PLAYER = 1;
+
+/**
+ * Sémantiques des stats de bombe — **valeurs absolues, pas des bonus** :
+ * `Player.bombRange`, `Player.bombCapacity` et `bombStats.bombDamage`
+ * (Characters) contiennent la valeur finale de la stat. Quand un champ est
+ * absent, la valeur par défaut de cette config s'applique :
+ *
+ * - portée : `stats.bombRange ?? BOMB_DEFAULT_RANGE`
+ * - dégâts : `stats.bombDamage ?? BOMB_DEFAULT_DAMAGE`
+ * - bombes simultanées : `player.bombCapacity ?? BOMB_MAX_PER_PLAYER`
+ *
+ * Les noms reprennent `Effect.stat` (`bombRange` / `bombCapacity`) pour qu'un
+ * boost modifie directement le champ du même nom (voir `types/Player.ts`).
+ */
+
+/**
  * Durée de vie d'une explosion : en V1 les explosions sont transitoires —
  * elles n'existent que pendant le tick où la bombe explose (voir
  * `types/Explosion.ts`), d'où une durée d'un tick.
@@ -48,10 +68,12 @@ export const EXPLOSION_LIFETIME_TICKS = 1;
 export const ITEM_DROP_CHANCE = 0.35;
 
 /**
- * Durée avant disparition d'un item posé, en ticks. 0 = l'item reste
- * jusqu'au ramassage (`Item.despawnTimer` laissé indéfini).
+ * Durée avant disparition d'un item posé, en ticks.
+ * `undefined` = l'item reste jusqu'au ramassage : dans `types/Item.ts`, c'est
+ * l'absence de `despawnTimer` qui le signifie, un `0` posé par erreur ferait
+ * disparaître l'item au tick suivant.
  */
-export const ITEM_DESPAWN_TICKS = 0;
+export const ITEM_DESPAWN_TICKS: number | undefined = undefined;
 
 /**
  * Poids relatifs du type d'item lâché à la destruction d'un bloc (tâche
@@ -64,13 +86,14 @@ export const ITEM_DROP_WEIGHTS: Record<Item['itemType'], number> = {
 
 /**
  * Durée par défaut des effets temporaires, en ticks
- * (`Effect.duration` ; absent = permanent).
- * Les stats absentes ici sont instantanées (health) ou permanentes.
+ * (`Effect.duration` ; absente de cette table = permanent).
+ *
+ * Décision d'équipe (revue de #160, 2026-11-17) : `bombCapacity` et
+ * `bombRange` sont **permanents** (Bomberman classique, cohérent avec #158),
+ * ils sont donc absents ici. `health` est instantanée.
  */
-export const EFFECT_DURATIONS: Partial<Record<Effect['stat'], number>> = {
+export const EFFECT_DURATIONS = {
   speed: 15,
   shield: 15,
-  bombCapacity: 15,
-  bombRange: 15,
   ability: 10,
-};
+} as const satisfies Partial<Record<Effect['stat'], number>>;

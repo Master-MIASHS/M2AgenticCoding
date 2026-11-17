@@ -3,6 +3,7 @@ import {
   BOMB_DEFAULT_DAMAGE,
   BOMB_DEFAULT_RANGE,
   BOMB_FUSION_TICKS,
+  BOMB_MAX_PER_PLAYER,
   EFFECT_DURATIONS,
   EXPLOSION_LIFETIME_TICKS,
   ITEM_DESPAWN_TICKS,
@@ -23,6 +24,11 @@ describe('objects/config — bombes', () => {
     expect(BOMB_DEFAULT_DAMAGE).toBeGreaterThan(0);
   });
 
+  it('limite les bombes simultanées par joueur (accord #29 avec le Core)', () => {
+    expect(Number.isInteger(BOMB_MAX_PER_PLAYER)).toBe(true);
+    expect(BOMB_MAX_PER_PLAYER).toBeGreaterThanOrEqual(1);
+  });
+
   it('garde les explosions de la V1 transitoires (un seul tick)', () => {
     expect(EXPLOSION_LIFETIME_TICKS).toBe(1);
   });
@@ -34,8 +40,8 @@ describe('objects/config — items', () => {
     expect(ITEM_DROP_CHANCE).toBeLessThanOrEqual(1);
   });
 
-  it("autorise les items à rester jusqu'au ramassage (despawn 0)", () => {
-    expect(ITEM_DESPAWN_TICKS).toBeGreaterThanOrEqual(0);
+  it("laisse les items en place jusqu'au ramassage par défaut (despawn undefined)", () => {
+    expect(ITEM_DESPAWN_TICKS).toBeUndefined();
   });
 
   it("couvre tous les types d'items avec un poids positif", () => {
@@ -52,7 +58,13 @@ describe('objects/config — effets', () => {
       expect(Number.isInteger(duration)).toBe(true);
       expect(duration).toBeGreaterThan(0);
     }
+  });
+
+  it('garde les boosts de bombe permanents et le soin instantané (pas de durée)', () => {
+    // bombCapacity / bombRange : permanents, décision de la revue de #160.
+    expect('bombCapacity' in EFFECT_DURATIONS).toBe(false);
+    expect('bombRange' in EFFECT_DURATIONS).toBe(false);
     // Le soin est instantané : pas de durée.
-    expect(EFFECT_DURATIONS.health).toBeUndefined();
+    expect('health' in EFFECT_DURATIONS).toBe(false);
   });
 });
