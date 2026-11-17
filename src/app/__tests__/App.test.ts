@@ -63,12 +63,15 @@ describe('App — machine à états d’écran', () => {
     render(App)
     await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
     await fireEvent.click(screen.getByRole('radio', { name: /Usine abandonnée/ }))
+    await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
     await fireEvent.click(screen.getByRole('button', { name: /égalité/ }))
     await fireEvent.click(screen.getByRole('button', { name: 'Rejouer' }))
 
     expect(screen.getByRole('heading', { name: 'Partie en cours' })).toBeTruthy()
+    // Même niveau (taille de carte) et même nombre de joueurs, sur une carte neuve.
     expect(screen.getByTestId('map-size').textContent).toBe('13x11')
+    expect(screen.getByTestId('players').textContent).toBe('p1@1,1 p2@11,1')
   })
 
   it('« Changer de niveau » ramène au lobby, « Accueil » à l’accueil', async () => {
