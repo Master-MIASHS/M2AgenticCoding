@@ -41,6 +41,31 @@ export function paint(image, colorAt) {
   }
 }
 
+/**
+ * Peint un motif dessiné en texte, une chaîne par ligne et un caractère par pixel,
+ * à partir du coin (`left`, `top`). `legend` associe un caractère à une couleur ;
+ * les caractères absents de la légende, comme « . », restent transparents.
+ */
+export function paintPattern(image, rows, legend, left, top) {
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x += 1) {
+      const color = legend[row[x]]
+      if (color) {
+        setPixel(image, left + x, top + y, color)
+      }
+    }
+  })
+}
+
+/** Recopie sur `target` les pixels opaques de `source`, de même taille. */
+export function drawOver(target, source) {
+  for (let offset = 0; offset < source.pixels.length; offset += 4) {
+    if (source.pixels[offset + 3] > 0) {
+      target.pixels.set(source.pixels.subarray(offset, offset + 4), offset)
+    }
+  }
+}
+
 /** Entoure la silhouette d'un contour d'un pixel (voisinage à 4, sans diagonales). */
 export function outline(image, color) {
   const border = []

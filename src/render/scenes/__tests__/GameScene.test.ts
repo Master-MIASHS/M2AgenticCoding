@@ -59,6 +59,7 @@ const otherRenderers = vi.hoisted(() => ({
   player: { render: vi.fn(), destroy: vi.fn() },
   bomb: { render: vi.fn(), destroy: vi.fn() },
   explosion: { render: vi.fn(), destroy: vi.fn() },
+  item: { render: vi.fn(), destroy: vi.fn() },
 }))
 
 vi.mock('phaser', () => ({
@@ -86,14 +87,13 @@ vi.mock('../../renderers/ExplosionRenderer', () => ({
     destroy = otherRenderers.explosion.destroy
   },
 }))
-// #132 ajoutera ce renderer à GameScene. L'isoler dès maintenant évite que
-// son constructeur exige une scène complète lors de la combinaison des PR.
-// Il reste indépendant des assertions sur les renderers déjà présents.
+// Le constructeur d'ItemRenderer utilise le cache de textures ; le simuler
+// garde ce test centré sur le branchement de la carte et le cycle de vie.
 vi.mock('../../renderers/ItemRenderer', () => ({
   preloadItemTexture: vi.fn(),
   ItemRenderer: class {
-    render = vi.fn()
-    destroy = vi.fn()
+    render = otherRenderers.item.render
+    destroy = otherRenderers.item.destroy
   },
 }))
 

@@ -3,6 +3,7 @@ import type { GameState } from '../../../types/GameState'
 import { BombRenderer, preloadBombTexture } from '../renderers/BombRenderer'
 import { ExplosionRenderer, preloadExplosionTexture } from '../renderers/ExplosionRenderer'
 import { MapRenderer } from '../renderers/MapRenderer'
+import { ItemRenderer, preloadItemTexture } from '../renderers/ItemRenderer'
 import {
   PLAYER_ASSET_PATH,
   PLAYER_TEXTURE_KEY,
@@ -16,6 +17,7 @@ export class GameScene extends Phaser.Scene {
   private playerRenderer?: PlayerRenderer
   private bombRenderer?: BombRenderer
   private explosionRenderer?: ExplosionRenderer
+  private itemRenderer?: ItemRenderer
   private gameState?: GameState
 
   constructor() {
@@ -29,6 +31,7 @@ export class GameScene extends Phaser.Scene {
 
     preloadBombTexture(this)
     preloadExplosionTexture(this)
+    preloadItemTexture(this)
   }
 
   create(): void {
@@ -36,6 +39,7 @@ export class GameScene extends Phaser.Scene {
     this.playerRenderer = new PlayerRenderer(this)
     this.bombRenderer = new BombRenderer(this)
     this.explosionRenderer = new ExplosionRenderer(this)
+    this.itemRenderer = new ItemRenderer(this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this)
   }
 
@@ -45,6 +49,7 @@ export class GameScene extends Phaser.Scene {
       this.playerRenderer?.render(this.gameState)
       this.bombRenderer?.render(this.gameState)
       this.explosionRenderer?.render(this.gameState)
+      this.itemRenderer?.render(this.gameState)
     }
   }
 
@@ -65,6 +70,8 @@ export class GameScene extends Phaser.Scene {
     this.bombRenderer = undefined
     this.explosionRenderer?.destroy()
     this.explosionRenderer = undefined
+    this.itemRenderer?.destroy()
+    this.itemRenderer = undefined
     this.gameState = undefined
   }
 }
