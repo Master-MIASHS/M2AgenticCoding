@@ -9,6 +9,7 @@ import {
   addBorderWalls,
   findSpawnPoints,
   isMapFullyAccessible,
+  scatterDestructibleWalls,
 } from '../grid';
 
 export interface RandomAlgorithmOptions {
@@ -52,9 +53,19 @@ const MIN_DIMENSION = 4;
  * aussi bas, quelques essais suffisent presque toujours.
  */
 export function generateRandomMap({ width, height, rng }: RandomAlgorithmOptions): GameMap {
-  if (width < MIN_DIMENSION || height < MIN_DIMENSION) {
+  // Number.isInteger() rejette à la fois les décimaux (4.5), NaN et
+  // Infinity/-Infinity en un seul test — les trois cas signalés par Ayoub
+  // qui passaient à travers une simple comparaison "< MIN_DIMENSION"
+  // (Infinity en particulier provoquait une boucle infinie dans les boucles
+  // for des fonctions de grille, qui itèrent tant que x < width).
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < MIN_DIMENSION ||
+    height < MIN_DIMENSION
+  ) {
     throw new Error(
-      `generateRandomMap: dimensions ${width}x${height} trop petites pour garantir ${SPAWN_COUNT} spawns distincts (minimum ${MIN_DIMENSION}x${MIN_DIMENSION})`
+      `generateRandomMap: dimensions invalides (${width}x${height}) — width et height doivent être des entiers finis d'au moins ${MIN_DIMENSION}`
     );
   }
 
@@ -64,7 +75,10 @@ export function generateRandomMap({ width, height, rng }: RandomAlgorithmOptions
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const map = createEmptyMap(width, height);
     addBorderWalls(map.tiles, width, height);
-    scatterDestructibleWalls(map.tiles, width, height, corners, random);
+    // Ratio plus élevé que le passage commun de generateMap() (voir grid.ts) :
+    // le bruit dense de murs cassables fait partie de l'identité du mode
+    // "Aléatoire", contrairement aux autres algos qui n'en placent pas eux-mêmes.
+    scatterDestructibleWalls(map.tiles, width, height, corners, random, DESTRUCTIBLE_WALL_RATIO);
     placeSpawns(map.tiles, corners);
     map.spawnPoints = findSpawnPoints(map.tiles);
 
@@ -90,28 +104,6 @@ function getSpawnCorners(width: number, height: number): Position[] {
     { x: 1, y: height - 2 },
     { x: width - 2, y: height - 2 },
   ];
-}
-
-function scatterDestructibleWalls(
-  tiles: Tile[][],
-  width: number,
-  height: number,
-  reserved: Position[],
-  rng: Rng
-): void {
-  const isReserved = (x: number, y: number): boolean =>
-    reserved.some((p) => p.x === x && p.y === y);
-
-  for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      if (isReserved(x, y)) {
-        continue;
-      }
-      if (rng() < DESTRUCTIBLE_WALL_RATIO) {
-        setTile(tiles, { x, y }, TileType.WALL_DESTRUCTIBLE);
-      }
-    }
-  }
 }
 
 function placeSpawns(tiles: Tile[][], corners: Position[]): void {

@@ -20,4 +20,18 @@ describe('generateRandomMap — cas limites', () => {
     const uniquePositions = new Set(map.spawnPoints.map((p) => `${p.x},${p.y}`));
     expect(uniquePositions.size).toBe(4);
   });
+
+  it.each([
+    ['un nombre décimal', 4.5],
+    ['NaN', NaN],
+    ['Infinity', Infinity],
+    ['-Infinity', -Infinity],
+  ])('rejette width/height non entiers ou non finis : %s', (_label, invalidValue) => {
+    expect(() =>
+      generateRandomMap({ width: invalidValue, height: 10, rng: createRng(1) })
+    ).toThrow();
+    expect(() =>
+      generateRandomMap({ width: 10, height: invalidValue, rng: createRng(1) })
+    ).toThrow();
+  });
 });
