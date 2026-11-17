@@ -40,8 +40,18 @@ import type { RLAction, RLBotDefinition, RLRewardFn } from '../rl/types'
 
 export const RL_GHOST_TYPE = 'ghost' as const
 
-/** Le Ghost ne pose pas de bombe : il poursuit et touche. */
-export const RL_GHOST_ACTIONS: readonly RLAction[] = ['up', 'right', 'down', 'left', 'wait']
+/**
+ * Le Ghost ne pose pas de bombe : il poursuit et touche.
+ *
+ * PAS d'action `wait` non plus : un poursuivant qui s'arrête ne traque
+ * plus. Ce n'est pas qu'une question de fidélité à la fiche — avec une
+ * politique FIGÉE et déterministe, un état où `wait` l'emporte est un
+ * piège sans retour : l'agent attend, revient dans le même état, et
+ * reste bloqué indéfiniment. C'est exactement ce qui figeait le Ghost.
+ * Seul le Gardien conserve `wait`, parce que tenir sa position est sa
+ * mission.
+ */
+export const RL_GHOST_ACTIONS: readonly RLAction[] = ['up', 'right', 'down', 'left']
 
 export const RL_GHOST_REWARDS = {
   death: BASE_REWARDS.death,

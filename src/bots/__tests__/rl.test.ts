@@ -404,6 +404,83 @@ describe('registre du mode RL', () => {
 })
 
 /* ================================================================
+ * 5 bis. MOBILITÉ — AUCUN ENNEMI NE DOIT SE FIGER
+ * ================================================================ */
+
+describe('mobilité des ennemis', () => {
+  /**
+   * Régression. Le Ghost restait immobile en partie : sur une carte plus
+   * grande que celles d'entraînement, sa politique valorisait `wait` à
+   * 41.3 contre 41.0 pour le meilleur déplacement. Comme la politique est
+   * FIGÉE et déterministe, il rejouait `wait`, revenait dans le même état,
+   * et s'y bloquait définitivement.
+   *
+   * La suite de tests ne l'a pas vu parce qu'elle vérifiait que `decide`
+   * renvoyait une action LÉGALE, jamais que l'ennemi se DÉPLAÇAIT.
+   */
+  function positionsAfter(
+    strategy: (typeof RL_STRATEGIES)[string],
+    ticks: number,
+  ): { moved: boolean; actions: string[] } {
+    // Carte 13×11, volontairement plus grande que les cartes d'entraînement,
+    // pour sortir des états connus et exercer aussi le repli.
+    const map = buildTrainingMap(13, 11, [{ x: 5, y: 5 }, { x: 6, y: 5 }])
+    let state = createInitialState(map, [player(AGENT_ID, 1, 1), player(TARGET_ID, 11, 9)])
+    const start = { x: 1, y: 1 }
+    const actions: string[] = []
+    let moved = false
+
+    for (let t = 0; t < ticks; t += 1) {
+      const action = strategy.decide(state, AGENT_ID)
+      actions.push(action)
+      state = tick(applyAction(state, AGENT_ID, action))
+      const self = state.players.find((p) => p.id === AGENT_ID)
+      if (self && (self.position.x !== start.x || self.position.y !== start.y)) moved = true
+    }
+
+    return { moved, actions }
+  }
+
+  it.each(Object.values(RL_STRATEGIES).map((s) => [s.type, s] as const))(
+    '%s quitte sa case de départ',
+    (_type, strategy) => {
+      const { moved, actions } = positionsAfter(strategy, 8)
+      expect(moved, `actions jouées : ${actions.join(', ')}`).toBe(true)
+    },
+  )
+
+  it.each(Object.values(RL_STRATEGIES).map((s) => [s.type, s] as const))(
+    '%s ne reste pas bloqué sur place une fois lancé',
+    (_type, strategy) => {
+      const { actions } = positionsAfter(strategy, 12)
+      // Un ennemi figé rejoue la même action à l'infini. Le Gardien a le
+      // droit de tenir sa position, mais pas de ne faire QUE ça.
+      const distinctes = new Set(actions).size
+      expect(distinctes, `actions jouées : ${actions.join(', ')}`).toBeGreaterThan(1)
+    },
+  )
+
+  it('le Ghost n’a plus l’action "wait", qui le figeait', () => {
+    // Le Ghost restait bloqué parce que sa politique valorisait `wait`
+    // (41.3) juste au-dessus du meilleur déplacement (41.0) : politique
+    // figée + état qui boucle sur lui-même = blocage définitif. Lui retirer
+    // `wait` supprime la possibilité même du piège.
+    expect(RL_STRATEGIES.ghost.policy.actions).not.toContain('wait')
+    expect(RL_STRATEGIES.slime.policy.actions).not.toContain('wait')
+  })
+
+  it('les ennemis qui gardent "wait" ont une raison de s’arrêter', () => {
+    // Le Gardien tient une zone, le Bomber se met à l'abri de sa bombe,
+    // le Tracker et le Sprinter peuvent laisser passer un souffle. Ils
+    // conservent donc `wait` — les tests de mobilité ci-dessus vérifient
+    // qu'aucun n'en abuse au point de se figer.
+    for (const type of ['bomber', 'gardien', 'tracker', 'sprinter']) {
+      expect(RL_STRATEGIES[type].policy.actions, type).toContain('wait')
+    }
+  })
+})
+
+/* ================================================================
  * 6. COURBE DE DIFFICULTÉ
  * ================================================================ */
 
