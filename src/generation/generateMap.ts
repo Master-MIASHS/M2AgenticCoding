@@ -5,12 +5,22 @@ import { isMapFullyAccessible } from './grid';
 import { generateRandomMap } from './algorithms/random';
 
 /**
- * Les 4 niveaux nommés dans la proposition d'architecture du prof
- * (Facile, Moyen, Difficile, Aléatoire), un par algorithme de l'équipe.
- * "random" n'est pas un palier de difficulté au sens strict, mais a sa
- * place dans ce type au même titre que les autres (voir plan, section 3).
+ * Difficultés réellement disponibles aujourd'hui dans generateMap().
+ *
+ * Le projet en prévoit 4 au total (voir la proposition d'architecture et le
+ * plan de l'équipe, section 3) : Facile (automate cellulaire, Moustapha),
+ * Moyen (Prim, Omia), Difficile (DFS, Akil), Aléatoire (random, ce fichier).
+ * Mais seule "random" est câblée sur cette branche pour l'instant : les PR
+ * des trois autres algos sont encore ouvertes (#139 pour le DFS, #171 en
+ * brouillon pour l'automate cellulaire). Exposer un type plus large que ce
+ * qui est réellement branché donnerait un faux contrat public aux équipes
+ * qui consomment generateMap() — relevé en review par Ayoub sur la PR #114.
+ *
+ * Quand une PR d'algorithme est mergée sur main, ce type s'élargit d'une
+ * valeur et dispatch() gagne un cas de plus — un changement ciblé à chaque
+ * fois, pas une réécriture.
  */
-export type Difficulty = 'easy' | 'medium' | 'hard' | 'random';
+export type Difficulty = 'random';
 
 export interface GenerateMapOptions {
   width: number;
@@ -26,12 +36,6 @@ const MAX_RETRIES = 20;
 /**
  * Point d'entrée unique de la génération de cartes, celui que les autres
  * équipes appellent sans jamais savoir quel algorithme tourne derrière.
- *
- * v2 : dispatch réel selon `difficulty` (remplace la carte statique de la
- * v1). Pour l'instant seul "random" est branché (algorithms/random.ts) ;
- * "easy" (automate cellulaire, Moustapha), "medium" (Prim, Omia) et "hard"
- * (DFS, Akil) seront ajoutés au fur et à mesure que leurs PR arrivent —
- * un cas de plus dans dispatch(), rien d'autre à changer ici.
  *
  * generateMap() garantit lui-même l'accessibilité des spawns : même si un
  * algorithme venait à produire une carte invalide, on retire avec une
@@ -58,18 +62,21 @@ export function generateMap({ width, height, difficulty, seed }: GenerateMapOpti
   );
 }
 
+/**
+ * Filet de sécurité à l'exécution : même si le type Difficulty n'autorise
+ * que "random" aujourd'hui côté TypeScript, cette fonction reste défensive
+ * si une valeur invalide arrive quand même au runtime (JS non typé côté
+ * appelant, JSON, etc.) — elle échoue alors avec un message explicite
+ * plutôt que de laisser passer un comportement silencieusement incorrect.
+ */
 function dispatch(difficulty: Difficulty, opts: { width: number; height: number; rng: Rng }): GameMap {
   switch (difficulty) {
     case 'random':
       return generateRandomMap(opts);
 
-    // TODO(Moustapha): case 'easy' -> algorithms/cellularAutomata.ts
-    // TODO(Omia):      case 'medium' -> algorithms/prim.ts
-    // TODO(Akil):      case 'hard' -> algorithms/dfs.ts
-
     default:
       throw new Error(
-        `generateMap: difficulty="${difficulty}" pas encore branchée (en attente de la PR correspondante)`
+        `generateMap: difficulty="${String(difficulty)}" non reconnue ou pas encore branchée (en attente de la PR correspondante)`
       );
   }
 }
