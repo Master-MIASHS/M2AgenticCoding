@@ -8,8 +8,11 @@
   import { GameController } from '../controller/GameController'
   import { DEFAULT_TILE_SIZE } from '../render/renderers/gridPosition'
   import { GameScene } from '../render/scenes/GameScene'
+  import { createKeyboardInput } from '../render/input'
   import Hud from './Hud.svelte'
   import { sound } from './soundSettings.svelte'
+
+  const MOVE_REPEAT_MS = 160
 
   interface Props {
     map: GameMap
@@ -42,6 +45,8 @@
       gameState = state
     })
     controller.onGameOver((winnerId) => onGameOver?.(winnerId))
+    // Répétition activée : sans elle, garder une touche enfoncée n'avancerait que d'une case.
+    const stopInput = createKeyboardInput(controller, players.map((p) => p.id), { repeatMs: MOVE_REPEAT_MS })
 
     const scene = new GameScene()
     // Abonnement seulement une fois la scène créée : elle reçoit ensuite
@@ -81,6 +86,7 @@
 
     return () => {
       stopSoundSync()
+      stopInput()
       controller.destroy()
       game.destroy(true)
     }

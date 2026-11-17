@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import SoundControls from '../SoundControls.svelte'
 import { sound } from '../soundSettings.svelte'
+
+// Avant tout import du module testé, qui lit localStorage à son chargement.
+await vi.hoisted(async () => {
+  const { installMemoryStorage } = await import('./memoryStorage')
+  installMemoryStorage()
+})
 
 beforeEach(() => {
   localStorage.clear()

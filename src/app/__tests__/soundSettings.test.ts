@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// Avant tout import du module testé, qui lit localStorage à son chargement.
+await vi.hoisted(async () => {
+  const { installMemoryStorage } = await import('./memoryStorage')
+  installMemoryStorage()
+})
+
 const KEY = 'boom:sound'
 
 // L'état est lu dans localStorage au chargement du module : on le recharge à chaque test.
