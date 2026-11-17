@@ -35,10 +35,10 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     damage: 0.5,
     abilities: {},
   },
-  // Facile — traverse les murs destructibles
+  // Facile — traverse les murs destructibles. Vitesse 0.5 : valeur retenue par l'équipe Bots/IA (discussion #103).
   ghost: {
     enemyType: 'ghost',
-    speed: 1,
+    speed: 0.5,
     health: 1,
     damage: 1,
     abilities: { canPassDestructible: true },
