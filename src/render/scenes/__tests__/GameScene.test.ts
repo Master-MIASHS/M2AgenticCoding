@@ -86,6 +86,16 @@ vi.mock('../../renderers/ExplosionRenderer', () => ({
     destroy = otherRenderers.explosion.destroy
   },
 }))
+// #132 ajoutera ce renderer à GameScene. L'isoler dès maintenant évite que
+// son constructeur exige une scène complète lors de la combinaison des PR.
+// Il reste indépendant des assertions sur les renderers déjà présents.
+vi.mock('../../renderers/ItemRenderer', () => ({
+  preloadItemTexture: vi.fn(),
+  ItemRenderer: class {
+    render = vi.fn()
+    destroy = vi.fn()
+  },
+}))
 
 function makeState(): GameState {
   return createInitialState({
