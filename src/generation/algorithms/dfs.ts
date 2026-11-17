@@ -1,12 +1,12 @@
 import { TileType, type GameMap } from '../../../types/Map';
 import type { Position } from '../../../types/Position';
 import { createEmptyMap, findSpawnPoints, setTile } from '../grid';
-type RandomSource = () => number;
+import type { Rng } from '../rng';
 
 export interface DfsMapOptions {
   width: number;
   height: number;
-  rng?: RandomSource;
+  rng?: Rng;
 }
 
 const MIN_SIZE = 5;
@@ -33,7 +33,7 @@ function key(pos: Position): string {
   return `${pos.x},${pos.y}`;
 }
 
-function shuffledDirections(rng: RandomSource): Position[] {
+function shuffledDirections(rng: Rng): Position[] {
   const directions = [...DIRECTIONS];
 
   for (let i = directions.length - 1; i > 0; i--) {
