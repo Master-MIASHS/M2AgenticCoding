@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import App from '../App.svelte'
+
+vi.mock('../BomberGame.svelte', async () => ({
+  default: (await import('./stubs/BomberGameStub.svelte')).default,
+}))
 
 afterEach(cleanup)
 
@@ -28,12 +32,76 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByRole('heading', { name: 'Partie en cours' })).toBeTruthy()
   })
 
-  it('partie → lobby au clic sur « Fin de partie »', async () => {
+  async function playUntilGameOver(endButton: RegExp, { twoPlayers = false } = {}) {
+    render(App)
+    await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    if (twoPlayers) await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    await fireEvent.click(screen.getByRole('button', { name: endButton }))
+  }
+
+  it('partie → écran de victoire avec le gagnant', async () => {
+    await playUntilGameOver(/victoire de p1/)
+
+    expect(screen.getByRole('heading', { name: 'Victoire !' })).toBeTruthy()
+    expect(screen.getByText('p1')).toBeTruthy()
+  })
+
+  it('à deux, partie sans gagnant → écran d’égalité', async () => {
+    await playUntilGameOver(/égalité/, { twoPlayers: true })
+
+    expect(screen.getByRole('heading', { name: 'Égalité !' })).toBeTruthy()
+  })
+
+  it('seul, partie sans gagnant → écran de défaite', async () => {
+    await playUntilGameOver(/égalité/)
+
+    expect(screen.getByRole('heading', { name: 'Défaite…' })).toBeTruthy()
+  })
+
+  it('« Rejouer » relance une partie avec la même configuration', async () => {
+    render(App)
+    await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    await fireEvent.click(screen.getByRole('radio', { name: /Usine abandonnée/ }))
+    await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    await fireEvent.click(screen.getByRole('button', { name: /égalité/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Rejouer' }))
+
+    expect(screen.getByRole('heading', { name: 'Partie en cours' })).toBeTruthy()
+    // Même niveau (taille de carte) et même nombre de joueurs, sur une carte neuve.
+    expect(screen.getByTestId('map-size').textContent).toBe('13x11')
+    expect(screen.getByTestId('players').textContent).toBe('p1@1,1 p2@11,1')
+  })
+
+  it('« Changer de niveau » ramène au lobby, « Accueil » à l’accueil', async () => {
+    await playUntilGameOver(/victoire de p1/)
+    await fireEvent.click(screen.getByRole('button', { name: 'Changer de niveau' }))
+    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    await fireEvent.click(screen.getByRole('button', { name: /victoire de p1/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Accueil' }))
+    expect(screen.getByRole('heading', { name: 'BOOM!' })).toBeTruthy()
+  })
+
+  it('construit la carte et les joueurs à partir du choix du Lobby', async () => {
     render(App)
 
     await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    await fireEvent.click(screen.getByRole('radio', { name: /Usine abandonnée/ }))
+    await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
-    await fireEvent.click(screen.getByRole('button', { name: 'Fin de partie' }))
+
+    expect(screen.getByTestId('map-size').textContent).toBe('13x11')
+    expect(screen.getByTestId('players').textContent).toBe('p1@1,1 p2@11,1')
+  })
+
+  it('« Quitter la partie » ramène au lobby', async () => {
+    render(App)
+    await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Quitter la partie' }))
 
     expect(screen.getByRole('heading', { name: 'Lobby' })).toBeTruthy()
   })

@@ -1,5 +1,7 @@
 import Phaser from 'phaser'
 import type { GameState } from '../../../types/GameState'
+import { BombRenderer, preloadBombTexture } from '../renderers/BombRenderer'
+import { ExplosionRenderer, preloadExplosionTexture } from '../renderers/ExplosionRenderer'
 import {
   PLAYER_ASSET_PATH,
   PLAYER_TEXTURE_KEY,
@@ -10,6 +12,8 @@ export class GameScene extends Phaser.Scene {
   static readonly KEY = 'GameScene'
 
   private playerRenderer?: PlayerRenderer
+  private bombRenderer?: BombRenderer
+  private explosionRenderer?: ExplosionRenderer
   private gameState?: GameState
 
   constructor() {
@@ -20,27 +24,41 @@ export class GameScene extends Phaser.Scene {
     if (!this.textures.exists(PLAYER_TEXTURE_KEY)) {
       this.load.image(PLAYER_TEXTURE_KEY, PLAYER_ASSET_PATH)
     }
+
+    preloadBombTexture(this)
+    preloadExplosionTexture(this)
   }
 
   create(): void {
     this.playerRenderer = new PlayerRenderer(this)
+    this.bombRenderer = new BombRenderer(this)
+    this.explosionRenderer = new ExplosionRenderer(this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this)
   }
 
   update(): void {
     if (this.gameState) {
       this.playerRenderer?.render(this.gameState)
+      this.bombRenderer?.render(this.gameState)
+      this.explosionRenderer?.render(this.gameState)
     }
   }
 
   /** Called by the GameController when a new read-only state is available. */
   setGameState(gameState: GameState): void {
     this.gameState = gameState
+    // Une explosion ne reste dans l'état que pendant un tick : on la transmet dès
+    // réception, pour ne pas la manquer si plusieurs états arrivent entre deux frames.
+    this.explosionRenderer?.render(gameState)
   }
 
   private shutdown(): void {
     this.playerRenderer?.destroy()
     this.playerRenderer = undefined
+    this.bombRenderer?.destroy()
+    this.bombRenderer = undefined
+    this.explosionRenderer?.destroy()
+    this.explosionRenderer = undefined
     this.gameState = undefined
   }
 }
