@@ -31,15 +31,12 @@ const FLICKER_INTERVAL_MS = 100
 /** Au-dessus des bombes, sous les joueurs. */
 const DEFAULT_DEPTH = 6
 
-/** Champs de types/Explosion.ts lus par le rendu, et les cases touchées si elles sont fournies. */
-export type RenderableExplosion = Readonly<Pick<Explosion, 'id' | 'position' | 'range'>> & {
-  /**
-   * Cases réellement touchées, centre inclus, si le Core les fournit un jour
-   * (champ proposé, absent de types/Explosion.ts). À défaut, elles sont obtenues
-   * par `resolveCells`.
-   */
-  readonly cells?: readonly Position[]
-}
+/**
+ * Champs de types/Explosion.ts lus par le rendu, en lecture seule. `cells`, quand
+ * le Core le renseigne, donne directement les cases touchées ; à défaut, elles sont
+ * obtenues par `resolveCells`.
+ */
+export type RenderableExplosion = Readonly<Pick<Explosion, 'id' | 'position' | 'range' | 'cells'>>
 
 /** Partie de l'état lue par l'ExplosionRenderer : un GameState complet convient tel quel. */
 export interface ExplosionRenderState {

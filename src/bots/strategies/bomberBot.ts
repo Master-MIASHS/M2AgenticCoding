@@ -5,11 +5,15 @@
 // à implémenter (par Bots, Characters, Core ou Bombs/Objects selon le périmètre).
 // Aucune dépendance Phaser / Svelte.
 
-// TODO: remplacer par les imports de `types/` quand Core/Rules aura figé les interfaces.
-type Position = { x: number; y: number }
-type Direction = 'up' | 'down' | 'left' | 'right'
-type GameState = unknown
-type PlayerRef = { id: string; position: Position }
+// Types issus du contrat partagé : plus rien n'est redéfini ici.
+// `GameState` était `unknown`, ce qui privait les dépendances ci-dessous
+// de tout typage ; c'est désormais la vue bots de l'état du jeu.
+import type { BotGameState, BotPlayerRef } from '../../../types/BotStrategy'
+import type { Direction } from '../../../types/Direction'
+import type { Position } from '../../../types/Position'
+
+type GameState = BotGameState
+type PlayerRef = BotPlayerRef
 
 // ─── Fiche de l'ennemi (tableau "Les 6 ennemis sélectionnés") ────────────────
 
