@@ -109,11 +109,15 @@ boom/
 │   │   ├── enemyConfig.ts
 │   │   └── __tests__/
 │   ├── bots/                                 # BOTS / AI — zéro dépendance Phaser
-│   │   ├── strategies/
-│   │   │   ├── randomBot.ts
-│   │   │   ├── safeBot.ts
-│   │   │   ├── aggressiveBot.ts
-│   │   │   └── strategicBot.ts
+│   │   ├── strategies/                          # une stratégie par ennemi, voir types/BotStrategy.ts
+│   │   │   ├── GhostBot.ts
+│   │   │   ├── trackerBot.ts
+│   │   │   ├── bomberBot.ts
+│   │   │   ├── sprinterBot.ts
+│   │   │   ├── gardienBot.ts
+│   │   │   └── slimeBot.ts
+│   │   ├── registry.ts                          # type d'ennemi → stratégie ; dit aussi lesquels ne sont pas encore branchés
+│   │   ├── shared.ts                            # géométrie de grille et lecture d'état, communes aux stratégies
 │   │   └── __tests__/
 │   ├── objects/                              # BOMBS / OBJECTS
 │   │   ├── bomb.ts                             # { id, ownerId, position, range, timer }
@@ -164,7 +168,7 @@ boom/
 
 Total indicatif : ~21–22 personnes pour ces 7 équipes — à ajuster légèrement pour tomber sur l'effectif réel de la classe.
 
-> **Option à trancher en équipe** : séparer les **Bots/IA** de Characters en une 8ᵉ équipe dédiée est envisageable si l'objectif pédagogique inclut l'agentique (plusieurs stratégies : `RandomBot`, `SafeBot`, `AggressiveBot`, `StrategicBot`, voire un `LLMBot`). L'interface `BotStrategy` ci-dessus rend ce découpage possible sans rien changer ailleurs si vous décidez de l'adopter.
+> **Option à trancher en équipe** : séparer les **Bots/IA** de Characters en une 8ᵉ équipe dédiée est envisageable si l'objectif pédagogique inclut l'agentique (plusieurs stratégies : `GhostBot`, `trackerBot`, `bomberBot`, `sprinterBot`, `gardienBot`, `slimeBot`, voire un `LLMBot`). L'interface `BotStrategy` ci-dessus rend ce découpage possible sans rien changer ailleurs si vous décidez de l'adopter.
 
 ## Règles de collaboration (toujours valables)
 
