@@ -12,6 +12,7 @@
 </script>
 
 <main class="screen gameover">
+  <p class="gameover__icon" aria-hidden="true">{winnerId === null ? '💥' : '🏆'}</p>
   <p class="gameover__eyebrow">Fin de partie</p>
   {#if winnerId === null}
     <h1 class="gameover__title gameover__title--draw">Égalité !</h1>
@@ -32,6 +33,20 @@
 </main>
 
 <style>
+  .gameover__icon {
+    margin: 0;
+    font-size: 3.5rem;
+    line-height: 1;
+    animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  @keyframes pop {
+    from {
+      transform: scale(0.3);
+      opacity: 0;
+    }
+  }
+
   .gameover__eyebrow {
     margin: 0;
     text-transform: uppercase;
