@@ -45,6 +45,8 @@
  */
 
 import type { Bomber, BomberDeps } from './bomberBot'
+import type { BotGameState } from '../../../types/BotStrategy'
+import type { Position } from '../../../types/Position'
 import {
   createAdaptiveMemory,
   observePlayer,
@@ -53,10 +55,9 @@ import {
   type AdaptiveMemory,
 } from './adaptive/observation'
 
-// Mêmes types locaux que bomberBot.ts (qui ne les exporte pas).
-// TODO: remplacer par les imports de `types/` quand Core/Rules aura figé les interfaces.
-type Position = { x: number; y: number }
-type GameState = unknown
+// Mêmes types que bomberBot.ts (qui ne les exporte pas) : la vue
+// bots partagée de l'état du jeu (types/BotStrategy.ts).
+type GameState = BotGameState
 
 /* ============================================================
  * 1. CONSTANTES DE COMPORTEMENT

@@ -50,17 +50,18 @@
  */
 
 import type { Sprinter, SprinterDeps } from './sprinterBot'
+import type { BotGameState } from '../../../types/BotStrategy'
+import type { Direction } from '../../../types/Direction'
+import type { Position } from '../../../types/Position'
 import {
   createAdaptiveMemory,
   observePlayer,
   type AdaptiveMemory,
 } from './adaptive/observation'
 
-// Mêmes types locaux que sprinterBot.ts (qui ne les exporte pas).
-// TODO: remplacer par les imports de `types/` quand Core/Rules aura figé les interfaces.
-type Position = { x: number; y: number }
-type Direction = 'up' | 'down' | 'left' | 'right'
-type GameState = unknown
+// Mêmes types que sprinterBot.ts (qui ne les exporte pas) : la vue
+// bots partagée de l'état du jeu (types/BotStrategy.ts).
+type GameState = BotGameState
 
 /* ============================================================
  * 1. CONSTANTES DE COMPORTEMENT

@@ -40,8 +40,8 @@
  * Aucune dépendance Phaser / Svelte.
  */
 
+import type { BotStrategy } from '../../../types/BotStrategy'
 import type {
-  BotStrategy,
   Direction,
   GameState,
   Monster,
