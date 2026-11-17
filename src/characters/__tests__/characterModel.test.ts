@@ -57,6 +57,10 @@ describe('applyDamage', () => {
     const dead = applyDamage(createCharacter(player, 1), 1);
     expect(applyDamage(dead, 1)).toBe(dead);
   });
+
+  it('rejette des dégâts NaN au lieu de corrompre la vie', () => {
+    expect(() => applyDamage(createCharacter(player, 3), Number.NaN)).toThrow();
+  });
 });
 
 describe('applyEffect', () => {
@@ -112,5 +116,19 @@ describe('applyEffect', () => {
     const c = createCharacter(player, 1);
     applyEffect(c, { stat: 'speed', value: 1 });
     expect(c.speed).toBe(1);
+  });
+
+  it('tue le personnage quand un effet de vie négatif le ramène à 0 PV', () => {
+    const c = applyEffect(createCharacter(player, 3), { stat: 'health', value: -5 });
+    expect(c.health).toBe(0);
+    expect(c.alive).toBe(false);
+  });
+
+  it('ne fait pas descendre la vitesse sous 0', () => {
+    expect(applyEffect(createCharacter(player, 1), { stat: 'speed', value: -5 }).speed).toBe(0);
+  });
+
+  it('rejette une valeur numérique NaN', () => {
+    expect(() => applyEffect(createCharacter(player, 1), { stat: 'speed', value: Number.NaN })).toThrow();
   });
 });

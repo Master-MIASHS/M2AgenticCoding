@@ -28,8 +28,12 @@ export function createCharacter(player: Player, maxHealth: number): Character {
  * Inflige `amount` dégâts au personnage et retourne le personnage mis à jour.
  * La vie ne descend pas sous 0 ; à 0 PV le personnage meurt.
  * Retourne le personnage inchangé s'il est déjà mort ou si `amount <= 0`.
+ * Lève une erreur si `amount` est NaN.
  */
 export function applyDamage(character: Character, amount: number): Character {
+  if (Number.isNaN(amount)) {
+    throw new Error('applyDamage: dégâts invalides (NaN)');
+  }
   if (!character.alive || amount <= 0) {
     return character;
   }
@@ -38,7 +42,7 @@ export function applyDamage(character: Character, amount: number): Character {
 }
 
 function asNumber(effect: Effect): number {
-  if (typeof effect.value !== 'number') {
+  if (typeof effect.value !== 'number' || !Number.isFinite(effect.value)) {
     throw new Error(`applyEffect: valeur invalide pour "${effect.stat}" (${String(effect.value)})`);
   }
   return effect.value;
@@ -48,7 +52,8 @@ function asNumber(effect: Effect): number {
  * Applique un effet (boost, soin...) au personnage et retourne le personnage
  * mis à jour. Les stats numériques (`speed`, `bombCapacity`, `bombRange`,
  * `shield`, `health`) s'ajoutent à la valeur courante ; `health` reste borné
- * entre 0 et `maxHealth`, les autres stats ne descendent pas sous 0.
+ * entre 0 et `maxHealth` (à 0 PV le personnage meurt, comme avec `applyDamage`),
+ * les autres stats ne descendent pas sous 0.
  * `ability` débloque la capacité nommée par `effect.value` (ex. `'canKickBombs'`).
  * `duration` n'est pas géré ici : l'expiration des effets temporaires est à la
  * charge de l'appelant. Retourne le personnage inchangé s'il est mort.
@@ -61,10 +66,10 @@ export function applyEffect(character: Character, effect: Effect): Character {
   switch (effect.stat) {
     case 'health': {
       const health = Math.min(character.maxHealth, Math.max(0, character.health + asNumber(effect)));
-      return { ...character, health };
+      return { ...character, health, alive: health > 0 };
     }
     case 'speed':
-      return { ...character, speed: character.speed + asNumber(effect) };
+      return { ...character, speed: Math.max(0, character.speed + asNumber(effect)) };
     case 'bombCapacity':
       return { ...character, bombCapacity: Math.max(0, (character.bombCapacity ?? 0) + asNumber(effect)) };
     case 'bombRange':
