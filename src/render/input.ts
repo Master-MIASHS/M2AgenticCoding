@@ -7,28 +7,35 @@ export interface InputTarget {
   placeBomb(playerId: string): void
 }
 
-interface KeyBinding {
+export interface KeyBinding {
   directions: Record<string, Direction>
   bomb: string
 }
 
 // `event.code` désigne la position physique : KeyW/KeyA = Z/Q sur un clavier AZERTY.
-export const KEY_BINDINGS: readonly KeyBinding[] = [
+export const DEFAULT_KEY_BINDINGS: readonly KeyBinding[] = [
   { directions: { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' }, bomb: 'Space' },
   { directions: { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }, bomb: 'Enter' },
 ]
 
-/** Délai entre deux cases quand une direction reste enfoncée. */
-export const MOVE_REPEAT_MS = 160
+export interface KeyboardInputOptions {
+  /** Un jeu de touches par joueur, dans l'ordre de `playerIds`. */
+  bindings?: readonly KeyBinding[]
+  /**
+   * Délai entre deux cases quand une direction reste enfoncée.
+   * `null` (défaut) : une case par appui, sans répétition.
+   */
+  repeatMs?: number | null
+}
 
 interface Action {
   playerId: string
   direction?: Direction
 }
 
-function buildKeyMap(playerIds: readonly string[]): Map<string, Action> {
+function buildKeyMap(playerIds: readonly string[], bindings: readonly KeyBinding[]): Map<string, Action> {
   const keys = new Map<string, Action>()
-  KEY_BINDINGS.forEach((binding, index) => {
+  bindings.forEach((binding, index) => {
     // Seul en jeu : les deux jeux de touches pilotent le joueur 1.
     const playerId = playerIds.length === 1 ? playerIds[0] : playerIds[index]
     if (!playerId) return
@@ -38,19 +45,26 @@ function buildKeyMap(playerIds: readonly string[]): Map<string, Action> {
   return keys
 }
 
-// Le curseur de volume garde ses flèches ; partout ailleurs (boutons compris),
-// les touches de jeu servent au jeu et n'activent pas l'élément focalisé.
-function isTextOrRangeInput(target: EventTarget | null): boolean {
-  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
+
+// Un champ texte garde toutes ses touches, un curseur (volume) seulement ses
+// flèches : ZQSD et Espace restent au jeu après un réglage du volume. Partout
+// ailleurs (boutons compris), les touches de jeu n'activent pas l'élément focalisé.
+function belongsToFocusedField(event: KeyboardEvent): boolean {
+  const target = event.target
+  if (target instanceof HTMLTextAreaElement) return true
+  if (!(target instanceof HTMLInputElement)) return false
+  return target.type === 'range' ? ARROW_KEYS.has(event.code) : true
 }
 
 /** Écoute le clavier et renvoie la fonction qui arrête l'écoute. */
 export function createKeyboardInput(
   target: InputTarget,
   playerIds: readonly string[],
+  { bindings = DEFAULT_KEY_BINDINGS, repeatMs = null }: KeyboardInputOptions = {},
   eventTarget: Window = window,
 ): () => void {
-  const keys = buildKeyMap(playerIds)
+  const keys = buildKeyMap(playerIds, bindings)
   // Par joueur : touches de direction enfoncées, la plus récente en dernier.
   const held = new Map<string, string[]>()
   const timers = new Map<string, ReturnType<typeof setInterval>>()
@@ -67,7 +81,7 @@ export function createKeyboardInput(
 
   const onKeyDown = (event: KeyboardEvent) => {
     const action = keys.get(event.code)
-    if (!action || isTextOrRangeInput(event.target)) return
+    if (!action || belongsToFocusedField(event)) return
     event.preventDefault()
     if (event.repeat) return
 
@@ -79,12 +93,13 @@ export function createKeyboardInput(
     held.set(action.playerId, [...pressed, event.code])
     target.movePlayer(action.playerId, action.direction)
     stopRepeat(action.playerId)
+    if (repeatMs === null) return
     timers.set(
       action.playerId,
       setInterval(() => {
         const direction = currentDirection(action.playerId)
         if (direction) target.movePlayer(action.playerId, direction)
-      }, MOVE_REPEAT_MS),
+      }, repeatMs),
     )
   }
 

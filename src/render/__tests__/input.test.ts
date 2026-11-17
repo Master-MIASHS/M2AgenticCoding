@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createKeyboardInput, MOVE_REPEAT_MS } from '../input'
+import { createKeyboardInput, type KeyBinding } from '../input'
+
+const REPEAT = { repeatMs: 160 }
+const MOVE_REPEAT_MS = REPEAT.repeatMs
 
 function press(code: string, init: KeyboardEventInit = {}, target: EventTarget = window) {
   const event = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...init })
@@ -43,8 +46,16 @@ describe('createKeyboardInput', () => {
     expect(target.placeBomb).toHaveBeenCalledWith('p1')
   })
 
-  it('une direction maintenue avance d’une case à intervalle régulier, puis s’arrête au relâchement', () => {
+  it('par défaut, une case par appui, sans répétition', () => {
     stop = createKeyboardInput(target, ['p1', 'p2'])
+    press('KeyD')
+    vi.advanceTimersByTime(1000)
+
+    expect(target.movePlayer).toHaveBeenCalledTimes(1)
+  })
+
+  it('avec répétition, une direction maintenue avance à intervalle régulier, puis s’arrête au relâchement', () => {
+    stop = createKeyboardInput(target, ['p1', 'p2'], REPEAT)
     press('KeyD')
     press('KeyD', { repeat: true })
     vi.advanceTimersByTime(MOVE_REPEAT_MS * 3)
@@ -55,7 +66,7 @@ describe('createKeyboardInput', () => {
   })
 
   it('reprend la direction encore enfoncée quand on relâche la plus récente', () => {
-    stop = createKeyboardInput(target, ['p1', 'p2'])
+    stop = createKeyboardInput(target, ['p1', 'p2'], REPEAT)
     press('KeyW')
     press('KeyD')
     release('KeyD')
@@ -92,7 +103,7 @@ describe('createKeyboardInput', () => {
   })
 
   it('arrête le déplacement continu quand la fenêtre perd le focus', () => {
-    stop = createKeyboardInput(target, ['p1', 'p2'])
+    stop = createKeyboardInput(target, ['p1', 'p2'], REPEAT)
     press('KeyS')
     window.dispatchEvent(new Event('blur'))
     target.movePlayer.mockClear()
@@ -100,4 +111,44 @@ describe('createKeyboardInput', () => {
 
     expect(target.movePlayer).not.toHaveBeenCalled()
   })
+
+  it('curseur de volume focalisé : ses flèches lui restent, ZQSD et Espace vont au jeu', () => {
+    stop = createKeyboardInput(target, ['p1', 'p2'])
+    const slider = document.createElement('input')
+    slider.type = 'range'
+    document.body.append(slider)
+
+    const arrow = press('ArrowLeft', {}, slider)
+    const z = press('KeyW', {}, slider)
+    const space = press('Space', {}, slider)
+    slider.remove()
+
+    expect(arrow.defaultPrevented).toBe(false)
+    expect(z.defaultPrevented).toBe(true)
+    expect(space.defaultPrevented).toBe(true)
+    expect(target.movePlayer.mock.calls).toEqual([['p1', 'up']])
+    expect(target.placeBomb.mock.calls).toEqual([['p1']])
+  })
+
+  it('un champ texte garde toutes ses touches', () => {
+    stop = createKeyboardInput(target, ['p1', 'p2'])
+    const field = document.createElement('input')
+    document.body.append(field)
+    press('KeyW', {}, field)
+    press('Space', {}, field)
+    field.remove()
+
+    expect(target.movePlayer).not.toHaveBeenCalled()
+    expect(target.placeBomb).not.toHaveBeenCalled()
+  })
+
+  it('accepte des touches personnalisées', () => {
+    const bindings: KeyBinding[] = [{ directions: { KeyI: 'up' }, bomb: 'KeyO' }]
+    stop = createKeyboardInput(target, ['p1'], { bindings })
+    press('KeyI'); press('KeyO'); press('KeyW')
+
+    expect(target.movePlayer.mock.calls).toEqual([['p1', 'up']])
+    expect(target.placeBomb.mock.calls).toEqual([['p1']])
+  })
 })
+
