@@ -9,6 +9,7 @@
   import { DEFAULT_TILE_SIZE } from '../render/renderers/gridPosition'
   import { GameScene } from '../render/scenes/GameScene'
   import Hud from './Hud.svelte'
+  import { sound } from './soundSettings.svelte'
 
   interface Props {
     map: GameMap
@@ -60,6 +61,14 @@
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     })
 
+    // Le son global de Phaser suit les réglages du joueur (SoundControls), y compris en cours de partie.
+    const stopSoundSync = $effect.root(() => {
+      $effect(() => {
+        game.sound.volume = sound.volume
+        game.sound.mute = sound.muted
+      })
+    })
+
     // `scene.events` n'existe qu'une fois la scène initialisée par le
     // SceneManager, qui le fait lui-même sur READY (abonné avant nous).
     game.events.once(Phaser.Core.Events.READY, () => {
@@ -71,6 +80,7 @@
     })
 
     return () => {
+      stopSoundSync()
       controller.destroy()
       game.destroy(true)
     }
