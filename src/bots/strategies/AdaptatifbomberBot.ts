@@ -16,9 +16,10 @@
  * Adaptations :
  *   B1 — Bombe anticipée : si le joueur fuit en ligne droite
  *        (predictable, via l'observation partagée), le Bomber pose
- *        sa bombe quand la position PRÉDITE du joueur (BOMB_LEAD
- *        cases devant) serait touchée, pas seulement sa position
- *        actuelle — il coupe la fuite au lieu de la subir.
+ *        sa bombe quand la position PRÉDITE du joueur serait touchée
+ *        — lead proportionnel à la vitesse mesurée, horizon 2 ticks
+ *        (sa bombe a une mèche) — pas seulement sa position
+ *        actuelle : il coupe la fuite au lieu de la subir.
  *   B2 — Joueur campé : un joueur immobile est une cible garantie,
  *        inutile de le harceler. Dès qu'il est à portée de bombe,
  *        le Bomber STOPPE son approche et laisse la bombe posée
@@ -47,6 +48,7 @@ import type { Bomber, BomberDeps } from './bomberBot'
 import {
   createAdaptiveMemory,
   observePlayer,
+  predictLead,
   predictPosition,
   type AdaptiveMemory,
 } from './adaptive/observation'
@@ -60,8 +62,6 @@ type GameState = unknown
  * 1. CONSTANTES DE COMPORTEMENT
  * ============================================================ */
 
-/** Anticipation (en cases) pour viser un joueur fuyard prévisible (B1). */
-const BOMB_LEAD = 2
 /** Temps de partie (s) après lequel le Bomber n'évite plus ses bombes (B3). */
 const RAMP_SECONDS = 60
 
@@ -142,11 +142,12 @@ export function updateAdaptiveBomber(
       )
 
       // B1 : viser la position prédite pour la bombe (le joueur
-      // prévisible fuit en ligne droite : on coupe sa trajectoire).
+      // prévisible fuit en ligne droite : on coupe sa trajectoire ;
+      // lead ∝ vitesse mesurée, horizon 2 ticks : mèche de la bombe).
       const bombTarget = predictPosition(
         target.position,
         obs.dominantDirection,
-        obs.predictable ? BOMB_LEAD : 0,
+        predictLead(obs, 2),
       )
 
       if (tryPlaceAdaptiveBomb(bomber, state, bombTarget, deps)) {

@@ -23,8 +23,9 @@
  *            de foncer de loin ;
  *          - sinon → comportement de base (boost 1.5 sous 4).
  *   T2 — Vise la prédiction : si le joueur fuit en ligne droite
- *        (predictable), le BFS vise sa position PRÉDITE
- *        (PREDICT_LEAD case devant) au lieu de sa position actuelle.
+ *        (predictable), le BFS vise sa position PRÉDITE — lead
+ *        proportionnel à la vitesse mesurée, horizon 1 tick
+ *        (le traqueur est rapide) — au lieu de sa position actuelle.
  *   T3 — Jamais d'attente : si le joueur est injoignable par BFS
  *        (couloir bloqué), le Tracker prend le meilleur pas glouton
  *        qui le rapproche au lieu d'attendre — il se positionne et
@@ -51,6 +52,7 @@ import {
   createAdaptiveMemory,
   manhattan,
   observePlayer,
+  predictLead,
   predictPosition,
   FAST_PLAYER_SPEED,
   type AdaptiveMemory,
@@ -89,9 +91,6 @@ const BOOST_THRESHOLD_SLOW = 2
 
 /** Vitesse (cases/tick) sous laquelle le joueur est considéré « lent ». */
 const SLOW_PLAYER_SPEED = 0.25
-
-/** Anticipation (en cases) pour viser un joueur fuyard prévisible (T2). */
-const PREDICT_LEAD = 1
 
 /* ============================================================
  * 3. BRAIN (mémoire privée du traqueur)
@@ -260,12 +259,9 @@ export function decideAdaptiveTrackerAction(
   const speed = adaptiveBoostSpeed(obs, dist)
 
   // T2 : viser la position prédite si le joueur fuit en ligne droite
-  // (et que la visée n'est pas sortie de la carte).
-  const predicted = predictPosition(
-    target,
-    obs.dominantDirection,
-    obs.predictable ? PREDICT_LEAD : 0,
-  )
+  // (lead ∝ vitesse mesurée, horizon 1 tick : le traqueur est
+  // rapide), et que la visée n'est pas sortie de la carte.
+  const predicted = predictPosition(target, obs.dominantDirection, predictLead(obs))
   const aim = isInsideMap(state.map, predicted) ? predicted : target
 
   const step = findTrackerPathDirection(state.map, monster.position, aim)

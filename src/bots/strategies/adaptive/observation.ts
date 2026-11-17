@@ -35,8 +35,18 @@ export const HISTORY_WINDOW = 12
  */
 export const FAST_PLAYER_SPEED = 0.75
 
-/** Un joueur ne peut pas légitimement bouger de plus de 3 cases en un tick. */
-const MAX_JUMP = 3
+/**
+ * Déplacement maximal (en cases) qu'un joueur peut légitimement
+ * effectuer entre deux ticks. Un saut au-delà est une «
+ * téléportation » (respawn, changement de joueur observé) : la
+ * fenêtre est vidée pour que le saut ne pollue pas la vitesse.
+ *
+ * ⚠️ Hypothèse : le joueur ne se déplace pas de plus de ~7 cases par
+ * tick, même en maintenant une touche enfoncée (déplacement de
+ * plusieurs cases/tick). À valider / ajuster avec la vitesse réelle
+ * du joueur (Characters).
+ */
+const MAX_JUMP = 8
 
 /** Snapshot du comportement estimé du joueur observé. */
 export interface PlayerObservation {
@@ -194,4 +204,29 @@ export function predictPosition(
   if (dir === null || lead <= 0) return { ...pos }
   const v = DIR_VECTORS[dir]
   return { x: pos.x + v.x * lead, y: pos.y + v.y * lead }
+}
+
+/**
+ * Lead de prédiction (en cases) recommandé à partir de l'observation.
+ *
+ * Le lead est proportionnel à la VITESSE MESURÉE du joueur : un
+ * joueur qui maintient une touche enfoncée parcourt 2-3 cases/tick,
+ * un joueur qui clique parcourt ~1 — un lead fixe (1-2 cases)
+ * sous-visait systématiquement le joueur rapide et l'interception
+ * touchait la trajectoire déjà quittée.
+ *
+ * @param obs           Observation (lead 0 si le joueur n'est pas prévisible).
+ * @param reactionTicks Horizon d'anticipation en ticks : 1 pour un
+ *                      ennemi rapide, 2 pour un ennemi lent ou une
+ *                      action différée (ex. Bomber : sa bombe a une mèche).
+ * @param maxLead       Plafond pour garder la visée près du joueur (et sur la carte).
+ */
+export function predictLead(
+  obs: PlayerObservation,
+  reactionTicks = 1,
+  maxLead = 6,
+): number {
+  if (!obs.predictable) return 0
+  const lead = Math.round(obs.speed * reactionTicks)
+  return Math.min(maxLead, Math.max(1, lead))
 }

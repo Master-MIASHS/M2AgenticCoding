@@ -15,9 +15,10 @@
  *        à moins de AGGRO_RANGE (6 cases, distance de Manhattan).
  *        Au-delà, il déambule comme le slime de base.
  *   A2 — Comportement du joueur : si le joueur fuit en ligne droite
- *        (predictable, vitesse ≥ FAST_PLAYER_SPEED), le slime vise sa
- *        position prédite (LEAD_TILES devant) ; sinon sa position
- *        actuelle.
+ *        (predictable), le slime vise sa position PRÉDITE — le lead
+ *        est proportionnel à la vitesse mesurée (predictLead) : ça
+ *        fonctionne que le joueur clique (1 case/tick) ou maintienne
+ *        une touche (2-3 cases/tick). Sinon : position actuelle.
  *   A3 — Environnement : si aucune direction franchissable ne le
  *        rapproche du joueur (murs tout autour), le slime garde sa
  *        direction actuelle au lieu de buter contre le mur.
@@ -41,15 +42,13 @@ import {
   createAdaptiveMemory,
   manhattan,
   observePlayer,
+  predictLead,
   predictPosition,
-  FAST_PLAYER_SPEED,
   type AdaptiveMemory,
 } from './adaptive/observation'
 
 /** Portée (cases, distance de Manhattan) dans laquelle le slime réagit au joueur. */
 const AGGRO_RANGE = 6
-/** Anticipation (en cases) pour viser un joueur fuyard prévisible. */
-const LEAD_TILES = 1
 
 /** Le joueur observé (du point de vue du slime). */
 export interface AdaptiveSlimePlayer {
@@ -123,11 +122,13 @@ export function decideAdaptiveSlimeAction(
 
   const obs = observePlayer(state.brain.player, player, state.position)
 
-  // A2 : viser la position prédite si le joueur fuit en ligne droite.
-  const target =
-    obs.predictable && obs.speed >= FAST_PLAYER_SPEED
-      ? predictPosition(player, obs.dominantDirection, LEAD_TILES)
-      : player
+  // A2 : viser la position prédite si le joueur fuit en ligne droite
+  // (lead ∝ vitesse mesurée — touche cliquée ou maintenue).
+  const target = predictPosition(
+    player,
+    obs.dominantDirection,
+    predictLead(obs),
+  )
 
   const dx = target.x - state.position.x
   const dy = target.y - state.position.y

@@ -15,7 +15,8 @@
  * Adaptations :
  *   G1 — Interception : si le joueur fuit en ligne droite
  *        (predictable, via l'observation partagée), le fantôme vise
- *        sa position PRÉDITE (INTERCEPT_LEAD cases devant) au lieu
+ *        sa position PRÉDITE — lead proportionnel à la vitesse
+ *        mesurée, horizon 2 ticks (le fantôme est lent) — au lieu
  *        de sa position actuelle.
  *   G2 — Repli BFS : si le pas glouton ne rapproche plus de la
  *        visée depuis BLOCKED_TICKS_FOR_BFS ticks consécutifs (mur
@@ -53,12 +54,11 @@ import {
   createAdaptiveMemory,
   manhattan,
   observePlayer,
+  predictLead,
   predictPosition,
   type AdaptiveMemory,
 } from './adaptive/observation'
 
-/** Anticipation (en cases) pour intercepter un joueur fuyard prévisible. */
-const INTERCEPT_LEAD = 2
 /** Ticks consécutifs sans progrès du glouton avant de basculer en BFS. */
 const BLOCKED_TICKS_FOR_BFS = 5
 
@@ -206,13 +206,10 @@ export function decideAdaptiveGhostAction(
     return { monsterId, direction: random.dir }
   }
 
-  // G1 : viser la position prédite si le joueur fuit en ligne droite.
+  // G1 : viser la position prédite si le joueur fuit en ligne droite
+  // (lead ∝ vitesse mesurée, horizon 2 ticks : le fantôme est lent).
   const obs = observePlayer(brain.player, target, monster.position)
-  const aim = predictPosition(
-    target,
-    obs.dominantDirection,
-    obs.predictable ? INTERCEPT_LEAD : 0,
-  )
+  const aim = predictPosition(target, obs.dominantDirection, predictLead(obs, 2))
 
   // Glouton : la case franchissable qui rapproche le plus de la visée
   // (premier candidat gagne les égalités, comme la base).
