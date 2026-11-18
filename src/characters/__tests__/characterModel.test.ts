@@ -22,6 +22,12 @@ describe('createCharacter', () => {
   it('démarre à 0 PV si le joueur est déjà mort', () => {
     expect(createCharacter({ ...player, alive: false }, 3).health).toBe(0);
   });
+
+  it('rejette un maxHealth nul, négatif ou non fini', () => {
+    for (const maxHealth of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => createCharacter(player, maxHealth)).toThrow();
+    }
+  });
 });
 
 describe('applyDamage', () => {
@@ -61,6 +67,12 @@ describe('applyDamage', () => {
   it('rejette des dégâts NaN au lieu de corrompre la vie', () => {
     expect(() => applyDamage(createCharacter(player, 3), Number.NaN)).toThrow();
   });
+
+  it('tue le personnage avec des dégâts infinis', () => {
+    const c = applyDamage(createCharacter(player, 3), Number.POSITIVE_INFINITY);
+    expect(c.health).toBe(0);
+    expect(c.alive).toBe(false);
+  });
 });
 
 describe('applyEffect', () => {
@@ -89,6 +101,16 @@ describe('applyEffect', () => {
     const shielded = applyEffect(c, { stat: 'shield', value: 2 });
     expect(shielded.shield).toBe(2);
     expect(applyEffect(shielded, { stat: 'shield', value: -5 }).shield).toBe(0);
+  });
+
+  it('ne fait jamais descendre bombCapacity sous 0', () => {
+    const c = applyEffect(createCharacter(player, 1), { stat: 'bombCapacity', value: 2 });
+    expect(applyEffect(c, { stat: 'bombCapacity', value: -5 }).bombCapacity).toBe(0);
+  });
+
+  it('ne fait jamais descendre bombRange sous 0', () => {
+    const c = applyEffect(createCharacter(player, 1), { stat: 'bombRange', value: 2 });
+    expect(applyEffect(c, { stat: 'bombRange', value: -5 }).bombRange).toBe(0);
   });
 
   it('débloque une capacité nommée sans toucher aux autres', () => {

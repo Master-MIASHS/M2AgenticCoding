@@ -19,14 +19,19 @@ export interface Character extends Player {
 /**
  * Crée un personnage à partir d'un joueur, avec sa vie au maximum.
  * Un personnage mort (`alive: false`) démarre à 0 PV.
+ * Lève une erreur si `maxHealth` n'est pas un nombre fini strictement positif.
  */
 export function createCharacter(player: Player, maxHealth: number): Character {
+  if (!Number.isFinite(maxHealth) || maxHealth <= 0) {
+    throw new Error(`createCharacter: maxHealth invalide (${maxHealth})`);
+  }
   return { ...player, health: player.alive ? maxHealth : 0, maxHealth };
 }
 
 /**
  * Inflige `amount` dégâts au personnage et retourne le personnage mis à jour.
  * La vie ne descend pas sous 0 ; à 0 PV le personnage meurt.
+ * Des dégâts `Infinity` tuent donc le personnage quelle que soit sa vie.
  * Retourne le personnage inchangé s'il est déjà mort ou si `amount <= 0`.
  * Lève une erreur si `amount` est NaN.
  */
