@@ -22,7 +22,7 @@ Déclenche-toi quand on te demande de documenter, décrire ou lister les items/b
 
 - **Rendering** : quels `itemType`/`BoostType` existent, donc combien de sprites/icônes il faut (un par type de boost + le cœur), et sur quelle case l'item apparaît (`position`).
 - **Characters** : quel `Effect` (stat, valeur, durée) chaque item applique au ramassage, pour vérifier que `characterModel.applyEffect` sait le traiter.
-- **Core/Rules** : le contrat de `pickUpItem(item, target, applyEffect)` — détection par position exacte, `applyEffect` injecté (pas appelé en dur), `pickedUp: true` signifie que le Core doit retirer l'item du `GameState`.
+- **Core/Rules** : le contrat de `pickUpItem(item, target, applyEffect)` — détection par position exacte, `applyEffect` injecté (pas appelé en dur), et `pickedUp: true` signale que l'item a été ramassé. Décrire ce que fait la fonction, pas ce que le Core doit faire : `pickUpItem` ne retire pas l'item du `GameState`, elle laisse ce retrait à l'appelant (c'est ce que dit sa JSDoc). Tant que le Core n'a pas câblé `GameState.items` (champ encore optionnel dans `types/GameState.ts`), présenter qui retire l'item comme une question ouverte, pas comme une obligation.
 - **Svelte/HUD** : si un effet a une durée (`duration`), signaler qu'il est temporaire (utile pour un éventuel indicateur à l'écran).
 
 ## 3. Structure attendue de `src/objects/ITEMS.md`
@@ -30,7 +30,7 @@ Déclenche-toi quand on te demande de documenter, décrire ou lister les items/b
 1. Un paragraphe d'intro : généré depuis `items.ts`, principe "Bombs/Objects ne modifie jamais un personnage directement" (effet injecté).
 2. Un tableau : `Item | Type | Effet (stat / valeur / durée) | Notes`.
 3. Une section par type de boost avec le détail et, si la valeur vient d'une config externe (`EFFECT_DURATIONS`), le dire explicitement plutôt que recopier un nombre qui pourrait diverger.
-4. Une section sur `pickUpItem` : comment l'appeler, ce qu'il retourne, qui a la responsabilité de retirer l'item du `GameState`.
+4. Une section sur `pickUpItem` : comment l'appeler, ce qu'il retourne, et le fait qu'il ne retire pas lui-même l'item du `GameState` (retrait laissé à l'appelant, point à confirmer avec le Core).
 5. Une note sur les boosts reportés (kick, wall-pass, détonateur à distance) absents du catalogue V1, avec la raison (dépendance au Core) si elle est connue.
 
 ## 4. Règles
