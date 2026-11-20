@@ -52,6 +52,36 @@ describe('catalogue de boosts', () => {
     });
   });
 
+  it('speed_up est temporaire et dure 15 ticks (aligné sur EFFECT_DURATIONS, #160)', () => {
+    expect(BOOST_EFFECTS.speed_up.duration).toBe(15);
+  });
+
+  it('shield dure 15 ticks (aligné sur EFFECT_DURATIONS, #160)', () => {
+    expect(BOOST_EFFECTS.shield.duration).toBe(15);
+  });
+
+  it('bomb_up et range_up sont permanents (pas de duration)', () => {
+    expect(BOOST_EFFECTS.bomb_up.duration).toBeUndefined();
+    expect(BOOST_EFFECTS.range_up.duration).toBeUndefined();
+  });
+
+  it("createBoostItem copie l'effet : modifier un item ne touche pas le catalogue", () => {
+    const first = createBoostItem('item-1', { x: 0, y: 0 }, 'shield');
+    first.effect.value = 99;
+    first.effect.duration = 1;
+    expect(BOOST_EFFECTS.shield).toEqual({ stat: 'shield', value: 2, duration: 15 });
+    const second = createBoostItem('item-2', { x: 1, y: 0 }, 'shield');
+    expect(second.effect).toEqual({ stat: 'shield', value: 2, duration: 15 });
+    expect(second.effect).not.toBe(first.effect);
+  });
+
+  it.each([0, -3, Number.NaN, Number.POSITIVE_INFINITY])(
+    'createHeartItem refuse un soin invalide (%s)',
+    (healAmount) => {
+      expect(() => createHeartItem('h', { x: 0, y: 0 }, healAmount)).toThrow(RangeError);
+    },
+  );
+
   it('createHeartItem construit un Item de type heart avec le soin demandé', () => {
     const item = createHeartItem('item-2', { x: 0, y: 0 }, 2);
     expect(item).toEqual({
@@ -78,6 +108,20 @@ describe('pickUpItem', () => {
     const result = pickUpItem(item, fighter, applyEffect);
     expect(result.pickedUp).toBe(false);
     expect(result.target).toBe(fighter);
+  });
+
+  it('ne ramasse pas si la cible est sur la même colonne mais une autre ligne', () => {
+    const item = createBoostItem('item-1', { x: 1, y: 1 }, 'speed_up');
+    const fighter: Fighter = { id: 'p1', position: { x: 1, y: 2 }, speed: 1, health: 3 };
+    const result = pickUpItem(item, fighter, applyEffect);
+    expect(result.pickedUp).toBe(false);
+    expect(result.target).toBe(fighter);
+  });
+
+  it('ne ramasse pas si la cible est sur la même ligne mais une autre colonne', () => {
+    const item = createBoostItem('item-1', { x: 1, y: 1 }, 'speed_up');
+    const fighter: Fighter = { id: 'p1', position: { x: 2, y: 1 }, speed: 1, health: 3 };
+    expect(pickUpItem(item, fighter, applyEffect).pickedUp).toBe(false);
   });
 
   it("un cœur restaure de la vie au ramassage", () => {

@@ -3,10 +3,7 @@ import type { GameState, GameStatus } from '../../types/GameState';
 import type { GameMap, Tile } from '../../types/Map';
 import { TileType } from '../../types/Map';
 import type { Position } from '../../types/Position';
-
-function samePosition(a: Position, b: Position): boolean {
-  return a.x === b.x && a.y === b.y;
-}
+import { samePosition } from '../shared/position';
 
 export function isInBounds(map: GameMap, position: Position): boolean {
   return position.x >= 0 && position.x < map.width && position.y >= 0 && position.y < map.height;

@@ -5,35 +5,51 @@
 // Characters) est injecté par l'appelant pour rester découplé de
 // `characterModel.ts` (cf. discussion #6 et PR #153).
 //
-// NOTE : les durées des effets temporaires sont censées venir d'une config
-// centrale `objects/config.ts` (issue #87, pas encore mergée). En attendant,
-// `DEFAULT_SHIELD_DURATION` est une constante locale, à migrer plus tard.
+// NOTE : les durées des effets temporaires viendront de `EFFECT_DURATIONS`
+// dans la config centrale `objects/config.ts` (PR #160, pas encore mergée).
+// En attendant, les constantes locales ci-dessous reprennent les mêmes
+// valeurs (speed: 15, shield: 15 ticks) ; bombCapacity et bombRange sont
+// permanents (décision d'équipe, revue de #160).
 
 import type { Effect } from '../../types/Effect';
 import type { Item } from '../../types/Item';
 import type { Position } from '../../types/Position';
+import { samePosition } from '../shared/position';
 
 /** Boosts retenus pour la V1 (cf. discussion #6) — kick/wall-pass/détonateur à distance reportés. */
 export type BoostType = 'bomb_up' | 'range_up' | 'speed_up' | 'shield';
 
-/** TODO(#87): migrer vers objects/config.ts quand la config centrale existe. */
-export const DEFAULT_SHIELD_DURATION = 300;
+/** TODO(#160): remplacer par `EFFECT_DURATIONS.shield` une fois la config centrale mergée. */
+export const DEFAULT_SHIELD_DURATION = 15;
+
+/** TODO(#160): remplacer par `EFFECT_DURATIONS.speed` une fois la config centrale mergée. */
+export const DEFAULT_SPEED_DURATION = 15;
 
 /** Catalogue des boosts ramassables : quel `Effect` chacun applique au personnage. */
-export const BOOST_EFFECTS: Record<BoostType, Effect> = {
+export const BOOST_EFFECTS: Readonly<Record<BoostType, Readonly<Effect>>> = {
   bomb_up: { stat: 'bombCapacity', value: 1 },
   range_up: { stat: 'bombRange', value: 1 },
-  speed_up: { stat: 'speed', value: 0.5 },
+  speed_up: { stat: 'speed', value: 0.5, duration: DEFAULT_SPEED_DURATION },
   shield: { stat: 'shield', value: 2, duration: DEFAULT_SHIELD_DURATION },
 };
 
-/** Crée un item boost à ramasser, à partir du catalogue. */
+/**
+ * Crée un item boost à ramasser, à partir du catalogue. L'effet est copié :
+ * modifier `item.effect` ne touche ni le catalogue ni les autres items.
+ */
 export function createBoostItem(id: string, position: Position, boostType: BoostType): Item {
-  return { id, position, itemType: 'boost', effect: BOOST_EFFECTS[boostType] };
+  return { id, position, itemType: 'boost', effect: { ...BOOST_EFFECTS[boostType] } };
 }
 
-/** Crée un item "cœur" : restaure `healAmount` points de vie au ramassage. */
+/**
+ * Crée un item "cœur" : restaure `healAmount` points de vie au ramassage.
+ * Lève une erreur si `healAmount` n'est pas un nombre fini strictement positif
+ * (un cœur ne doit jamais retirer de vie).
+ */
 export function createHeartItem(id: string, position: Position, healAmount: number): Item {
+  if (!Number.isFinite(healAmount) || healAmount <= 0) {
+    throw new RangeError(`createHeartItem: healAmount doit être fini et > 0 (reçu ${healAmount})`);
+  }
   return { id, position, itemType: 'heart', effect: { stat: 'health', value: healAmount } };
 }
 
@@ -45,10 +61,6 @@ export interface PickupTarget {
 export interface PickupResult<T> {
   target: T;
   pickedUp: boolean;
-}
-
-function samePosition(a: Position, b: Position): boolean {
-  return a.x === b.x && a.y === b.y;
 }
 
 /**

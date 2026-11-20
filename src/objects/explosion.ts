@@ -2,6 +2,7 @@ import type { Bomb } from '../../types/Bomb';
 import type { GameMap } from '../../types/Map';
 import { TileType } from '../../types/Map';
 import type { Position } from '../../types/Position';
+import { samePosition } from '../shared/position';
 
 /** Résultat du calcul de la zone d'explosion d'une bombe. */
 export interface BlastZone {
@@ -74,9 +75,6 @@ export interface ChainedExplosion {
   zone: BlastZone;
 }
 
-function samePosition(a: Position, b: Position): boolean {
-  return a.x === b.x && a.y === b.y;
-}
 
 /**
  * Résout la réaction en chaîne : à partir des bombes qui explosent d'elles-mêmes
