@@ -4,13 +4,13 @@ Les sons joués par `AudioManager` (`src/render/audio.ts`) sont **générés par
 
 ## Fichiers
 
-Tous dans `public/assets/`, en WAV PCM 16 bits, mono, 22050 Hz, avec un fondu de 5 ms au début et à la fin pour éviter les clics. Crête à 0,7, sauf l'explosion, à 0,9 : c'est le son le plus fort du jeu.
+Tous dans `public/assets/`, en WAV PCM 16 bits, mono, 22050 Hz, avec un fondu de 5 ms au début et à la fin pour éviter les clics. Crête à 0,7 pour le bip, 0,8 pour la mort et 0,9 pour l'explosion : c'est le son le plus fort du jeu, et la mort, qui part au même tick, ne doit pas la couvrir.
 
 | Fichier | Clé audio (`AUDIO_KEYS`) | Durée | Son |
 | --- | --- | --- | --- |
 | `sfx-bomb-placed.wav` | `bomb-placed` | 0,15 s | petit bip montant, de 660 à 1320 Hz |
 | `sfx-explosion.wav` | `explosion` | 1,3 s | voir ci-dessous |
-| `sfx-player-death.wav` | `player-death` | 0,7 s | 120 ms de silence, puis ton descendant de 620 à 210 Hz avec un léger vibrato |
+| `sfx-player-death.wav` | `player-death` | 1,2 s | voir ci-dessous |
 
 ### L'explosion
 
@@ -22,14 +22,22 @@ Tous dans `public/assets/`, en WAV PCM 16 bits, mono, 22050 Hz, avec un fondu de
 
 Le tout passe par une saturation douce globale avant normalisation, ce qui augmente la puissance moyenne sans écrêter.
 
+### La mort
+
+1. **Silence** de 150 ms, pour laisser passer le claquement de l'explosion qui cause en général la mort.
+2. **Cri de choc** : la hauteur monte de 400 à 1000 Hz en 100 ms. Le timbre est une dent de scie adoucie par un passe-bas vers 2,5 kHz.
+3. **Chute** de 1000 à 140 Hz en 700 ms, avec un vibrato qui accélère de 6 à 14 Hz et s'accentue, et un trémolo qui suit le vibrato.
+4. **Choc grave** saturé (120 à 60 Hz) à la fin de la chute, pour que ses harmoniques restent audibles sur un petit haut-parleur.
+5. **Extinction** en douceur sur les 300 dernières ms.
+
 ### Pensés pour un petit haut-parleur
 
 Un haut-parleur de portable ou de téléphone ne restitue presque rien sous 150 Hz. Les sons sont donc réglés pour que :
 
 - moins de 30 % de l'énergie de l'explosion soit sous 150 Hz (environ 24 % aujourd'hui) ;
 - l'explosion ait, sur ses 300 premières ms, un niveau efficace (RMS) d'au moins 1,6 fois celui du bip de pose (environ 1,75 fois aujourd'hui), sans aucun échantillon écrêté ;
-- la mort ait, sur ses 300 premières ms, un RMS d'au moins 80 % de celui du bip (environ 124 % aujourd'hui) ;
-- la mort ne descende pas sous 200 Hz environ, et commence 120 ms après le début du fichier pour ne pas se superposer à l'explosion qui la déclenche en général.
+- la mort ait, sur ses 300 premières ms, un RMS entre 0,30 et 0,36 (environ 0,33 aujourd'hui), donc moins que l'explosion ;
+- au moins 90 % de l'énergie de la mort soit au-dessus de 150 Hz (environ 94 % aujourd'hui).
 
 Après une modification d'un son, vérifier qu'il respecte toujours ces repères.
 

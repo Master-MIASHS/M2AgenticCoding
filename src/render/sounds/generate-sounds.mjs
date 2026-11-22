@@ -145,22 +145,65 @@ function explosion() {
   })
 }
 
-/** Silence avant le ton : une mort arrive en général avec l'explosion qui la cause. */
-const DEATH_DELAY = 0.12
+const DEATH_SECONDS = 1.2
+const DEATH_PEAK = 0.8
+/** Silence avant le cri : laisse passer le claquement de l'explosion qui cause en général la mort. */
+const DEATH_DELAY = 0.15
+const DEATH_CRY = 0.1
+const DEATH_FALL = 0.7
+const DEATH_THUMP = DEATH_CRY + DEATH_FALL
+
+/**
+ * Dent de scie dont les harmoniques sont atténuées comme par un passe-bas du
+ * premier ordre de fréquence `cutoff`, et arrêtées avant la fréquence de Nyquist
+ * pour éviter le repliement.
+ */
+function filteredSaw(phase, frequency, cutoff) {
+  let sum = 0
+  for (let k = 1; k * frequency < SAMPLE_RATE / 2; k += 1) {
+    sum += Math.sin(k * phase) / k / Math.sqrt(1 + ((k * frequency) / cutoff) ** 2)
+  }
+  return sum
+}
+
+const DEATH_RELEASE = 0.3
 
 function playerDeath() {
-  const seconds = 0.7
-  const toneSeconds = seconds - DEATH_DELAY
-  // 210 Hz avec un vibrato de 3 % : le ton ne descend pas sous 200 Hz environ.
-  const pitch = glide(620, 210, toneSeconds)
-  const phaseAt = oscillator((t) => pitch(t) * (1 + 0.03 * Math.sin(TAU * 6 * t)))
+  const toneSeconds = DEATH_SECONDS - DEATH_DELAY
+  const cry = glide(400, 1000, DEATH_CRY)
+  const fall = glide(1000, 140, DEATH_FALL)
+  const vibratoRate = glide(6, 14, DEATH_FALL)
+  const thumpPitch = glide(120, 60, 0.2)
+  // Phases accumulées à la main : la fréquence instantanée sert aussi à limiter
+  // les harmoniques de la dent de scie, et le vibrato pilote aussi le trémolo.
+  let phase = 0
+  let vibratoPhase = 0
+  let thumpPhase = 0
   const tone = synth(toneSeconds, (t) => {
-    const phase = phaseAt(t)
-    const harmonics = Math.sin(phase) + 0.3 * Math.sin(2 * phase) + 0.15 * Math.sin(3 * phase)
+    const progress = Math.min(Math.max(0, t - DEATH_CRY), DEATH_FALL) / DEATH_FALL
+    const base = t < DEATH_CRY ? cry(t) : fall(progress * DEATH_FALL)
+    vibratoPhase += (TAU * vibratoRate(progress * DEATH_FALL)) / SAMPLE_RATE
+    const wobble = Math.sin(vibratoPhase)
+    const frequency = base * (1 + 0.06 * progress * wobble)
+    phase += (TAU * frequency) / SAMPLE_RATE
+    const tremolo = 1 - 0.4 * progress * (0.5 + 0.5 * wobble)
     const attack = Math.min(1, t / FADE_SECONDS)
-    return harmonics * attack * (1 - (t / toneSeconds) ** 2) * Math.exp(-t)
+    const voice = filteredSaw(phase, frequency, 2500) * attack * (1 - 0.7 * progress) * tremolo
+
+    const sinceThump = t - DEATH_THUMP
+    let thump = 0
+    if (sinceThump >= 0) {
+      thumpPhase += (TAU * thumpPitch(Math.min(sinceThump, 0.2))) / SAMPLE_RATE
+      // Saturé, le choc gagne des harmoniques qu'un petit haut-parleur restitue,
+      // contrairement à sa fondamentale, sous 120 Hz.
+      const thumpAttack = Math.min(1, sinceThump / 0.003)
+      thump = Math.tanh(4 * Math.sin(thumpPhase)) * thumpAttack * Math.exp(-sinceThump * 18)
+    }
+    const releaseStart = toneSeconds - DEATH_RELEASE
+    const release = 0.5 + 0.5 * Math.cos((Math.PI * Math.max(0, t - releaseStart)) / DEATH_RELEASE)
+    return (voice + thump) * release
   })
-  const samples = new Float64Array(Math.round(seconds * SAMPLE_RATE))
+  const samples = new Float64Array(Math.round(DEATH_SECONDS * SAMPLE_RATE))
   samples.set(tone, samples.length - tone.length)
   return samples
 }
@@ -200,7 +243,7 @@ function encodeWav(samples) {
 const SOUNDS = [
   { file: 'sfx-bomb-placed.wav', synthesize: bombPlaced },
   { file: 'sfx-explosion.wav', synthesize: explosion, peak: EXPLOSION_PEAK },
-  { file: 'sfx-player-death.wav', synthesize: playerDeath },
+  { file: 'sfx-player-death.wav', synthesize: playerDeath, peak: DEATH_PEAK },
 ]
 
 for (const { file, synthesize, peak } of SOUNDS) {
