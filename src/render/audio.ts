@@ -14,7 +14,7 @@ export const AUDIO_KEYS = {
 export type AudioCue = (typeof AUDIO_KEYS)[keyof typeof AUDIO_KEYS];
 
 // TODO: ramassage de bonus — un bonus qui disparaît de `GameState.items` a pu être
-// ramassé, détruit ou expiré (`despawnTimer`), et l'état ne permet pas de les distinguer.
+// ramassé ou expiré (`despawnTimer`), et l'état ne permet pas de les distinguer.
 // Ajouter la clé et la détection quand l'état exposera la cause de la disparition.
 
 /**
