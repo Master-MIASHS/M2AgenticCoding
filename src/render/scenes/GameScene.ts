@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import type { GameState } from '../../../types/GameState'
-import { AudioManager } from '../audio'
+import { AudioManager, preloadAudio } from '../audio'
 import { BombRenderer, preloadBombTexture } from '../renderers/BombRenderer'
 import { ExplosionRenderer, preloadExplosionTexture } from '../renderers/ExplosionRenderer'
 import { ItemRenderer, preloadItemTexture } from '../renderers/ItemRenderer'
@@ -32,6 +32,7 @@ export class GameScene extends Phaser.Scene {
     preloadBombTexture(this)
     preloadExplosionTexture(this)
     preloadItemTexture(this)
+    preloadAudio(this)
   }
 
   create(): void {
