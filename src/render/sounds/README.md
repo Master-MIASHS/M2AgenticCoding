@@ -8,9 +8,19 @@ Tous dans `public/assets/`, en WAV PCM 16 bits, mono, 22050 Hz, crête à 0,7, a
 
 | Fichier | Clé audio (`AUDIO_KEYS`) | Durée | Son |
 | --- | --- | --- | --- |
-| `sfx-bomb-placed.wav` | `bomb-placed` | 0,15 s | petit bip montant |
-| `sfx-explosion.wav` | `explosion` | 0,9 s | grondement grave descendant, avec un souffle qui s'éteint |
-| `sfx-player-death.wav` | `player-death` | 0,7 s | ton descendant avec un léger vibrato |
+| `sfx-bomb-placed.wav` | `bomb-placed` | 0,15 s | petit bip montant, de 660 à 1320 Hz |
+| `sfx-explosion.wav` | `explosion` | 0,9 s | claquement aigu bref (1,5 à 6 kHz), puis souffle médium (200 Hz à 3 kHz) qui s'éteint lentement, sur un grondement qui descend de 180 à 70 Hz avec ses harmoniques 2 et 3 |
+| `sfx-player-death.wav` | `player-death` | 0,7 s | 120 ms de silence, puis ton descendant de 620 à 210 Hz avec un léger vibrato |
+
+### Pensés pour un petit haut-parleur
+
+Un haut-parleur de portable ou de téléphone ne restitue presque rien sous 150 Hz. Les sons sont donc réglés pour que :
+
+- moins de 40 % de l'énergie de l'explosion soit sous 150 Hz (environ 3 % aujourd'hui) ;
+- l'explosion et la mort aient, sur leurs 300 premières ms, un niveau efficace (RMS) d'au moins 80 % de celui du bip de pose (environ 84 % et 124 % aujourd'hui) ;
+- la mort ne descende pas sous 200 Hz environ, et commence 120 ms après le début du fichier pour ne pas se superposer à l'explosion qui la déclenche en général.
+
+Après une modification d'un son, vérifier qu'il respecte toujours ces repères.
 
 ## Régénérer
 
@@ -20,7 +30,7 @@ Depuis la racine du dépôt, avec Node.js ; aucune dépendance à installer :
 node src/render/sounds/generate-sounds.mjs
 ```
 
-La génération est déterministe : sans modification du script, `git status` ne doit montrer aucun WAV modifié. Le souffle de l'explosion n'utilise pas d'aléatoire : c'est une somme de sinusoïdes à fréquences inharmoniques qui s'éteignent vite.
+La génération est déterministe : sans modification du script, `git status` ne doit montrer aucun WAV modifié. Le souffle et le claquement de l'explosion n'utilisent pas d'aléatoire : ce sont des sommes de sinusoïdes à fréquences inharmoniques, qui se brouillent à l'oreille comme un bruit.
 
 ## Licence
 

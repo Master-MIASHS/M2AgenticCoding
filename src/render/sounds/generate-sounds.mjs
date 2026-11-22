@@ -59,47 +59,70 @@ function bombPlaced() {
   })
 }
 
-const BLAST_PARTIALS = 80
-const BLAST_LOWEST = 120
-const BLAST_SPAN = 60
+/**
+ * Bruit sans générateur aléatoire : des partiels à fréquences inharmoniques
+ * (suite du nombre d'or, répartie en échelle logarithmique de `lowest` à
+ * `highest` Hz) se brouillent en souffle. Les aigus s'éteignent plus vite :
+ * `decay` va de `decay[0]` pour le plus grave à `decay[1]` pour le plus aigu.
+ */
+function inharmonicNoise({ count, lowest, highest, decay, offset }) {
+  const partials = Array.from({ length: count }, (_, k) => {
+    const spread = ((k + offset) * GOLDEN) % 1
+    const frequency = lowest * (highest / lowest) ** spread
+    return {
+      phaseAt: oscillator(() => frequency, TAU * ((k * GOLDEN * GOLDEN) % 1)),
+      amplitude: 1 / Math.sqrt(frequency / lowest),
+      decay: decay[0] + (decay[1] - decay[0]) * spread,
+    }
+  })
+  return (t) => {
+    let sum = 0
+    for (const { phaseAt, amplitude, decay: rate } of partials) {
+      sum += amplitude * Math.sin(phaseAt(t)) * Math.exp(-t * rate)
+    }
+    return sum / Math.sqrt(count)
+  }
+}
 
 function explosion() {
   const seconds = 0.9
-  const rumblePhase = oscillator((t) => 30 + 70 * Math.exp(-t * 4))
-
-  // Souffle sans générateur aléatoire : des partiels à fréquences inharmoniques
-  // (suite du nombre d'or, répartie de 120 Hz à 7,2 kHz) se brouillent en bruit,
-  // et les aigus s'éteignent plus vite que les graves.
-  const partials = Array.from({ length: BLAST_PARTIALS }, (_, k) => {
-    const spread = ((k + 1) * GOLDEN) % 1
-    const frequency = BLAST_LOWEST * BLAST_SPAN ** spread
-    return {
-      phaseAt: oscillator(() => frequency, TAU * ((k * GOLDEN * GOLDEN) % 1)),
-      amplitude: 1 / Math.sqrt(frequency / BLAST_LOWEST),
-      decay: 4 + 10 * spread,
-    }
-  })
-
+  const rumblePhase = oscillator(glide(180, 70, seconds))
+  // Un petit haut-parleur ne restitue presque rien sous 150 Hz : c'est le souffle
+  // médium qui porte l'explosion, le grondement grave n'est qu'un appui.
+  const blast = inharmonicNoise({ count: 80, lowest: 200, highest: 3000, decay: [0.8, 2], offset: 1 })
+  const crack = inharmonicNoise({ count: 40, lowest: 1500, highest: 6000, decay: [120, 120], offset: 7 })
   return synth(seconds, (t) => {
     const phase = rumblePhase(t)
-    const rumble = (Math.sin(phase) + 0.5 * Math.sin(2 * phase)) * Math.exp(-t * 3.5)
-    let blast = 0
-    for (const { phaseAt, amplitude, decay } of partials) {
-      blast += amplitude * Math.sin(phaseAt(t)) * Math.exp(-t * decay)
-    }
-    return rumble + (0.6 * blast) / Math.sqrt(BLAST_PARTIALS)
+    const harmonics = Math.sin(phase) + 0.6 * Math.sin(2 * phase) + 0.4 * Math.sin(3 * phase)
+    const rumble = harmonics * Math.exp(-t * 4)
+    // Le souffle monte en 30 ms pour laisser le claquement seul au début : leurs
+    // crêtes additionnées, ramenées à PEAK, baisseraient le volume de tout le son.
+    const swell = Math.min(1, t / 0.03)
+    // Le souffle s'éteint lentement : sans cette extinction, il serait coupé net
+    // par le fondu final de quelques millisecondes.
+    const release = 1 - (t / seconds) ** 3
+    return (0.35 * rumble + swell * blast(t) + 1.5 * crack(t)) * release
   })
 }
 
+/** Silence avant le ton : une mort arrive en général avec l'explosion qui la cause. */
+const DEATH_DELAY = 0.12
+
 function playerDeath() {
   const seconds = 0.7
-  const pitch = glide(520, 130, seconds)
+  const toneSeconds = seconds - DEATH_DELAY
+  // 210 Hz avec un vibrato de 3 % : le ton ne descend pas sous 200 Hz environ.
+  const pitch = glide(620, 210, toneSeconds)
   const phaseAt = oscillator((t) => pitch(t) * (1 + 0.03 * Math.sin(TAU * 6 * t)))
-  return synth(seconds, (t) => {
+  const tone = synth(toneSeconds, (t) => {
     const phase = phaseAt(t)
-    const tone = Math.sin(phase) + 0.3 * Math.sin(2 * phase) + 0.15 * Math.sin(3 * phase)
-    return tone * (1 - (t / seconds) ** 2) * Math.exp(-t * 1.5)
+    const harmonics = Math.sin(phase) + 0.3 * Math.sin(2 * phase) + 0.15 * Math.sin(3 * phase)
+    const attack = Math.min(1, t / FADE_SECONDS)
+    return harmonics * attack * (1 - (t / toneSeconds) ** 2) * Math.exp(-t)
   })
+  const samples = new Float64Array(Math.round(seconds * SAMPLE_RATE))
+  samples.set(tone, samples.length - tone.length)
+  return samples
 }
 
 /** Adoucit début et fin pour éviter les clics, puis ramène la crête à PEAK. */
