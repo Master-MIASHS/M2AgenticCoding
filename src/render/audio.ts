@@ -1,7 +1,10 @@
 import type Phaser from 'phaser';
 import type { GameState } from '../../types/GameState';
 
-/** Clés attendues dans le cache audio de Phaser (à charger dans BootScene). */
+/**
+ * Clés attendues dans le cache audio de Phaser, à précharger depuis GameScene.preload()
+ * quand les fichiers existeront.
+ */
 export const AUDIO_KEYS = {
   bombPlaced: 'bomb-placed',
   explosion: 'explosion',
@@ -10,9 +13,9 @@ export const AUDIO_KEYS = {
 
 export type AudioCue = (typeof AUDIO_KEYS)[keyof typeof AUDIO_KEYS];
 
-// TODO: ramassage de bonus — GameState ne représente pas les bonus (pas de `items`,
-// pas de TileType.ITEM). Ajouter la clé et la détection quand l'équipe Core/Objects
-// aura figé cette interface.
+// TODO: ramassage de bonus — un bonus qui disparaît de `GameState.items` a pu être
+// ramassé, détruit ou expiré (`despawnTimer`), et l'état ne permet pas de les distinguer.
+// Ajouter la clé et la détection quand l'état exposera la cause de la disparition.
 
 /**
  * Compare deux états successifs et retourne les sons à jouer (fonction pure, sans Phaser).
