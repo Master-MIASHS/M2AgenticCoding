@@ -38,4 +38,21 @@ describe('detectAudioCues', () => {
     expect(detectAudioCues(alive, dead)).toEqual([AUDIO_KEYS.playerDeath]);
     expect(detectAudioCues(dead, dead)).toEqual([]);
   });
+
+  it('ne renvoie qu’une clé pour deux explosions simultanées', () => {
+    const prev = makeState();
+    const next = makeState({
+      explosions: [
+        { id: 'e1', position: { x: 0, y: 0 }, range: 2 },
+        { id: 'e2', position: { x: 0, y: 0 }, range: 2 },
+      ],
+    });
+    expect(detectAudioCues(prev, next)).toEqual([AUDIO_KEYS.explosion]);
+  });
+
+  it('ne renvoie qu’une clé pour deux bombes posées simultanément', () => {
+    const prev = makeState();
+    const next = makeState({ bombs: [bomb, { ...bomb, id: 'b2' }] });
+    expect(detectAudioCues(prev, next)).toEqual([AUDIO_KEYS.bombPlaced]);
+  });
 });

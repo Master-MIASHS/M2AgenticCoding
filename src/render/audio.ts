@@ -38,7 +38,7 @@ export function detectAudioCues(prev: GameState | null, next: GameState): AudioC
     if (wasAlive.get(player.id) === true && !player.alive) cues.push(AUDIO_KEYS.playerDeath);
   }
 
-  return cues;
+  return [...new Set(cues)];
 }
 
 /**
