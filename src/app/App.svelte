@@ -5,7 +5,9 @@
   import GameOver from './GameOver.svelte'
   import BomberGame from './BomberGame.svelte'
   import SoundControls from './SoundControls.svelte'
+  import GameHistory from './GameHistory.svelte'
   import { createMapForLevel, createPlayers } from './gameSetup'
+  import { recordGame } from './historyStore.svelte'
   import type { GameMap } from '../../types/Map'
   import type { Player } from '../../types/Player'
 
@@ -22,6 +24,7 @@
   let winnerId = $state<string | null>(null)
   // raw : la carte et les joueurs partent tels quels au GameController, sans proxy Svelte.
   let game = $state.raw<{ map: GameMap; players: Player[] } | null>(null)
+  let gameStartedAt = 0
 
   function goHome(): void {
     screen = 'home'
@@ -35,12 +38,22 @@
     gameConfig = config
     const map = createMapForLevel(config.levelId)
     game = { map, players: createPlayers(map, config.playerCount) }
+    gameStartedAt = Date.now()
     screen = 'game'
   }
 
   // Signature de onGameOver?: (winnerId: string | null) => void de <BomberGame>.
   function endGame(winner: string | null): void {
     winnerId = winner
+    if (gameConfig && game) {
+      recordGame({
+        endedAt: new Date().toISOString(),
+        levelId: gameConfig.levelId,
+        playerCount: game.players.length,
+        winnerId: winner,
+        durationMs: Date.now() - gameStartedAt,
+      })
+    }
     screen = 'gameover'
   }
 
@@ -78,7 +91,9 @@
     </p>
   </main>
 {:else}
-  <GameOver {winnerId} solo={game?.players.length === 1} onReplay={replay} onChangeLevel={goToLobby} onHome={goHome} />
+  <GameOver {winnerId} solo={game?.players.length === 1} onReplay={replay} onChangeLevel={goToLobby} onHome={goHome}>
+    <GameHistory />
+  </GameOver>
 {/if}
 
 <style>
