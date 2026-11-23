@@ -130,32 +130,31 @@ describe('stepEnemies — garde-fous', () => {
 
   it('ignore par défaut un type inconnu, sans faire tomber le tick', () => {
     const state = createInitialState(carte(9, 5), [
-      joueur('enemy-gardien-1', 1, 1),
+      joueur('enemy-dragon-1', 1, 1),
       joueur('humain', 7, 3),
     ])
 
-    // Le Gardien n'est pas encore branché (BOTS_NOT_WIRED) : le pilote
-    // continue au lieu d'interrompre la partie.
-    expect(() => stepEnemies(state, [{ id: 'enemy-gardien-1', type: 'gardien' }])).not.toThrow()
+    expect(() => stepEnemies(state, [{ id: 'enemy-dragon-1', type: 'dragon' }])).not.toThrow()
   })
 
-  it('signale un type non branché si on le demande explicitement', () => {
+  it('signale un type inconnu si on le demande explicitement', () => {
     const state = createInitialState(carte(9, 5), [
-      joueur('enemy-gardien-1', 1, 1),
+      joueur('enemy-dragon-1', 1, 1),
       joueur('humain', 7, 3),
     ])
 
     expect(() =>
-      stepEnemies(state, [{ id: 'enemy-gardien-1', type: 'gardien' }], {
+      stepEnemies(state, [{ id: 'enemy-dragon-1', type: 'dragon' }], {
         onUnknownType: 'throw',
       }),
-    ).toThrow(/pas encore branch/)
+    ).toThrow(/inconnu/)
   })
 
-  it('fait jouer le Bomber et le Sprinter par la voie orchestrée', () => {
-    // Ces deux-là ne respectent pas `BotStrategy` : leur orchestration
-    // applique ses déplacements via les dépendances de src/bots/deps.ts.
-    for (const type of ['bomber', 'sprinter']) {
+  it('fait jouer les quatre ennemis orchestrés', () => {
+    // Ces quatre-là ne respectent pas `BotStrategy` : leur orchestration
+    // applique ses déplacements via les dépendances de src/bots/deps.ts,
+    // et leur état propre vit dans l'EnemyMemory.
+    for (const type of ['bomber', 'sprinter', 'gardien', 'slime']) {
       const id = `enemy-${type}-1`
       const memory = createEnemyMemory()
       let state = createInitialState(carte(11, 9), [joueur(id, 1, 1), joueur('humain', 9, 7)])

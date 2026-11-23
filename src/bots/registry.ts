@@ -51,8 +51,9 @@ export const BOT_REGISTRY: Readonly<Record<string, BotDefinition>> = {
  * soit lisible par le code et pas seulement par un commentaire.
  */
 export const BOTS_NOT_WIRED: Readonly<Record<string, string>> = {
-  gardien: 'état propre (bouclier, cooldown) absent de BotEntity',
-  slime: 'état propre (direction en vecteur) absent de BotEntity',
+  // Vide : les six ennemis sont jouables. Ghost et Tracker par le contrat
+  // `BotStrategy`, les quatre autres par la voie orchestrée du pilote
+  // (voir ORCHESTRATED_BOT_TYPES et src/bots/deps.ts).
 }
 
 /**
@@ -65,7 +66,12 @@ export const BOTS_NOT_WIRED: Readonly<Record<string, string>> = {
  * figurent donc plus dans `BOTS_NOT_WIRED`, mais ils ne sont pas non plus
  * dans `BOT_REGISTRY` : ils n'ont pas la même forme.
  */
-export const ORCHESTRATED_BOT_TYPES: readonly string[] = ['bomber', 'sprinter']
+export const ORCHESTRATED_BOT_TYPES: readonly string[] = [
+  'bomber',
+  'sprinter',
+  'gardien',
+  'slime',
+]
 
 /** Types d'ennemis enregistrés, triés. */
 export function registeredBotTypes(): string[] {

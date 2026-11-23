@@ -35,6 +35,18 @@ import { isHitByExplosion } from '../core/rules'
 import { BOMBER_STATS, updateBomber } from './strategies/bomberBot'
 import type { Bomber, BomberDeps } from './strategies/bomberBot'
 import { SPRINTER_STATS, updateSprinter } from './strategies/sprinterBot'
+import {
+  createGuardian,
+  decideGuardianAction,
+} from './strategies/gardienBot'
+import { manageShield, tickShieldCooldown } from './strategies/gardienBot'
+import type { GuardianState } from './strategies/gardienBot'
+import {
+  changeDirection as changeSlimeDirection,
+  createSlime,
+  decideSlimeAction,
+} from './strategies/slimeBot'
+import type { SlimeState } from './strategies/slimeBot'
 import type { Sprinter, SprinterDeps } from './strategies/sprinterBot'
 import {
   DIRECTION_OFFSETS,
@@ -322,23 +334,80 @@ export const DIRECTIONS: readonly Direction[] = DIRECTION_OFFSETS.map((o) => o.d
  * types. Leur entité vit dans une table annexe : `BotEntity` ne porte ni
  * `mode`, ni `hp`, ni les drapeaux de capacité dont ils ont besoin.
  */
-export type OrchestratedType = 'bomber' | 'sprinter'
+export type OrchestratedType = 'bomber' | 'sprinter' | 'gardien' | 'slime'
 
 /** Entités orchestrées, conservées entre les ticks, par identifiant. */
 export interface OrchestratedStore {
   readonly bombers: Map<string, Bomber>
   readonly sprinters: Map<string, Sprinter>
+  /**
+   * Le Gardien et le Slime portent un état que `BotEntity` n'a pas :
+   * bouclier et cooldown pour l'un, direction en vecteur pour l'autre.
+   * C'était la seule raison de leur présence dans BOTS_NOT_WIRED.
+   */
+  readonly guardians: Map<string, GuardianState>
+  readonly slimes: Map<string, SlimeState>
+  /**
+   * Compteurs de rotation, par identifiant.
+   *
+   * `createGuardian`, `createSlime` et leurs `changeDirection` acceptent
+   * une source d'aléa. On leur en passe une DÉTERMINISTE — un simple
+   * tourniquet — plutôt que `Math.random` : AGENT.md réserve l'aléatoire
+   * à `createRng`, et un pilote reproductible vaut mieux qu'un pilote
+   * imprévisible. Ce n'est pas un PRNG, c'est un compteur.
+   */
+  readonly rotations: Map<string, number>
 }
 
 export function createOrchestratedStore(): OrchestratedStore {
-  return { bombers: new Map(), sprinters: new Map() }
+  return {
+    bombers: new Map(),
+    sprinters: new Map(),
+    guardians: new Map(),
+    slimes: new Map(),
+    rotations: new Map(),
+  }
 }
 
 /** Les deux types que cette voie prend en charge. */
-export const ORCHESTRATED_TYPES: readonly OrchestratedType[] = ['bomber', 'sprinter']
+export const ORCHESTRATED_TYPES: readonly OrchestratedType[] = [
+  'bomber',
+  'sprinter',
+  'gardien',
+  'slime',
+]
 
 export function isOrchestratedType(type: string): type is OrchestratedType {
   return (ORCHESTRATED_TYPES as readonly string[]).includes(type)
+}
+
+/**
+ * Convertit un vecteur `{dx, dy}` en `Direction`.
+ *
+ * Le Gardien et le Slime raisonnent en vecteurs, le Core en directions
+ * cardinales. On privilégie l'axe dominant ; un vecteur nul n'est pas un
+ * déplacement.
+ */
+function vecteurVersDirection(v: { dx: number; dy: number }): Direction | null {
+  if (v.dx === 0 && v.dy === 0) return null
+  if (Math.abs(v.dx) >= Math.abs(v.dy)) return v.dx > 0 ? 'right' : 'left'
+  return v.dy > 0 ? 'down' : 'up'
+}
+
+/**
+ * Source « aléatoire » déterministe : un tourniquet par identifiant.
+ *
+ * Ce n'est volontairement PAS un PRNG — AGENT.md réserve l'aléatoire à
+ * `createRng`, pas encore sur main (PR #114). Un compteur qui avance
+ * suffit à faire tourner un Slime bloqué, et garde le pilote
+ * reproductible.
+ */
+function tourniquet(store: OrchestratedStore, id: string): () => number {
+  return () => {
+    const n = (store.rotations.get(id) ?? 0) + 1
+    store.rotations.set(id, n)
+    return (n % 4) / 4
+  }
 }
 
 /** Fabrique un Bomber à partir de sa fiche. */
@@ -398,12 +467,69 @@ export function stepOrchestratedEnemy(
     return
   }
 
-  let sprinter = store.sprinters.get(enemy.id)
-  if (!sprinter) {
-    sprinter = nouveauSprinter(enemy.id, joueur.position)
-    store.sprinters.set(enemy.id, sprinter)
+  if (enemy.type === 'sprinter') {
+    let sprinter = store.sprinters.get(enemy.id)
+    if (!sprinter) {
+      sprinter = nouveauSprinter(enemy.id, joueur.position)
+      store.sprinters.set(enemy.id, sprinter)
+    }
+    sprinter.position = { ...joueur.position }
+    sprinter.alive = joueur.alive
+    updateSprinter(sprinter, botState, dt, createSprinterDeps(ctx))
+    return
   }
-  sprinter.position = { ...joueur.position }
-  sprinter.alive = joueur.alive
-  updateSprinter(sprinter, botState, dt, createSprinterDeps(ctx))
+
+  // Cible commune au Gardien et au Slime : le joueur vivant le plus proche.
+  const cible = findNearestPlayer(botState, joueur.position)
+
+  if (enemy.type === 'gardien') {
+    let gardien = store.guardians.get(enemy.id)
+    if (!gardien) {
+      gardien = createGuardian(joueur.position.x, joueur.position.y, tourniquet(store, enemy.id))
+      store.guardians.set(enemy.id, gardien)
+    }
+    gardien.position = { ...joueur.position }
+    gardien.isDead = !joueur.alive
+
+    // Le cooldown de bouclier avance même sans action : c'est du temps qui passe.
+    tickShieldCooldown(gardien, dt)
+    manageShield(gardien)
+
+    if (!cible) return
+
+    const action = decideGuardianAction(gardien, cible.position)
+
+    if (action.type === 'rotate' && action.direction) {
+      // Pivoter sans se déplacer : le Core n'exprime pas la rotation seule,
+      // mais la direction du bouclier est l'état propre du Gardien.
+      gardien.direction = { ...action.direction }
+      return
+    }
+
+    if (action.type === 'move' && action.direction) {
+      const direction = vecteurVersDirection(action.direction)
+      if (direction) deplacer(ctx, { id: enemy.id, position: gardien.position, direction }, direction)
+    }
+    return
+  }
+
+  // Slime
+  let slime = store.slimes.get(enemy.id)
+  if (!slime) {
+    slime = createSlime(joueur.position.x, joueur.position.y, tourniquet(store, enemy.id))
+    store.slimes.set(enemy.id, slime)
+  }
+  slime.position = { ...joueur.position }
+  slime.is_dead = !joueur.alive
+
+  const actionSlime = decideSlimeAction(slime, tourniquet(store, enemy.id))
+  if (actionSlime.type !== 'move' || !actionSlime.direction) return
+
+  const direction = vecteurVersDirection(actionSlime.direction)
+  if (!direction) return
+
+  const aBouge = deplacer(ctx, { id: enemy.id, position: slime.position, direction }, direction)
+
+  // Sa fiche le dit : il change de cap quand il bute sur un mur.
+  if (!aBouge) changeSlimeDirection(slime, tourniquet(store, enemy.id))
 }

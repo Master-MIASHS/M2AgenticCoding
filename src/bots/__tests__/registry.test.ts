@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BOTS_NOT_WIRED,
   BOT_REGISTRY,
+  ORCHESTRATED_BOT_TYPES,
   botDefinitionFor,
   registeredBotTypes,
   spawnBot,
@@ -60,31 +61,25 @@ describe('ennemis enregistrés', () => {
   })
 })
 
-describe('ennemis pas encore branchés', () => {
-  it('ne liste plus que le Gardien et le Slime, avec une raison', () => {
-    // Le Bomber et le Sprinter en sont sortis : leurs dépendances sont
-    // implémentées (src/bots/deps.ts) et le pilote les joue par sa voie
-    // orchestrée. Il ne reste que les deux ennemis dont l'état propre
-    // (bouclier, direction en vecteur) manque à BotEntity.
-    expect(Object.keys(BOTS_NOT_WIRED).sort()).toEqual(['gardien', 'slime'])
-    for (const reason of Object.values(BOTS_NOT_WIRED)) {
-      expect(reason.length).toBeGreaterThan(10)
+describe('couverture des six ennemis', () => {
+  it('BOTS_NOT_WIRED est vide : les six sont jouables', () => {
+    // Les quatre derniers l'ont été par la voie orchestrée du pilote, qui
+    // conserve leur état propre (mode, bouclier, direction en vecteur).
+    expect(Object.keys(BOTS_NOT_WIRED)).toEqual([])
+  })
+
+  it('les six types se répartissent entre les deux voies', () => {
+    const tous = [...registeredBotTypes(), ...ORCHESTRATED_BOT_TYPES].sort()
+    expect(tous).toEqual(['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'])
+  })
+
+  it('aucun type n’est dans les deux voies à la fois', () => {
+    for (const type of ORCHESTRATED_BOT_TYPES) {
+      expect(registeredBotTypes(), type).not.toContain(type)
     }
   })
 
-  it('ne les enregistre pas', () => {
-    for (const type of Object.keys(BOTS_NOT_WIRED)) {
-      expect(botDefinitionFor(type)).toBeNull()
-    }
-  })
-
-  it('explique pourquoi plutôt que d’échouer sèchement', () => {
-    expect(() => strategyFor('gardien')).toThrow(/pas encore branch/)
-    expect(() => strategyFor('gardien')).toThrow(/bouclier/)
-    expect(() => spawnBot('slime', 's1', { x: 1, y: 1 })).toThrow(/vecteur/)
-  })
-
-  it('distingue un ennemi non branché d’un type inconnu', () => {
+  it('signale un type réellement inconnu', () => {
     expect(() => strategyFor('dragon')).toThrow(/inconnu/)
     expect(botDefinitionFor('dragon')).toBeNull()
   })
