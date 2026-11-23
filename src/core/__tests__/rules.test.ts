@@ -132,6 +132,19 @@ describe('enemies (#199)', () => {
     expect(resolveGameRules(state).status).toBe('won');
   });
 
+  it('kills a living enemy hit by an explosion and wins the solo game', () => {
+    const state = createState();
+    state.players = [state.players[0]]; // p1 reste à (1, 1), hors du souffle
+    state.enemies = [ghostAt(1, 2)];
+    state.explosions = [{ id: 'e1', position: { x: 1, y: 3 }, range: 1 }];
+
+    const next = resolveGameRules(state);
+
+    expect(next.enemies?.[0].alive).toBe(false);
+    expect(next.players[0].alive).toBe(true);
+    expect(next.status).toBe('won');
+  });
+
   it('cannot win a solo game with no enemies loaded', () => {
     const state = createState();
     state.players = [state.players[0]];

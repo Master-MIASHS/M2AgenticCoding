@@ -72,19 +72,23 @@ export function isHitByExplosion(map: GameMap, explosion: Explosion, position: P
 }
 
 /**
- * Applique les dégâts des explosions et du contact avec un ennemi vivant,
- * puis détermine la fin d'une manche :
+ * Applique les dégâts des explosions (joueurs et ennemis) et du contact
+ * avec un ennemi vivant, puis détermine la fin d'une manche :
  * - multijoueur : le dernier survivant gagne (inchangé) ;
  * - solo (#199) : le joueur gagne s'il survit et élimine tous les ennemis
  *   chargés. Une partie sans ennemi (`enemies` vide ou absent) ne peut pas
  *   être gagnée par cette règle — seulement perdue si le joueur meurt.
+ *
+ * Sans tuer aussi les ennemis touchés, la victoire solo n'est jamais
+ * atteignable en vraie partie (repéré en revue par @LounasBdldso sur #207).
  */
 export function resolveGameRules(state: GameState): GameState {
   if (state.status !== 'playing') {
     return state;
   }
 
-  let playerDied = false;
+  let changed = false;
+
   const players = state.players.map((player) => {
     if (!player.alive) {
       return player;
@@ -101,17 +105,29 @@ export function resolveGameRules(state: GameState): GameState {
       return player;
     }
 
-    playerDied = true;
+    changed = true;
     return { ...player, alive: false };
   });
 
+  const enemies = state.enemies?.map((enemy) => {
+    if (
+      !enemy.alive ||
+      !state.explosions.some((explosion) => isHitByExplosion(state.map, explosion, enemy.position))
+    ) {
+      return enemy;
+    }
+
+    changed = true;
+    return { ...enemy, alive: false };
+  });
+
   const survivors = players.filter((player) => player.alive).length;
-  const enemies = state.enemies ?? [];
+  const enemyList = enemies ?? [];
   const soloVictory =
     state.players.length === 1 &&
     survivors === 1 &&
-    enemies.length > 0 &&
-    enemies.every((enemy) => !enemy.alive);
+    enemyList.length > 0 &&
+    enemyList.every((enemy) => !enemy.alive);
 
   const status: GameStatus =
     state.players.length === 0 ? 'playing' :
@@ -119,9 +135,9 @@ export function resolveGameRules(state: GameState): GameState {
     state.players.length > 1 && survivors === 1 ? 'won' :
     soloVictory ? 'won' : 'playing';
 
-  if (!playerDied && status === state.status) {
+  if (!changed && status === state.status) {
     return state;
   }
 
-  return { ...state, players, status };
+  return { ...state, players, enemies, status };
 }
