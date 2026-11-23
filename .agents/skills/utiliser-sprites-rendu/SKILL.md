@@ -1,11 +1,11 @@
 ---
 name: utiliser-sprites-rendu
-description: "Utiliser, régénérer ou modifier les sprites pixel art du rendu de BOOM! (bombe, explosion, bonus) et brancher leurs renderers Phaser : planches de public/assets/, script generate-sprites.mjs, disposition des frames, champs du GameState lus par le rendu. À utiliser dès qu'une tâche affiche, retouche, ajoute ou teste une bombe, une explosion ou un bonus."
+description: "Utiliser, régénérer ou modifier les sprites pixel art du rendu de BOOM! (bombe, explosion, bonus, ennemis) et brancher leurs renderers Phaser : planches de public/assets/, script generate-sprites.mjs, disposition des frames, champs du GameState lus par le rendu. À utiliser dès qu'une tâche affiche, retouche, ajoute ou teste une bombe, une explosion, un bonus ou un ennemi."
 ---
 
 # Compétence : utiliser-sprites-rendu
 
-**Rôle de l'agent :** cette fiche explique où se trouvent les sprites de la bombe, de l'explosion et des bonus, comment les régénérer ou en ajouter, et comment brancher les renderers qui les animent, sans redécouvrir le générateur ni casser le contrat avec le `GameState`.
+**Rôle de l'agent :** cette fiche explique où se trouvent les sprites de la bombe, de l'explosion, des bonus et des ennemis, comment les régénérer ou en ajouter, et comment brancher les renderers qui les animent, sans redécouvrir le générateur ni casser le contrat avec le `GameState`.
 
 > État au 16/11/2026 : la bombe et l'explosion sont sur `main` (#111). Les bonus arrivent avec la PR #132, qui contient cette fiche. Vérifie `src/render/` sur `main` pour les points « en cours ».
 
@@ -16,6 +16,7 @@ description: "Utiliser, régénérer ou modifier les sprites pixel art du rendu 
 | `public/assets/bomb.png` | 9 × 2 | bombe au repos, 4 longueurs de mèche × 2 étincelles ; 2ᵉ ligne : corps chauffé | `BombRenderer.ts` |
 | `public/assets/explosion.png` | 6 × 3 | centre, branche, extrémité × naissance, pleine intensité (2), dissipation (3) | `ExplosionRenderer.ts` |
 | `public/assets/items.png` | 4 × 8 | un jeton par bonus, avec 3 frames de reflet ; dernière ligne : éclat de disparition | `ItemRenderer.ts` |
+| `public/assets/enemies.png` | 8 × 8 | un ennemi par ligne : attente (2), déplacement (4), action (2) ; dernière ligne : nuage de disparition | `EnemyRenderer.ts` |
 
 - Toutes les frames font **32 × 32 px** et sont affichées sur une case de **64 px** (`DEFAULT_TILE_SIZE`), sans lissage.
 - Ces PNG sont **générés** : ne les retouche jamais à la main, la prochaine génération écraserait la retouche.
@@ -41,6 +42,7 @@ node src/render/sprites/generate-sprites.mjs
   1. ajoute l'icône à la liste `ICONS` de `items.mjs`, juste avant l'icône « ? » ;
   2. dans `src/render/renderers/ItemRenderer.ts`, décale `ITEM_ICON_ROWS` et `VANISH_ROW` (l'éclat reste sur la dernière ligne), puis associe l'effet dans `ICON_BY_STAT`, ou dans `ICON_BY_ABILITY` pour une capacité ;
   3. régénère, vérifie l'aperçu, et complète `ItemRenderer.test.ts`, dont la constante `VANISH_FIRST_FRAME` se décale aussi.
+- **Ajouter un ennemi** : écris sa fonction de dessin dans `enemies.mjs` (attente, déplacement, action, tourné vers la droite), ajoute son type à `ENEMY_ORDER` juste avant `unknown`, puis à `ENEMY_ROWS` dans `EnemyRenderer.ts` ; un type absent s'affiche avec l'allure générique « ? ».
 - **Changer la disposition d'une planche** (nombre ou ordre des frames) : mets à jour les constantes du renderer correspondant (`SHEET_COLUMNS`, lignes, colonnes), sinon il affichera les mauvaises frames.
 - **Asset externe** : de préférence sous licence CC0, et dans la même disposition. Sinon, il faut adapter les constantes du renderer.
 
@@ -66,6 +68,7 @@ update()   { this.bombs.render(state); this.explosions.render(state); this.items
 | `Bomb` | `id`, `position`, `timer` | la mèche raccourcit, puis la bombe clignote et pulse de plus en plus vite |
 | `Explosion` | `id`, `position`, `range`, `cells` | propagation depuis le centre, scintillement tant qu'elle est dans l'état, puis dissipation |
 | `Item` | `id`, `position`, `itemType`, `effect`, `despawnTimer` | apparition, flottement, reflet, clignotement avant expiration, éclat à la disparition |
+| `BotEntity` (`state.enemies`, #207) | `id`, `type`, `position`, `alive` | glissement d'une case à l'autre au rythme observé, marche, réactions propres au type, nuage à la disparition |
 
 - **Cases touchées** : `Explosion.cells` en priorité. À défaut, le rendu consulte la règle du Core `isHitByExplosion` case par case. L'option `resolveCells` permet d'en injecter une autre.
 - **Durées totales** (mèche, vie d'un bonus) : le Core ne les expose pas encore (#87). Des adaptateurs temporaires dans `src/render/adapters/` retiennent la plus grande valeur observée. Dès que la configuration les exposera, passe-les via les options `fuseDuration` et `despawnDuration`, puis supprime les adaptateurs.
@@ -77,7 +80,8 @@ update()   { this.bombs.render(state); this.explosions.render(state); this.items
 - **Rien sur le personnage** : les effets d'un bonus sur un joueur (bouclier, vitesse, soin) relèvent du `PlayerRenderer`.
 - **Ne redéclare pas un type partagé** : lis les champs avec `Pick` sur `types/`. Une copie locale divergente a déjà cassé `main` (#135, corrigée par #137).
 - **Rendu net** : le filtrage « plus proche voisin » s'applique texture par texture (`usePixelArtFiltering`). N'active pas `pixelArt` globalement : le sprite du personnage, en haute résolution, serait dégradé.
-- **Profondeurs d'affichage** : bonus 4, bombes 5, explosions 6, joueurs 10.
+- **Profondeurs d'affichage** : bonus 4, bombes 5, ennemis 5.5, explosions 6, joueurs 10.
+- **Réactions des ennemis** : elles ne font que lire l'état (bombe posée par le Bomber, Ghost sur un mur destructible, joueur proche du Tracker ou du Gardien, Sprinter qui franchit plusieurs cases d'un coup). Elles ne décident de rien, et les distances d'alerte sont réglables par options (`alertRange`, `guardRange`).
 
 ## 7. Tester et vérifier
 

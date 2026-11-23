@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import type { GameState } from '../../../types/GameState'
 import { AudioManager } from '../audio'
 import { BombRenderer, preloadBombTexture } from '../renderers/BombRenderer'
+import { EnemyRenderer, preloadEnemyTexture } from '../renderers/EnemyRenderer'
 import { ExplosionRenderer, preloadExplosionTexture } from '../renderers/ExplosionRenderer'
 import { ItemRenderer, preloadItemTexture } from '../renderers/ItemRenderer'
 import {
@@ -17,6 +18,7 @@ export class GameScene extends Phaser.Scene {
   private bombRenderer?: BombRenderer
   private explosionRenderer?: ExplosionRenderer
   private itemRenderer?: ItemRenderer
+  private enemyRenderer?: EnemyRenderer
   private audioManager?: AudioManager
   private gameState?: GameState
 
@@ -31,6 +33,7 @@ export class GameScene extends Phaser.Scene {
 
     preloadBombTexture(this)
     preloadExplosionTexture(this)
+    preloadEnemyTexture(this)
     preloadItemTexture(this)
   }
 
@@ -39,6 +42,7 @@ export class GameScene extends Phaser.Scene {
     this.bombRenderer = new BombRenderer(this)
     this.explosionRenderer = new ExplosionRenderer(this)
     this.itemRenderer = new ItemRenderer(this)
+    this.enemyRenderer = new EnemyRenderer(this)
     this.audioManager = new AudioManager(this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this)
   }
@@ -49,6 +53,7 @@ export class GameScene extends Phaser.Scene {
       this.bombRenderer?.render(this.gameState)
       this.explosionRenderer?.render(this.gameState)
       this.itemRenderer?.render(this.gameState)
+      this.enemyRenderer?.render(this.gameState)
     }
   }
 
@@ -70,6 +75,8 @@ export class GameScene extends Phaser.Scene {
     this.explosionRenderer = undefined
     this.itemRenderer?.destroy()
     this.itemRenderer = undefined
+    this.enemyRenderer?.destroy()
+    this.enemyRenderer = undefined
     this.audioManager?.destroy()
     this.audioManager = undefined
     this.gameState = undefined
