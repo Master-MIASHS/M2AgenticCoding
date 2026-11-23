@@ -1,4 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Valeur distincte de la vraie config (1) : un `1` en dur à la place de
+// BOMB_DEFAULT_DAMAGE dans explosion.ts doit faire échouer le test du repli.
+vi.mock('../config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../config')>()),
+  BOMB_DEFAULT_DAMAGE: 5,
+}));
 import type { Explosion } from '../../../types/Explosion';
 import { TileType } from '../../../types/Map';
 import { isHitByExplosion } from '../../core/rules';
@@ -263,7 +270,7 @@ function damage(fighter: Fighter, amount: number): Fighter {
   return { ...fighter, health: fighter.health - amount };
 }
 
-const explosion: Explosion = { id: 'exp-1', position: { x: 2, y: 2 }, range: 1 };
+const explosion: Explosion = { id: 'exp-1', position: { x: 2, y: 2 }, range: 1, damage: 1 };
 
 /** Zone en croix simplifiée : touché si même x ou même y que le centre. */
 const crossHit = (e: Explosion, p: { x: number; y: number }) =>
@@ -347,10 +354,12 @@ describe('applyExplosionDamage', () => {
     expect(result.targets[0].health).toBe(1);
   });
 
-  it('retombe sur BOMB_DEFAULT_DAMAGE quand `explosion.damage` est absent', () => {
-    const targets: Fighter[] = [{ id: 'a', position: { x: 2, y: 2 }, health: 3 }];
-    const result = applyExplosionDamage(explosion, targets, crossHit, damage);
-    expect(result.targets[0].health).toBe(3 - BOMB_DEFAULT_DAMAGE);
+  it('retombe sur BOMB_DEFAULT_DAMAGE (mockée à 5) quand `explosion.damage` est absent', () => {
+    const noDamage: Explosion = { id: 'exp-default', position: { x: 2, y: 2 }, range: 1 };
+    const targets: Fighter[] = [{ id: 'a', position: { x: 2, y: 2 }, health: 10 }];
+    const result = applyExplosionDamage(noDamage, targets, crossHit, damage);
+    expect(BOMB_DEFAULT_DAMAGE).toBe(5);
+    expect(result.targets[0].health).toBe(5);
   });
 
   it('touche plusieurs cibles à la fois', () => {
