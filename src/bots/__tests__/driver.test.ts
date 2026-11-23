@@ -22,6 +22,7 @@ import {
   toBotGameState,
 } from '../driver'
 import { registeredBotTypes } from '../registry'
+import { takeShieldHit } from '../strategies/gardienBot'
 
 /** Carte rectangulaire : murs sur le pourtour, sol à l'intérieur. */
 function carte(width: number, height: number, destructibles: readonly Position[] = []): GameMap {
@@ -212,6 +213,136 @@ describe('stepEnemies — garde-fous', () => {
 
     const positions = state.players.map((p) => `${p.position.x},${p.position.y}`)
     expect(new Set(positions).size).toBe(positions.length)
+  })
+})
+
+/* ================================================================
+ * 2 bis. GARDIEN ET SLIME — COMPORTEMENTS PROPRES
+ * ================================================================ */
+
+describe('Gardien en partie', () => {
+  const ennemis = [{ id: 'enemy-gardien-1', type: 'gardien' }]
+
+  it('conserve son bouclier d’un tick au suivant', () => {
+    // Relevé en revue de #208, et c'est un piège réel : `toBotGameState`
+    // recrée l'entité depuis la fabrique du registre à CHAQUE tick. Tout
+    // état propre qui ne passe pas par l'OrchestratedStore est donc perdu
+    // d'un tour à l'autre. On vérifie ici que le bouclier survit.
+    const memory = createEnemyMemory()
+    let state = createInitialState(carte(11, 9), [
+      joueur('enemy-gardien-1', 5, 4),
+      joueur('humain', 9, 7),
+    ])
+
+    for (let t = 0; t < 3; t += 1) {
+      state = tick(stepEnemies(state, ennemis, { tick: t, memory, dt: 100 }))
+    }
+
+    const gardien = memory.orchestrated.guardians.get('enemy-gardien-1')
+    expect(gardien, 'le Gardien doit vivre dans la mémoire du pilote').toBeDefined()
+
+    // On l'abîme, puis on continue de jouer : la blessure doit persister.
+    takeShieldHit(gardien!)
+    const apresCoup = gardien!.shieldHealth
+    expect(apresCoup).toBeLessThan(gardien!.maxShieldHealth)
+
+    // On rejoue un tour : seule la mémoire est relue ensuite.
+    tick(stepEnemies(state, ennemis, { tick: 3, memory, dt: 100 }))
+
+    const encore = memory.orchestrated.guardians.get('enemy-gardien-1')!
+    expect(encore.shieldHealth, 'le bouclier abîmé ne doit pas être réinitialisé').toBe(apresCoup)
+  })
+
+  it('oriente son bouclier vers le joueur', () => {
+    // Sa fiche le dit : il pivote pour garder le bouclier face au joueur.
+    const memory = createEnemyMemory()
+    let state = createInitialState(carte(11, 9), [
+      joueur('enemy-gardien-1', 5, 4),
+      joueur('humain', 9, 4),
+    ])
+
+    for (let t = 0; t < 4; t += 1) {
+      state = tick(stepEnemies(state, ennemis, { tick: t, memory, dt: 100 }))
+    }
+
+    const gardien = memory.orchestrated.guardians.get('enemy-gardien-1')!
+    // Le joueur est à droite : le produit scalaire direction · (joueur − moi)
+    // doit être positif, sinon le bouclier regarde ailleurs.
+    const vers = { x: 9 - gardien.position.x, y: 4 - gardien.position.y }
+    const scalaire = gardien.direction.dx * vers.x + gardien.direction.dy * vers.y
+    expect(scalaire).toBeGreaterThan(0)
+  })
+
+  it('fait avancer son cooldown de bouclier avec le temps', () => {
+    // Le cooldown doit s'écouler même quand le Gardien n'agit pas : c'est
+    // du temps qui passe, pas une conséquence de l'action.
+    const memory = createEnemyMemory()
+    let state = createInitialState(carte(11, 9), [
+      joueur('enemy-gardien-1', 5, 4),
+      joueur('humain', 9, 7),
+    ])
+
+    state = tick(stepEnemies(state, ennemis, { tick: 0, memory, dt: 100 }))
+    const gardien = memory.orchestrated.guardians.get('enemy-gardien-1')!
+    takeShieldHit(gardien)
+    const cooldownInitial = gardien.shieldCooldown
+    expect(cooldownInitial).toBeGreaterThan(0)
+
+    tick(stepEnemies(state, ennemis, { tick: 1, memory, dt: 500 }))
+
+    expect(memory.orchestrated.guardians.get('enemy-gardien-1')!.shieldCooldown).toBeLessThan(
+      cooldownInitial,
+    )
+  })
+})
+
+describe('Slime en partie', () => {
+  const ennemis = [{ id: 'enemy-slime-1', type: 'slime' }]
+
+  it('garde son cap tant que la voie est libre', () => {
+    // Sa fiche : il conserve sa direction et ne change qu'au contact d'un mur.
+    const memory = createEnemyMemory()
+    let state = createInitialState(carte(13, 5), [
+      joueur('enemy-slime-1', 2, 2),
+      joueur('humain', 11, 2),
+    ])
+
+    state = tick(stepEnemies(state, ennemis, { tick: 0, memory }))
+    const premier = { ...memory.orchestrated.slimes.get('enemy-slime-1')!.direction! }
+
+    tick(stepEnemies(state, ennemis, { tick: 1, memory }))
+    const second = memory.orchestrated.slimes.get('enemy-slime-1')!.direction!
+
+    expect(second).toEqual(premier)
+  })
+
+  it('change de cap quand le Core refuse son déplacement', () => {
+    // Placé contre le mur de droite, son cap initial le pousse dedans :
+    // il doit finir par tourner au lieu de s'acharner.
+    const memory = createEnemyMemory()
+    let state = createInitialState(carte(7, 5), [
+      joueur('enemy-slime-1', 5, 2),
+      joueur('humain', 1, 2),
+    ])
+    const caps = new Set<string>()
+
+    for (let t = 0; t < 8; t += 1) {
+      state = tick(stepEnemies(state, ennemis, { tick: t, memory }))
+      const dir = memory.orchestrated.slimes.get('enemy-slime-1')!.direction
+      if (dir) caps.add(`${dir.dx},${dir.dy}`)
+    }
+
+    expect(caps.size, `caps essayés : ${[...caps].join(' | ')}`).toBeGreaterThan(1)
+  })
+
+  it('reste immobile une fois mort', () => {
+    const memory = createEnemyMemory()
+    const mort: Player = { ...joueur('enemy-slime-1', 3, 2), alive: false }
+    const state = createInitialState(carte(9, 5), [mort, joueur('humain', 7, 2)])
+
+    const apres = stepEnemies(state, ennemis, { memory })
+
+    expect(apres.players.find((p) => p.id === 'enemy-slime-1')!.position).toEqual({ x: 3, y: 2 })
   })
 })
 
