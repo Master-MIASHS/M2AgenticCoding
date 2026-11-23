@@ -3,6 +3,7 @@ import type { GameMap } from '../../types/Map';
 import { TileType } from '../../types/Map';
 import type { Player } from '../../types/Player';
 import { GameController } from '../../src/controller/GameController';
+import { spawnBot } from '../../src/bots/registry';
 
 const map: GameMap = {
   width: 3,
@@ -29,6 +30,12 @@ describe('GameController', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('démarre avec les ennemis passés en option, et aucun par défaut', () => {
+    const ghost = spawnBot('ghost', 'enemy-ghost-1', { x: 2, y: 2 });
+    expect(new GameController(map, makePlayers(), { enemies: [ghost] }).getState().enemies).toEqual([ghost]);
+    expect(new GameController(map, makePlayers()).getState().enemies).toEqual([]);
   });
 
   it("crée l'état initial via le Core", () => {

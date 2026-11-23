@@ -6,10 +6,11 @@
   import BomberGame from './BomberGame.svelte'
   import SoundControls from './SoundControls.svelte'
   import GameHistory from './GameHistory.svelte'
-  import { createMapForLevel, createPlayers } from './gameSetup'
+  import { createEnemies, createMapForLevel, createPlayers } from './gameSetup'
   import { recordGame } from './historyStore.svelte'
   import type { GameMap } from '../../types/Map'
   import type { Player } from '../../types/Player'
+  import type { BotEntity } from '../../types/BotStrategy'
 
   // Forme de l'objet émis par <Lobby onStart={...} /> : la changer implique de modifier Lobby.svelte.
   interface GameConfig {
@@ -23,7 +24,7 @@
   let gameConfig = $state<GameConfig | null>(null)
   let winnerId = $state<string | null>(null)
   // raw : la carte et les joueurs partent tels quels au GameController, sans proxy Svelte.
-  let game = $state.raw<{ map: GameMap; players: Player[] } | null>(null)
+  let game = $state.raw<{ map: GameMap; players: Player[]; enemies: BotEntity[] } | null>(null)
   let gameStartedAt = 0
 
   function goHome(): void {
@@ -37,7 +38,11 @@
   function startGame(config: GameConfig): void {
     gameConfig = config
     const map = createMapForLevel(config.levelId)
-    game = { map, players: createPlayers(map, config.playerCount) }
+    game = {
+      map,
+      players: createPlayers(map, config.playerCount),
+      enemies: createEnemies(map, config.playerCount),
+    }
     gameStartedAt = Date.now()
     screen = 'game'
   }
@@ -79,7 +84,7 @@
 {:else if screen === 'game' && game}
   <main class="screen">
     <button class="btn btn--ghost" type="button" onclick={goToLobby}><span aria-hidden="true">←</span> Quitter la partie</button>
-    <BomberGame map={game.map} players={game.players} onGameOver={endGame} />
+    <BomberGame map={game.map} players={game.players} enemies={game.enemies} onGameOver={endGame} />
     <p class="controls-hint">
       {#if game.players.length === 1}
         Se déplacer : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou les flèches · Bombe : <kbd>Espace</kbd> ou <kbd>Entrée</kbd>

@@ -5,6 +5,7 @@
   import type { GameState } from '../../types/GameState'
   import type { GameMap } from '../../types/Map'
   import type { Player } from '../../types/Player'
+  import type { BotEntity } from '../../types/BotStrategy'
   import { GameController } from '../controller/GameController'
   import { DEFAULT_TILE_SIZE } from '../render/renderers/gridPosition'
   import { GameScene } from '../render/scenes/GameScene'
@@ -17,11 +18,13 @@
   interface Props {
     map: GameMap
     players: Player[]
+    /** Ennemis présents au départ (aucun par défaut). */
+    enemies?: BotEntity[]
     /** Appelé en fin de partie ; `null` en cas d'égalité ou de défaite de tous. */
     onGameOver?: (winnerId: string | null) => void
   }
 
-  let { map, players, onGameOver }: Props = $props()
+  let { map, players, enemies = [], onGameOver }: Props = $props()
 
   let phaserMount: HTMLDivElement | undefined = $state()
   let gameState = $state<GameState | null>(null)
@@ -40,7 +43,7 @@
   // Ce composant ne modifie jamais le GameState : il crée le GameController,
   // le relie au HUD et à la GameScene, et relaie la fin de partie à l'app.
   onMount(() => {
-    const controller = new GameController(map, players)
+    const controller = new GameController(map, players, { enemies })
     controller.subscribe((state) => {
       gameState = state
     })

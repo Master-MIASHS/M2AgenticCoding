@@ -2,6 +2,7 @@ import type { Direction } from '../../types/Direction';
 import type { GameState } from '../../types/GameState';
 import type { GameMap } from '../../types/Map';
 import type { Player } from '../../types/Player';
+import type { BotEntity } from '../../types/BotStrategy';
 import { movePlayer, placeBomb, tick } from '../core/actions';
 import { createInitialState } from '../core/state';
 
@@ -13,6 +14,8 @@ export type GameOverListener = (winnerId: string | null, state: GameState) => vo
 
 export interface GameControllerOptions {
   tickMs?: number;
+  /** Ennemis présents au départ (aucun par défaut). */
+  enemies?: BotEntity[];
 }
 
 /**
@@ -35,7 +38,7 @@ export class GameController {
   private gameOverNotified = false;
 
   constructor(map: GameMap, players: Player[], options: GameControllerOptions = {}) {
-    this.state = createInitialState(map, players);
+    this.state = createInitialState(map, players, options.enemies ?? []);
     this.tickMs = options.tickMs ?? DEFAULT_TICK_MS;
   }
 
