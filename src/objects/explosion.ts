@@ -120,3 +120,27 @@ export function resolveChainReaction(
 
   return result;
 }
+
+/**
+ * Détruit un bloc destructible : remplace `WALL_DESTRUCTIBLE` par `FLOOR`
+ * (accord #29, point 5 — les blocs restent dans la grille `map.tiles`, pas
+ * d'entité `Block` séparée). Le choix `FLOOR` (et non une case vide) a été
+ * tranché dans #29 : une case détruite redevient du sol traversable.
+ *
+ * Fonction pure : renvoie une nouvelle carte, ne modifie pas l'entrée. Si la
+ * case n'est pas un bloc destructible (mur, sol, hors limites), renvoie la
+ * carte telle quelle — l'appel est donc idempotent et sans effet de bord.
+ *
+ * Consommateurs : la résolution des explosions (Core, qui parcourt
+ * `destructibleHit`) et le bot Sprinter.
+ */
+export function destroyBlock(map: GameMap, position: Position): GameMap {
+  const row = map.tiles[position.y];
+  if (!row || row[position.x] !== TileType.WALL_DESTRUCTIBLE) {
+    return map;
+  }
+  const tiles = map.tiles.map((r, y) =>
+    y === position.y ? r.map((t, x) => (x === position.x ? TileType.FLOOR : t)) : r,
+  );
+  return { ...map, tiles };
+}

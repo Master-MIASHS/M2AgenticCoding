@@ -4,7 +4,7 @@ import { TileType } from '../../../types/Map';
 import { isHitByExplosion } from '../../core/rules';
 import { createEmptyMap } from '../../generation/grid';
 import type { Bomb } from '../../../types/Bomb';
-import { computeBlastZone, resolveChainReaction } from '../explosion';
+import { computeBlastZone, destroyBlock, resolveChainReaction } from '../explosion';
 
 const byPosition = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   a.y - b.y || a.x - b.x;
@@ -244,5 +244,52 @@ describe('resolveChainReaction', () => {
 
     expect(map).toEqual(mapBefore);
     expect(bombs).toEqual(bombsBefore);
+  });
+});
+
+describe('destroyBlock', () => {
+  it('remplace un WALL_DESTRUCTIBLE par FLOOR', () => {
+    const map = createEmptyMap(7, 7);
+    map.tiles[3][4] = TileType.WALL_DESTRUCTIBLE;
+
+    const result = destroyBlock(map, { x: 4, y: 3 });
+
+    expect(result.tiles[3][4]).toBe(TileType.FLOOR);
+  });
+
+  it("ne modifie pas la carte d'origine (retourne une nouvelle grille)", () => {
+    const map = createEmptyMap(7, 7);
+    map.tiles[3][4] = TileType.WALL_DESTRUCTIBLE;
+    const before = JSON.parse(JSON.stringify(map));
+
+    const result = destroyBlock(map, { x: 4, y: 3 });
+
+    expect(map).toEqual(before);
+    expect(result).not.toBe(map);
+  });
+
+  it("renvoie la même carte si la case n'est pas un bloc destructible", () => {
+    const map = createEmptyMap(7, 7);
+    map.tiles[3][4] = TileType.WALL;
+
+    expect(destroyBlock(map, { x: 4, y: 3 })).toBe(map); // mur indestructible
+    expect(destroyBlock(map, { x: 2, y: 2 })).toBe(map); // sol
+    expect(destroyBlock(map, { x: 99, y: 99 })).toBe(map); // hors limites
+  });
+
+  it("détruit tous les murs d'une chaîne, même touchés deux fois (idempotent)", () => {
+    const map = createEmptyMap(9, 9);
+    map.tiles[4][3] = TileType.WALL_DESTRUCTIBLE;
+    const bombs = [bomb('a', 1, 4), bomb('b', 5, 4)];
+    const chain = resolveChainReaction(map, bombs, ['a', 'b']);
+
+    let result = map;
+    for (const { zone } of chain) {
+      for (const wall of zone.destructibleHit) {
+        result = destroyBlock(result, wall);
+      }
+    }
+
+    expect(result.tiles[4][3]).toBe(TileType.FLOOR);
   });
 });
