@@ -2,8 +2,8 @@
  * Gardien Bot — IA de défense
  *
  * Niveau moyen-difficulté
- * PV : 3
- * Vitesse : 1
+ * PV : 2
+ * Vitesse : 0.75
  *
  * Capabilités:
  * - Peut pivoter pour garder le bouclier orienté vers le joueur
@@ -28,7 +28,7 @@ export interface GuardianAction {
 
 const SHIELD_DAMAGE_PER_HIT = 1;
 const SHIELD_COOLDOWN_MS = 2000; // 2 seconds
-const INITIAL_SHIELD_HEALTH = 3;
+const INITIAL_SHIELD_HEALTH = 2;
 
 const DIRECTIONS = [
   { dx: 0, dy: -1 }, // haut

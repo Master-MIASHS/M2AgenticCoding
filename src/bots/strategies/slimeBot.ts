@@ -2,7 +2,7 @@
  * Slime Bot — IA ennemie simple
  *
  * Comportement :
- * - Mouvement aléatoire (vitesse 1)
+ * - Mouvement aléatoire (vitesse 0.5)
  * - Change de direction quand il touche un mur (quand Deplacement_valide() = false)
  * - Ne pose pas de bombe
  *
