@@ -72,6 +72,8 @@ function createSceneMock() {
   const frames = new Set<string>()
   const animations = new Set<string>()
   const sprites: SpriteMock[] = []
+  const createdTextures = new Set<string>()
+  const dustGrains: { destroy: ReturnType<typeof vi.fn> }[] = []
   const texture = {
     getSourceImage: vi.fn(() => ({ width: 1254, height: 1254 })),
     has: vi.fn((frameName: string) => frames.has(frameName)),
@@ -83,6 +85,15 @@ function createSceneMock() {
   const scene = {
     textures: {
       get: vi.fn(() => texture),
+      exists: vi.fn((key: string) => createdTextures.has(key)),
+      createCanvas: vi.fn((key: string) => {
+        createdTextures.add(key)
+        const gradient = { addColorStop: vi.fn() }
+        return {
+          context: { createRadialGradient: vi.fn(() => gradient), fillRect: vi.fn() },
+          refresh: vi.fn(),
+        }
+      }),
     },
     anims: {
       exists: vi.fn((animationKey: string) => animations.has(animationKey)),
@@ -96,6 +107,20 @@ function createSceneMock() {
         const sprite = createSpriteMock()
         sprites.push(sprite)
         return sprite
+      }),
+      image: vi.fn(() => {
+        const grain = {
+          setDepth: vi.fn(),
+          setTint: vi.fn(),
+          setScale: vi.fn(),
+          setAlpha: vi.fn(),
+          destroy: vi.fn(),
+        }
+        for (const method of ['setDepth', 'setTint', 'setScale', 'setAlpha'] as const) {
+          grain[method].mockReturnValue(grain)
+        }
+        dustGrains.push(grain)
+        return grain
       }),
     },
     time: {
@@ -112,6 +137,7 @@ function createSceneMock() {
     sceneMock: scene,
     texture,
     sprites,
+    dustGrains,
   }
 }
 
@@ -263,6 +289,65 @@ describe('PlayerRenderer', () => {
       expect.objectContaining({ alpha: 0, angle: 90, duration: 500 }),
     )
     expect(deadPlayer).toEqual(player({ alive: false }))
+  })
+
+  it('kicks up dust at the feet on the tile reached, only when the player changes tile', () => {
+    const { scene, sceneMock } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { tileSize: 64 })
+
+    renderer.render(state(player()))
+    expect(sceneMock.add.image).not.toHaveBeenCalled()
+
+    renderer.render(state(player()))
+    expect(sceneMock.add.image).not.toHaveBeenCalled()
+
+    renderer.render(state(player({ position: { x: 2, y: 2 }, direction: 'right' })))
+    const grains = sceneMock.add.image.mock.calls.length
+    expect(grains).toBeGreaterThan(0)
+    // Arrivée en (2, 2), centre à (160, 160) ; départ en (1, 2), centre à x = 96.
+    // La traînée part des pieds (sous le centre) et recule vers la case quittée,
+    // sans dépasser son centre.
+    const calls = sceneMock.add.image.mock.calls as unknown as [number, number][]
+    for (const [x, y] of calls) {
+      expect(x).toBeGreaterThan(96)
+      expect(x).toBeLessThanOrEqual(160)
+      expect(y).toBeGreaterThan(160)
+    }
+    expect(Math.max(...calls.map(([x]) => x))).toBe(160)
+  })
+
+  it('does not kick up dust for a dead player, even if it is moved', () => {
+    const { scene, sceneMock } = createSceneMock()
+    const renderer = new PlayerRenderer(scene)
+
+    renderer.render(state(player({ alive: false })))
+    renderer.render(state(player({ alive: false, position: { x: 2, y: 2 } })))
+
+    expect(sceneMock.add.image).not.toHaveBeenCalled()
+  })
+
+  it('can be created without dust', () => {
+    const { scene, sceneMock } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { dust: false })
+
+    renderer.render(state(player()))
+    renderer.render(state(player({ position: { x: 2, y: 2 } })))
+
+    expect(sceneMock.add.image).not.toHaveBeenCalled()
+  })
+
+  it('destroys the remaining dust with the renderer', () => {
+    const { scene, dustGrains } = createSceneMock()
+    const renderer = new PlayerRenderer(scene)
+
+    renderer.render(state(player()))
+    renderer.render(state(player({ position: { x: 2, y: 2 } })))
+    renderer.destroy()
+
+    expect(dustGrains.length).toBeGreaterThan(0)
+    for (const grain of dustGrains) {
+      expect(grain.destroy).toHaveBeenCalledOnce()
+    }
   })
 
   it('destroys sprites for players removed from the state', () => {

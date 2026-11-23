@@ -1,6 +1,6 @@
 import type Phaser from 'phaser'
 import type { Item } from '../../../types/Item'
-import { ObservedDespawnDurations } from '../adapters/despawnDuration'
+import { ITEM_DESPAWN_TICKS } from '../../objects/config'
 import { clamp01, interpolate } from './animationMath'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
 import { usePixelArtFiltering } from './pixelArt'
@@ -86,8 +86,9 @@ export interface ItemRendererOptions {
   readonly tileSize?: number
   readonly depth?: number
   /**
-   * Durée de vie d'un bonus, dans l'unité de `despawnTimer`, si le Core l'expose.
-   * À défaut, elle est estimée pour chaque bonus (voir adapters/despawnDuration.ts).
+   * Durée de vie d'un bonus, dans l'unité de `despawnTimer`. Par défaut, celle de
+   * la configuration centrale (`ITEM_DESPAWN_TICKS`) ; sans durée connue, un bonus
+   * ne clignote pas.
    */
   readonly despawnDuration?: number
 }
@@ -160,7 +161,6 @@ export function preloadItemTexture(scene: Phaser.Scene, textureKey = ITEM_TEXTUR
 export class ItemRenderer {
   private readonly items = new Map<string, RenderedItem>()
   private vanishes: Vanish[] = []
-  private readonly observedDespawnDurations = new ObservedDespawnDurations()
   private readonly textureKey: string
   private readonly tileSize: number
   private readonly depth: number
@@ -173,7 +173,7 @@ export class ItemRenderer {
     this.textureKey = options.textureKey ?? ITEM_TEXTURE_KEY
     this.tileSize = options.tileSize ?? DEFAULT_TILE_SIZE
     this.depth = options.depth ?? DEFAULT_DEPTH
-    this.despawnDuration = options.despawnDuration
+    this.despawnDuration = options.despawnDuration ?? ITEM_DESPAWN_TICKS
 
     usePixelArtFiltering(scene, this.textureKey)
   }
@@ -202,7 +202,6 @@ export class ItemRenderer {
 
     this.items.clear()
     this.vanishes = []
-    this.observedDespawnDurations.clear()
   }
 
   private createItem(item: RenderableItem, now: number): RenderedItem {
@@ -273,15 +272,16 @@ export class ItemRenderer {
     renderedItem.blinkPhase = (renderedItem.blinkPhase + elapsedMs / blinkPeriodMs) % 1
   }
 
-  /** Part de la durée de vie écoulée, de 0 à 1, ou undefined si le bonus n'expire pas. */
+  /**
+   * Part de la durée de vie écoulée, de 0 à 1, ou undefined si le bonus n'expire
+   * pas ou si sa durée de vie est inconnue.
+   */
   private lifeProgress(item: RenderableItem): number | undefined {
-    if (item.despawnTimer === undefined) {
+    if (item.despawnTimer === undefined || this.despawnDuration === undefined) {
       return undefined
     }
 
-    const duration =
-      this.despawnDuration ?? this.observedDespawnDurations.observe(item.id, item.despawnTimer)
-    return duration > 0 ? clamp01(1 - item.despawnTimer / duration) : 1
+    return this.despawnDuration > 0 ? clamp01(1 - item.despawnTimer / this.despawnDuration) : 1
   }
 
   private removeMissingItems(visibleItemIds: ReadonlySet<string>, now: number): void {
@@ -293,7 +293,6 @@ export class ItemRenderer {
       this.startVanish(renderedItem, now)
       renderedItem.sprite.destroy()
       this.items.delete(itemId)
-      this.observedDespawnDurations.forget(itemId)
     }
   }
 

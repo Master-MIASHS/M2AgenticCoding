@@ -71,7 +71,7 @@ update()   { this.bombs.render(state); this.explosions.render(state); this.items
 | `BotEntity` (`state.enemies`, #207) | `id`, `type`, `position`, `alive` | glissement d'une case à l'autre au rythme observé, marche, réactions propres au type, nuage à la disparition |
 
 - **Cases touchées** : `Explosion.cells` en priorité. À défaut, le rendu consulte la règle du Core `isHitByExplosion` case par case. L'option `resolveCells` permet d'en injecter une autre.
-- **Durées totales** (mèche, vie d'un bonus) : le Core ne les expose pas encore (#87). Des adaptateurs temporaires dans `src/render/adapters/` retiennent la plus grande valeur observée. Dès que la configuration les exposera, passe-les via les options `fuseDuration` et `despawnDuration`, puis supprime les adaptateurs.
+- **Durées totales** (mèche, vie d'un bonus) : lues dans la configuration centrale `src/objects/config.ts` (`BOMB_FUSION_TICKS`, `ITEM_DESPAWN_TICKS`), et remplaçables par les options `fuseDuration` et `despawnDuration`. Sans durée de vie connue, un bonus ne clignote pas. Dans les tests, simule ce module avec `vi.mock` pour ne pas dépendre d'un réglage de gameplay.
 - **Icône d'un bonus** : choisie d'après `itemType` et `effect` (`itemIcon()`) ; un effet inconnu s'affiche avec « ? ».
 
 ## 6. Règles à respecter
@@ -80,11 +80,11 @@ update()   { this.bombs.render(state); this.explosions.render(state); this.items
 - **Rien sur le personnage** : les effets d'un bonus sur un joueur (bouclier, vitesse, soin) relèvent du `PlayerRenderer`.
 - **Ne redéclare pas un type partagé** : lis les champs avec `Pick` sur `types/`. Une copie locale divergente a déjà cassé `main` (#135, corrigée par #137).
 - **Rendu net** : le filtrage « plus proche voisin » s'applique texture par texture (`usePixelArtFiltering`). N'active pas `pixelArt` globalement : le sprite du personnage, en haute résolution, serait dégradé.
-- **Profondeurs d'affichage** : bonus 4, bombes 5, ennemis 5.5, explosions 6, joueurs 10.
+- **Profondeurs d'affichage** : carte 0, poussière des pas 3, bonus 4, bombes 5, ennemis 5.5, explosions 6, joueurs 10. La poussière n'est pas une planche de sprites : voir le skill `effet-poussiere-rendu`.
 - **Réactions des ennemis** : elles ne font que lire l'état (bombe posée par le Bomber, Ghost sur un mur destructible, joueur proche du Tracker ou du Gardien, Sprinter qui franchit plusieurs cases d'un coup). Elles ne décident de rien, et les distances d'alerte sont réglables par options (`alertRange`, `guardRange`).
 
 ## 7. Tester et vérifier
 
 - Les tests des renderers sont **à côté du fichier** (`src/render/renderers/NomDuFichier.test.ts`), avec une scène Phaser simulée. Prends `ItemRenderer.test.ts` comme modèle.
-- Les tests de `src/render/adapters/` vont dans `__tests__/`.
+- Ailleurs dans `src/render/`, les tests vont dans un sous-dossier `__tests__/`.
 - Avant de pousser : `npm run check`, `npm run lint`, `npm run test` et `npm run build`.
