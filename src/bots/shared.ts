@@ -173,3 +173,62 @@ export function pickVector(
   const index = Math.min(vectors.length - 1, Math.floor(random() * vectors.length))
   return { ...vectors[index] }
 }
+
+/**
+ * Premier pas d'un plus court chemin de `from` vers `target`, murs
+ * contournés.
+ *
+ * Extrait de `trackerBot.ts`, où il vivait en fonction locale non
+ * exportée. Le skill `conventions-projet-boom` demande de réutiliser un
+ * utilitaire existant plutôt que d'en écrire un second : `BomberDeps` et
+ * `SprinterDeps` avaient besoin du même BFS, il est donc remonté ici
+ * plutôt que recopié. Centralisation a posteriori, dans le dossier où le
+ * besoin est partagé.
+ *
+ * Un gradient de distance ne suffit pas : il fait avancer l'ennemi droit
+ * sur un mur et l'y colle. D'où le parcours en largeur, qui explore les
+ * voisins dans l'ordre de `DIRECTION_OFFSETS` pour rester déterministe à
+ * distance égale.
+ *
+ * `passThroughDestructible` suit la capacité de l'ennemi — mais le Core ne
+ * l'honore pas encore, voir `CAPACITES_NON_HONOREES_PAR_LE_CORE`.
+ *
+ * @returns la direction du premier pas, `'none'` si on est déjà sur la
+ *          cible, ou `null` si elle est injoignable.
+ */
+export function firstStepTowards(
+  map: GameMap,
+  from: Position,
+  target: Position,
+  options: { passThroughDestructible?: boolean } = {},
+): BotDirection | null {
+  if (from.x === target.x && from.y === target.y) return 'none'
+
+  const cle = (p: Position) => `${p.x},${p.y}`
+  const vus = new Set<string>([cle(from)])
+  const file: { pos: Position; premier: Direction }[] = []
+
+  // Amorce : chaque voisin accessible porte la direction du premier pas.
+  for (const { dir, dx, dy } of DIRECTION_OFFSETS) {
+    const suivant = { x: from.x + dx, y: from.y + dy }
+    if (!canEnterTile(map, suivant, options)) continue
+    if (suivant.x === target.x && suivant.y === target.y) return dir
+    vus.add(cle(suivant))
+    file.push({ pos: suivant, premier: dir })
+  }
+
+  while (file.length > 0) {
+    const courant = file.shift()!
+    for (const { dx, dy } of DIRECTION_OFFSETS) {
+      const suivant = { x: courant.pos.x + dx, y: courant.pos.y + dy }
+      if (!canEnterTile(map, suivant, options)) continue
+      if (suivant.x === target.x && suivant.y === target.y) return courant.premier
+      const k = cle(suivant)
+      if (vus.has(k)) continue
+      vus.add(k)
+      file.push({ pos: suivant, premier: courant.premier })
+    }
+  }
+
+  return null
+}

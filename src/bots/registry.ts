@@ -8,29 +8,19 @@
  * tout appelant à importer un fichier de bot particulier pour
  * résoudre n'importe quel ennemi.
  *
- * ⚠️ ÉTAT RÉEL DE L'INTÉGRATION, à lire avant de s'en servir.
+ * Les six ennemis sont jouables, par deux voies :
  *
- * Seuls Ghost et Tracker sont enregistrés, parce qu'eux seuls
- * respectent le contrat `BotStrategy` (`decide(state, monsterId)`
- * renvoyant une `BotAction`). Les 4 autres ennemis exposent des
- * formes incompatibles, et les adapter n'est PAS un détail :
- *
- *  - `bomberBot` et `sprinterBot` sont des orchestrations qui MUTENT
- *    leur entité et reçoivent tout leur comportement via
- *    `BomberDeps` / `SprinterDeps` — dépendances qu'aucun module
- *    n'implémente à ce jour. Tant que le Core ne les fournit pas,
- *    ces bots ne peuvent pas décider quoi que ce soit.
- *  - `gardienBot` et `slimeBot` travaillent sur leurs propres états
- *    (`GuardianState`, `SlimeState`) qui portent des champs absents
- *    de `BotEntity` : bouclier, cooldown, direction en vecteur. Les
- *    brancher demande que `BotEntity` porte un état par ennemi, ou
- *    que le Core modélise le bouclier.
- *
- * Autrement dit : l'intégration des 6 ennemis au Game Core ne tient
- * pas à ce fichier, mais à deux décisions qui appartiennent à
- * Core/Rules — modéliser les monstres dans `GameState`, et fournir
- * les dépendances déclarées. Ce registre est prêt à les accueillir
- * dès que ce sera le cas.
+ *  - `BOT_REGISTRY` ici : Ghost et Tracker, via le contrat
+ *    `BotStrategy` (`decide(state, monsterId)` renvoyant une
+ *    `BotAction`). Ils sont exposés dans leur version ADAPTATIVE —
+ *    sur-ensemble strict du comportement de base, la création
+ *    d'entité attache le brain d'observation.
+ *  - `ORCHESTRATED_BOT_TYPES` : Bomber, Sprinter, Gardien et Slime,
+ *    par la voie orchestrée du pilote (src/bots/driver.ts). Ils ne
+ *    renvoient pas d'intention : leur orchestration applique ses
+ *    déplacements via `BomberDeps` / `SprinterDeps` (src/bots/deps.ts)
+ *    et porte son état propre (mode, bouclier, cap) dans la mémoire
+ *    du pilote.
  * ============================================================
  */
 
@@ -61,11 +51,27 @@ export const BOT_REGISTRY: Readonly<Record<string, BotDefinition>> = {
  * soit lisible par le code et pas seulement par un commentaire.
  */
 export const BOTS_NOT_WIRED: Readonly<Record<string, string>> = {
-  bomber: "orchestration à dépendances (BomberDeps) non implémentées",
-  sprinter: "orchestration à dépendances (SprinterDeps, dont moveTowards) non implémentées",
-  gardien: 'état propre (bouclier, cooldown) absent de BotEntity',
-  slime: 'état propre (direction en vecteur) absent de BotEntity',
+  // Vide : les six ennemis sont jouables. Ghost et Tracker par le contrat
+  // `BotStrategy`, les quatre autres par la voie orchestrée du pilote
+  // (voir ORCHESTRATED_BOT_TYPES et src/bots/deps.ts).
 }
+
+/**
+ * Ennemis jouables par la voie ORCHESTRÉE du pilote (src/bots/driver.ts),
+ * et non par le contrat `BotStrategy`.
+ *
+ * Le Bomber et le Sprinter ne renvoient pas d'intention : leur
+ * orchestration applique ses déplacements via `BomberDeps` /
+ * `SprinterDeps`, désormais implémentées dans src/bots/deps.ts. Ils ne
+ * figurent donc plus dans `BOTS_NOT_WIRED`, mais ils ne sont pas non plus
+ * dans `BOT_REGISTRY` : ils n'ont pas la même forme.
+ */
+export const ORCHESTRATED_BOT_TYPES: readonly string[] = [
+  'bomber',
+  'sprinter',
+  'gardien',
+  'slime',
+]
 
 /** Types d'ennemis enregistrés, triés. */
 export function registeredBotTypes(): string[] {
