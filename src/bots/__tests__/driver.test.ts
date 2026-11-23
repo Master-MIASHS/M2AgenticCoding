@@ -4,20 +4,26 @@
  * Ce que ces tests doivent prouver, parce que c'est le reproche d'origine
  * (#147, #199) : branché ainsi, un ennemi BOUGE VRAIMENT en partie, et il
  * se rapproche du joueur au lieu de tourner en rond.
+ *
+ * Les ennemis sont lus dans `state.enemies`, champ ajouté par #207.
  */
 
 import { describe, expect, it } from 'vitest'
 
+import type { BotEntity } from '../../../types/BotStrategy'
 import { TileType } from '../../../types/Map'
 import type { GameMap, Tile } from '../../../types/Map'
 import type { Player } from '../../../types/Player'
 import type { Position } from '../../../types/Position'
-import { tick } from '../../core/actions'
+import { movePlayer as corePlayerMove, tick } from '../../core/actions'
 import { createInitialState } from '../../core/state'
+import { ORCHESTRATED_TYPES } from '../deps'
 import {
   CAPACITES_NON_HONOREES_PAR_LE_CORE,
+  applyEnemyMove,
+  canEnemyMoveTo,
   createEnemyMemory,
-  enemiesFromState,
+  enemyRefs,
   stepEnemies,
   toBotGameState,
 } from '../driver'
@@ -41,61 +47,104 @@ function joueur(id: string, x: number, y: number): Player {
   return { id, position: { x, y }, direction: 'right', speed: 1, alive: true }
 }
 
+/**
+ * Ennemi de test, construit à la main : `spawnBot` ne connaît que les
+ * types du registre, pas les quatre types orchestrés.
+ */
+function ennemi(type: string, x: number, y: number, id = `enemy-${type}-1`): BotEntity {
+  return {
+    id,
+    type,
+    difficulty: 'Moyen',
+    position: { x, y },
+    stats: { speed: 1, hp: 1, damage: 1 },
+    abilities: type === 'ghost' ? ['can_pass_through_destructible_wall'] : ['none'],
+    alive: true,
+  }
+}
+
 function distance(a: Position, b: Position): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 }
+
+/** Tous les types jouables, par les deux voies. */
+const TOUS_LES_TYPES = [...registeredBotTypes(), ...ORCHESTRATED_TYPES]
 
 /* ================================================================
  * 1. LE CŒUR : LES ENNEMIS BOUGENT, ET ILS APPROCHENT
  * ================================================================ */
 
-describe.each(registeredBotTypes())('ennemi « %s » en partie', (type) => {
-  const ennemis = [{ id: `enemy-${type}-1`, type }]
+describe.each(TOUS_LES_TYPES)('ennemi « %s » en partie', (type) => {
+  const id = `enemy-${type}-1`
 
   it('quitte sa case de départ', () => {
-    let state = createInitialState(carte(11, 9), [
-      joueur(`enemy-${type}-1`, 1, 1),
-      joueur('humain', 9, 7),
-    ])
+    const memory = createEnemyMemory()
+    let state = createInitialState(carte(11, 9), [joueur('humain', 9, 7)], [ennemi(type, 1, 1)])
 
     for (let t = 0; t < 10; t += 1) {
-      state = tick(stepEnemies(state, ennemis, { tick: t }))
+      state = tick(stepEnemies(state, { tick: t, memory }))
     }
 
-    const self = state.players.find((p) => p.id === `enemy-${type}-1`)!
-    expect(self.position).not.toEqual({ x: 1, y: 1 })
+    expect(state.enemies!.find((e) => e.id === id)!.position).not.toEqual({ x: 1, y: 1 })
   })
 
   it('se rapproche du joueur', () => {
-    let state = createInitialState(carte(11, 9), [
-      joueur(`enemy-${type}-1`, 1, 1),
-      joueur('humain', 9, 7),
-    ])
+    const memory = createEnemyMemory()
+    let state = createInitialState(carte(11, 9), [joueur('humain', 9, 7)], [ennemi(type, 1, 1)])
     const depart = distance({ x: 1, y: 1 }, { x: 9, y: 7 })
 
     for (let t = 0; t < 12; t += 1) {
-      state = tick(stepEnemies(state, ennemis, { tick: t }))
+      state = tick(stepEnemies(state, { tick: t, memory }))
     }
 
-    const self = state.players.find((p) => p.id === `enemy-${type}-1`)!
+    const self = state.enemies!.find((e) => e.id === id)!
     const arrivee = distance(self.position, { x: 9, y: 7 })
     expect(arrivee, `distance ${depart} -> ${arrivee}`).toBeLessThan(depart)
   })
 
-  it('contourne un mur destructible au lieu de s’y coller', () => {
-    // Couloir bloqué en (3,2) : l'ennemi doit passer par une autre ligne.
-    let state = createInitialState(carte(9, 5, [{ x: 3, y: 2 }]), [
-      joueur(`enemy-${type}-1`, 1, 2),
-      joueur('humain', 7, 2),
-    ])
+  it('ne reste pas figé sur place', () => {
+    // Propriété vraie pour les six : quel que soit son rôle, un ennemi ne
+    // doit pas rejouer indéfiniment une action sans effet.
+    const memory = createEnemyMemory()
+    let state = createInitialState(carte(11, 9), [joueur('humain', 9, 7)], [ennemi(type, 1, 1)])
+    const visitees = new Set<string>()
 
-    for (let t = 0; t < 12; t += 1) {
-      state = tick(stepEnemies(state, ennemis, { tick: t }))
+    for (let t = 0; t < 10; t += 1) {
+      state = tick(stepEnemies(state, { tick: t, memory }))
+      const p = state.enemies!.find((e) => e.id === id)!.position
+      visitees.add(`${p.x},${p.y}`)
     }
 
-    const self = state.players.find((p) => p.id === `enemy-${type}-1`)!
-    // Il ne doit pas être resté bloqué juste avant le mur.
-    expect(self.position).not.toEqual({ x: 2, y: 2 })
+    expect(visitees.size, `cases visitées : ${[...visitees].join(' | ')}`).toBeGreaterThan(1)
+  })
+})
+
+/**
+ * Le contournement d'obstacle ne concerne que les ennemis qui PLANIFIENT
+ * leur trajet — ceux qui passent par le BFS de `firstStepTowards`.
+ *
+ * Le Sprinter en est exclu par conception : il charge en ligne droite et
+ * reste sonné contre un obstacle, c'est tout son intérêt. Le Gardien aussi :
+ * il tient une zone, il ne poursuit pas. Leur demander de contourner serait
+ * leur demander d'être un autre ennemi.
+ */
+const TYPES_QUI_PLANIFIENT = ['ghost', 'tracker', 'bomber'] as const
+
+describe.each(TYPES_QUI_PLANIFIENT)('ennemi « %s » — trajet', (type) => {
+  it('contourne un mur destructible au lieu de s’y coller', () => {
+    const id = `enemy-${type}-1`
+    const memory = createEnemyMemory()
+    let state = createInitialState(
+      carte(9, 5, [{ x: 3, y: 2 }]),
+      [joueur('humain', 7, 2)],
+      [ennemi(type, 1, 2)],
+    )
+
+    for (let t = 0; t < 12; t += 1) {
+      state = tick(stepEnemies(state, { tick: t, memory }))
+    }
+
+    expect(state.enemies!.find((e) => e.id === id)!.position).not.toEqual({ x: 2, y: 2 })
   })
 })
 
@@ -104,191 +153,209 @@ describe.each(registeredBotTypes())('ennemi « %s » en partie', (type) => {
  * ================================================================ */
 
 describe('stepEnemies — garde-fous', () => {
-  const ennemis = [{ id: 'enemy-ghost-1', type: 'ghost' }]
-
   it('ne touche à rien si la partie est finie', () => {
-    const base = createInitialState(carte(9, 5), [
-      joueur('enemy-ghost-1', 1, 1),
-      joueur('humain', 7, 3),
-    ])
+    const base = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [ennemi('ghost', 1, 1)])
     const fini = { ...base, status: 'won' as const }
 
-    expect(stepEnemies(fini, ennemis)).toBe(fini)
+    expect(stepEnemies(fini)).toBe(fini)
   })
 
   it('ignore un ennemi mort', () => {
-    const mort: Player = { ...joueur('enemy-ghost-1', 1, 1), alive: false }
-    const state = createInitialState(carte(9, 5), [mort, joueur('humain', 7, 3)])
+    const mort: BotEntity = { ...ennemi('ghost', 1, 1), alive: false }
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [mort])
 
-    const apres = stepEnemies(state, ennemis)
-    expect(apres.players.find((p) => p.id === 'enemy-ghost-1')!.position).toEqual({ x: 1, y: 1 })
+    const apres = stepEnemies(state)
+    expect(apres.enemies!.find((e) => e.id === 'enemy-ghost-1')!.position).toEqual({ x: 1, y: 1 })
   })
 
-  it('ignore un ennemi absent de l’état', () => {
+  it('ne fait rien quand l’état ne porte aucun ennemi', () => {
     const state = createInitialState(carte(9, 5), [joueur('humain', 7, 3)])
-    expect(stepEnemies(state, ennemis)).toBe(state)
+    expect(stepEnemies(state)).toBe(state)
   })
 
   it('ignore par défaut un type inconnu, sans faire tomber le tick', () => {
-    const state = createInitialState(carte(9, 5), [
-      joueur('enemy-dragon-1', 1, 1),
-      joueur('humain', 7, 3),
-    ])
-
-    expect(() => stepEnemies(state, [{ id: 'enemy-dragon-1', type: 'dragon' }])).not.toThrow()
+    const state = createInitialState(
+      carte(9, 5),
+      [joueur('humain', 7, 3)],
+      [ennemi('dragon', 1, 1)],
+    )
+    expect(() => stepEnemies(state)).not.toThrow()
   })
 
   it('signale un type inconnu si on le demande explicitement', () => {
-    const state = createInitialState(carte(9, 5), [
-      joueur('enemy-dragon-1', 1, 1),
-      joueur('humain', 7, 3),
-    ])
-
-    expect(() =>
-      stepEnemies(state, [{ id: 'enemy-dragon-1', type: 'dragon' }], {
-        onUnknownType: 'throw',
-      }),
-    ).toThrow(/inconnu/)
-  })
-
-  it('fait jouer les quatre ennemis orchestrés', () => {
-    // Ces quatre-là ne respectent pas `BotStrategy` : leur orchestration
-    // applique ses déplacements via les dépendances de src/bots/deps.ts,
-    // et leur état propre vit dans l'EnemyMemory.
-    for (const type of ['bomber', 'sprinter', 'gardien', 'slime']) {
-      const id = `enemy-${type}-1`
-      const memory = createEnemyMemory()
-      let state = createInitialState(carte(11, 9), [joueur(id, 1, 1), joueur('humain', 9, 7)])
-
-      for (let t = 0; t < 10; t += 1) {
-        state = tick(stepEnemies(state, [{ id, type }], { tick: t, memory }))
-      }
-
-      const self = state.players.find((p) => p.id === id)!
-      expect(self.position, `${type} doit avoir bougé`).not.toEqual({ x: 1, y: 1 })
-    }
-  })
-
-  it('conserve le mode des ennemis orchestrés entre deux ticks', () => {
-    // Sans mémoire partagée, leur machine à états repartirait de zéro à
-    // chaque tour et le mode ('hunting', 'charging', 'stunned') ne
-    // servirait à rien.
-    const id = 'enemy-sprinter-1'
-    const memory = createEnemyMemory()
-    let avecMemoire = createInitialState(carte(11, 9), [joueur(id, 1, 1), joueur('humain', 9, 1)])
-
-    for (let t = 0; t < 6; t += 1) {
-      avecMemoire = tick(stepEnemies(avecMemoire, [{ id, type: 'sprinter' }], { tick: t, memory }))
-    }
-
-    const self = avecMemoire.players.find((p) => p.id === id)!
-    expect(self.position).not.toEqual({ x: 1, y: 1 })
+    const state = createInitialState(
+      carte(9, 5),
+      [joueur('humain', 7, 3)],
+      [ennemi('dragon', 1, 1)],
+    )
+    expect(() => stepEnemies(state, { onUnknownType: 'throw' })).toThrow(/inconnu/)
   })
 
   it('ne mute pas l’état reçu', () => {
-    const state = createInitialState(carte(9, 5), [
-      joueur('enemy-ghost-1', 1, 1),
-      joueur('humain', 7, 3),
-    ])
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [ennemi('ghost', 1, 1)])
     const avant = JSON.stringify(state)
 
-    stepEnemies(state, ennemis)
+    stepEnemies(state)
     expect(JSON.stringify(state)).toBe(avant)
   })
 
   it('fait jouer plusieurs ennemis sans qu’ils se superposent', () => {
-    const deux = [
-      { id: 'enemy-ghost-1', type: 'ghost' },
-      { id: 'enemy-tracker-1', type: 'tracker' },
-    ]
-    let state = createInitialState(carte(11, 9), [
-      joueur('enemy-ghost-1', 1, 1),
-      joueur('enemy-tracker-1', 1, 2),
-      joueur('humain', 9, 7),
-    ])
+    const memory = createEnemyMemory()
+    let state = createInitialState(
+      carte(11, 9),
+      [joueur('humain', 9, 7)],
+      [ennemi('ghost', 1, 1), ennemi('tracker', 1, 2)],
+    )
 
     for (let t = 0; t < 8; t += 1) {
-      state = tick(stepEnemies(state, deux, { tick: t }))
+      state = tick(stepEnemies(state, { tick: t, memory }))
     }
 
-    const positions = state.players.map((p) => `${p.position.x},${p.position.y}`)
+    const positions = state.enemies!.map((e) => `${e.position.x},${e.position.y}`)
     expect(new Set(positions).size).toBe(positions.length)
+  })
+
+  it('limite le tour aux ennemis demandés', () => {
+    const state = createInitialState(
+      carte(11, 9),
+      [joueur('humain', 9, 7)],
+      [ennemi('ghost', 1, 1), ennemi('tracker', 5, 5)],
+    )
+
+    const apres = stepEnemies(state, { only: ['enemy-ghost-1'] })
+
+    expect(apres.enemies!.find((e) => e.id === 'enemy-tracker-1')!.position).toEqual({ x: 5, y: 5 })
   })
 })
 
 /* ================================================================
- * 2 bis. GARDIEN ET SLIME — COMPORTEMENTS PROPRES
+ * 3. DÉPLACEMENT D'UN ENNEMI
+ * ================================================================ */
+
+describe('applyEnemyMove', () => {
+  it('déplace l’ennemi d’une case', () => {
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [ennemi('ghost', 2, 2)])
+
+    expect(applyEnemyMove(state, 'enemy-ghost-1', 'right').enemies![0].position).toEqual({
+      x: 3,
+      y: 2,
+    })
+  })
+
+  it('refuse un mur', () => {
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [ennemi('ghost', 1, 1)])
+
+    expect(applyEnemyMove(state, 'enemy-ghost-1', 'up')).toBe(state)
+  })
+
+  it('refuse la case d’un autre ennemi', () => {
+    // `canMoveTo` ne regarde que les joueurs : la collision entre ennemis
+    // est ajoutée par `canEnemyMoveTo`, sinon ils se superposeraient.
+    const state = createInitialState(
+      carte(9, 5),
+      [joueur('humain', 7, 3)],
+      [ennemi('ghost', 2, 2), ennemi('tracker', 3, 2)],
+    )
+
+    expect(canEnemyMoveTo(state, 'enemy-ghost-1', { x: 3, y: 2 })).toBe(false)
+    expect(applyEnemyMove(state, 'enemy-ghost-1', 'right')).toBe(state)
+  })
+
+  it('ne peut pas entrer sur la case d’un joueur vivant', () => {
+    // ASYMÉTRIE À CONNAÎTRE : `canMoveTo` refuse à un ennemi la case d'un
+    // joueur vivant, mais ne regarde pas les ennemis quand c'est un joueur
+    // qui bouge. Un ennemi ne peut donc PAS initier le contact — seul le
+    // joueur peut marcher sur lui. Signalé dans #199.
+    const state = createInitialState(carte(9, 5), [joueur('humain', 3, 2)], [ennemi('ghost', 2, 2)])
+
+    expect(canEnemyMoveTo(state, 'enemy-ghost-1', { x: 3, y: 2 })).toBe(false)
+    expect(applyEnemyMove(state, 'enemy-ghost-1', 'right')).toBe(state)
+  })
+
+  it('laisse le Core appliquer les dégâts quand le joueur marche sur l’ennemi', () => {
+    // #207 : un joueur sur la même case qu'un ennemi vivant meurt. Ce n'est
+    // pas le pilote qui le décide — c'est `resolveGameRules`.
+    const state = createInitialState(carte(9, 5), [joueur('humain', 2, 2)], [ennemi('ghost', 3, 2)])
+
+    const apres = corePlayerMove(state, 'humain', 'right')
+
+    expect(apres.players[0].position).toEqual({ x: 3, y: 2 })
+    expect(apres.players[0].alive).toBe(false)
+  })
+
+  it('ne fait rien si la partie est finie', () => {
+    const base = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [ennemi('ghost', 2, 2)])
+    const fini = { ...base, status: 'lost' as const }
+
+    expect(applyEnemyMove(fini, 'enemy-ghost-1', 'right')).toBe(fini)
+  })
+})
+
+/* ================================================================
+ * 4. GARDIEN ET SLIME — COMPORTEMENTS PROPRES
  * ================================================================ */
 
 describe('Gardien en partie', () => {
-  const ennemis = [{ id: 'enemy-gardien-1', type: 'gardien' }]
-
   it('conserve son bouclier d’un tick au suivant', () => {
-    // Relevé en revue de #208, et c'est un piège réel : `toBotGameState`
-    // recrée l'entité depuis la fabrique du registre à CHAQUE tick. Tout
-    // état propre qui ne passe pas par l'OrchestratedStore est donc perdu
-    // d'un tour à l'autre. On vérifie ici que le bouclier survit.
+    // Piège relevé en revue de #208 : tout état propre qui ne passe pas par
+    // l'OrchestratedStore est recréé — donc perdu — à chaque tick.
     const memory = createEnemyMemory()
-    let state = createInitialState(carte(11, 9), [
-      joueur('enemy-gardien-1', 5, 4),
-      joueur('humain', 9, 7),
-    ])
+    let state = createInitialState(
+      carte(11, 9),
+      [joueur('humain', 9, 7)],
+      [ennemi('gardien', 5, 4)],
+    )
 
     for (let t = 0; t < 3; t += 1) {
-      state = tick(stepEnemies(state, ennemis, { tick: t, memory, dt: 100 }))
+      state = tick(stepEnemies(state, { tick: t, memory, dt: 100 }))
     }
 
     const gardien = memory.orchestrated.guardians.get('enemy-gardien-1')
     expect(gardien, 'le Gardien doit vivre dans la mémoire du pilote').toBeDefined()
 
-    // On l'abîme, puis on continue de jouer : la blessure doit persister.
     takeShieldHit(gardien!)
     const apresCoup = gardien!.shieldHealth
     expect(apresCoup).toBeLessThan(gardien!.maxShieldHealth)
 
-    // On rejoue un tour : seule la mémoire est relue ensuite.
-    tick(stepEnemies(state, ennemis, { tick: 3, memory, dt: 100 }))
+    tick(stepEnemies(state, { tick: 3, memory, dt: 100 }))
 
     const encore = memory.orchestrated.guardians.get('enemy-gardien-1')!
     expect(encore.shieldHealth, 'le bouclier abîmé ne doit pas être réinitialisé').toBe(apresCoup)
   })
 
   it('oriente son bouclier vers le joueur', () => {
-    // Sa fiche le dit : il pivote pour garder le bouclier face au joueur.
     const memory = createEnemyMemory()
-    let state = createInitialState(carte(11, 9), [
-      joueur('enemy-gardien-1', 5, 4),
-      joueur('humain', 9, 4),
-    ])
+    let state = createInitialState(
+      carte(11, 9),
+      [joueur('humain', 9, 4)],
+      [ennemi('gardien', 5, 4)],
+    )
 
     for (let t = 0; t < 4; t += 1) {
-      state = tick(stepEnemies(state, ennemis, { tick: t, memory, dt: 100 }))
+      state = tick(stepEnemies(state, { tick: t, memory, dt: 100 }))
     }
 
     const gardien = memory.orchestrated.guardians.get('enemy-gardien-1')!
-    // Le joueur est à droite : le produit scalaire direction · (joueur − moi)
-    // doit être positif, sinon le bouclier regarde ailleurs.
+    // Le joueur est à droite : direction · (joueur − moi) doit être positif.
     const vers = { x: 9 - gardien.position.x, y: 4 - gardien.position.y }
-    const scalaire = gardien.direction.dx * vers.x + gardien.direction.dy * vers.y
-    expect(scalaire).toBeGreaterThan(0)
+    expect(gardien.direction.dx * vers.x + gardien.direction.dy * vers.y).toBeGreaterThan(0)
   })
 
   it('fait avancer son cooldown de bouclier avec le temps', () => {
-    // Le cooldown doit s'écouler même quand le Gardien n'agit pas : c'est
-    // du temps qui passe, pas une conséquence de l'action.
     const memory = createEnemyMemory()
-    let state = createInitialState(carte(11, 9), [
-      joueur('enemy-gardien-1', 5, 4),
-      joueur('humain', 9, 7),
-    ])
+    const state = createInitialState(
+      carte(11, 9),
+      [joueur('humain', 9, 7)],
+      [ennemi('gardien', 5, 4)],
+    )
 
-    state = tick(stepEnemies(state, ennemis, { tick: 0, memory, dt: 100 }))
+    const apres = tick(stepEnemies(state, { tick: 0, memory, dt: 100 }))
     const gardien = memory.orchestrated.guardians.get('enemy-gardien-1')!
     takeShieldHit(gardien)
     const cooldownInitial = gardien.shieldCooldown
     expect(cooldownInitial).toBeGreaterThan(0)
 
-    tick(stepEnemies(state, ennemis, { tick: 1, memory, dt: 500 }))
+    tick(stepEnemies(apres, { tick: 1, memory, dt: 500 }))
 
     expect(memory.orchestrated.guardians.get('enemy-gardien-1')!.shieldCooldown).toBeLessThan(
       cooldownInitial,
@@ -297,37 +364,30 @@ describe('Gardien en partie', () => {
 })
 
 describe('Slime en partie', () => {
-  const ennemis = [{ id: 'enemy-slime-1', type: 'slime' }]
-
   it('garde son cap tant que la voie est libre', () => {
-    // Sa fiche : il conserve sa direction et ne change qu'au contact d'un mur.
     const memory = createEnemyMemory()
-    let state = createInitialState(carte(13, 5), [
-      joueur('enemy-slime-1', 2, 2),
-      joueur('humain', 11, 2),
-    ])
+    const state = createInitialState(
+      carte(13, 5),
+      [joueur('humain', 11, 2)],
+      [ennemi('slime', 2, 2)],
+    )
 
-    state = tick(stepEnemies(state, ennemis, { tick: 0, memory }))
+    const apres = tick(stepEnemies(state, { tick: 0, memory }))
     const premier = { ...memory.orchestrated.slimes.get('enemy-slime-1')!.direction! }
 
-    tick(stepEnemies(state, ennemis, { tick: 1, memory }))
+    tick(stepEnemies(apres, { tick: 1, memory }))
     const second = memory.orchestrated.slimes.get('enemy-slime-1')!.direction!
 
     expect(second).toEqual(premier)
   })
 
   it('change de cap quand le Core refuse son déplacement', () => {
-    // Placé contre le mur de droite, son cap initial le pousse dedans :
-    // il doit finir par tourner au lieu de s'acharner.
     const memory = createEnemyMemory()
-    let state = createInitialState(carte(7, 5), [
-      joueur('enemy-slime-1', 5, 2),
-      joueur('humain', 1, 2),
-    ])
+    let state = createInitialState(carte(7, 5), [joueur('humain', 1, 2)], [ennemi('slime', 5, 2)])
     const caps = new Set<string>()
 
     for (let t = 0; t < 8; t += 1) {
-      state = tick(stepEnemies(state, ennemis, { tick: t, memory }))
+      state = tick(stepEnemies(state, { tick: t, memory }))
       const dir = memory.orchestrated.slimes.get('enemy-slime-1')!.direction
       if (dir) caps.add(`${dir.dx},${dir.dy}`)
     }
@@ -337,108 +397,64 @@ describe('Slime en partie', () => {
 
   it('reste immobile une fois mort', () => {
     const memory = createEnemyMemory()
-    const mort: Player = { ...joueur('enemy-slime-1', 3, 2), alive: false }
-    const state = createInitialState(carte(9, 5), [mort, joueur('humain', 7, 2)])
+    const mort: BotEntity = { ...ennemi('slime', 3, 2), alive: false }
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 2)], [mort])
 
-    const apres = stepEnemies(state, ennemis, { memory })
-
-    expect(apres.players.find((p) => p.id === 'enemy-slime-1')!.position).toEqual({ x: 3, y: 2 })
+    expect(stepEnemies(state, { memory }).enemies![0].position).toEqual({ x: 3, y: 2 })
   })
 })
 
 /* ================================================================
- * 3. L'ADAPTATEUR
+ * 5. LA VUE DONNÉE AUX STRATÉGIES
  * ================================================================ */
 
 describe('toBotGameState', () => {
-  const ennemis = [{ id: 'enemy-ghost-1', type: 'ghost' }]
+  it('expose les ennemis et les joueurs séparément', () => {
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [ennemi('ghost', 1, 1)])
 
-  it('place les ennemis dans monsters et les humains dans players', () => {
-    const state = createInitialState(carte(9, 5), [
-      joueur('enemy-ghost-1', 1, 1),
-      joueur('humain', 7, 3),
-    ])
-
-    const vue = toBotGameState(state, ennemis)
+    const vue = toBotGameState(state)
 
     expect(vue.monsters.map((m) => m.id)).toEqual(['enemy-ghost-1'])
     expect(vue.players.map((p) => p.id)).toEqual(['humain'])
   })
 
-  it('donne à l’ennemi les stats de sa fiche', () => {
-    const state = createInitialState(carte(9, 5), [
-      joueur('enemy-ghost-1', 2, 3),
-      joueur('humain', 7, 3),
-    ])
-
-    const [ghost] = toBotGameState(state, ennemis).monsters
-
-    expect(ghost.type).toBe('ghost')
-    expect(ghost.position).toEqual({ x: 2, y: 3 })
-    expect(ghost.stats.speed).toBeGreaterThan(0)
-    expect(ghost.difficulty).toBeTruthy()
-  })
-
   it('n’annonce pas les capacités que le Core n’honore pas', () => {
-    const state = createInitialState(carte(9, 5), [
-      joueur('enemy-ghost-1', 2, 3),
-      joueur('humain', 7, 3),
-    ])
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [ennemi('ghost', 2, 3)])
 
-    const [ghost] = toBotGameState(state, ennemis).monsters
+    const [ghost] = toBotGameState(state).monsters
 
     // La fiche du Ghost annonce can_pass_through_destructible_wall, mais
     // `canMoveTo` bloque WALL_DESTRUCTIBLE pour tout le monde. Lui laisser
-    // croire le contraire le collait au mur indéfiniment : il décidait de
-    // traverser, le Core refusait, il redécidait la même chose.
+    // croire le contraire le collait au mur indéfiniment.
     expect(ghost.abilities).not.toContain('can_pass_through_destructible_wall')
     for (const capacite of CAPACITES_NON_HONOREES_PAR_LE_CORE) {
       expect(ghost.abilities).not.toContain(capacite)
     }
   })
 
-  it('reprend l’état de vie réel, pas celui de la fabrique', () => {
-    const mort: Player = { ...joueur('enemy-ghost-1', 1, 1), alive: false }
-    const state = createInitialState(carte(9, 5), [mort, joueur('humain', 7, 3)])
+  it('reprend le tick de l’état, ou celui qu’on lui passe', () => {
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [ennemi('ghost', 1, 1)])
 
-    expect(toBotGameState(state, ennemis).monsters[0].alive).toBe(false)
-  })
-
-  it('transmet le numéro de tick', () => {
-    const state = createInitialState(carte(9, 5), [
-      joueur('enemy-ghost-1', 1, 1),
-      joueur('humain', 7, 3),
-    ])
-
-    expect(toBotGameState(state, ennemis, 42).tick).toBe(42)
-  })
-
-  it('ignore un type non enregistré au lieu d’inventer une entité', () => {
-    const state = createInitialState(carte(9, 5), [
-      joueur('enemy-dragon-1', 1, 1),
-      joueur('humain', 7, 3),
-    ])
-
-    expect(toBotGameState(state, [{ id: 'enemy-dragon-1', type: 'dragon' }]).monsters).toEqual([])
+    expect(toBotGameState({ ...state, tick: 7 }).tick).toBe(7)
+    expect(toBotGameState(state, 42).tick).toBe(42)
   })
 })
 
-describe('enemiesFromState', () => {
-  it('reconnaît la convention enemy-<type>-<n>', () => {
-    const state = createInitialState(carte(9, 5), [
-      joueur('enemy-ghost-1', 1, 1),
-      joueur('enemy-tracker-2', 1, 2),
-      joueur('humain', 7, 3),
-    ])
+describe('enemyRefs', () => {
+  it('liste les ennemis chargés avec leur type', () => {
+    const state = createInitialState(
+      carte(9, 5),
+      [joueur('humain', 7, 3)],
+      [ennemi('ghost', 1, 1), ennemi('tracker', 1, 2)],
+    )
 
-    expect(enemiesFromState(state)).toEqual([
+    expect(enemyRefs(state)).toEqual([
       { id: 'enemy-ghost-1', type: 'ghost' },
-      { id: 'enemy-tracker-2', type: 'tracker' },
+      { id: 'enemy-tracker-1', type: 'tracker' },
     ])
   })
 
-  it('ne prend pas un joueur ordinaire pour un ennemi', () => {
-    const state = createInitialState(carte(9, 5), [joueur('joueur-1', 1, 1)])
-    expect(enemiesFromState(state)).toEqual([])
+  it('renvoie une liste vide sans ennemi', () => {
+    expect(enemyRefs(createInitialState(carte(9, 5), [joueur('humain', 1, 1)]))).toEqual([])
   })
 })

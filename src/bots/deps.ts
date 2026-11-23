@@ -30,7 +30,8 @@ import type { BotGameState, BotPlayerRef } from '../../types/BotStrategy'
 import type { Direction } from '../../types/Direction'
 import type { GameState } from '../../types/GameState'
 import type { Position } from '../../types/Position'
-import { movePlayer, placeBomb as corePlaceBomb } from '../core/actions'
+import { placeBomb as corePlaceBomb } from '../core/actions'
+import { applyEnemyMove } from './driver'
 import { isHitByExplosion } from '../core/rules'
 import { BOMBER_STATS, updateBomber } from './strategies/bomberBot'
 import type { Bomber, BomberDeps } from './strategies/bomberBot'
@@ -102,9 +103,12 @@ function deplacer(
   direction: Direction,
 ): boolean {
   const avant = entite.position
-  ctx.state = movePlayer(ctx.state, entite.id, direction)
+  // Depuis #207 les ennemis vivent dans `state.enemies`, que `movePlayer`
+  // ne touche pas : on passe par `applyEnemyMove`, qui valide avec
+  // `canMoveTo` puis laisse `resolveGameRules` trancher les conséquences.
+  ctx.state = applyEnemyMove(ctx.state, entite.id, direction)
 
-  const apres = ctx.state.players.find((p) => p.id === entite.id)?.position
+  const apres = (ctx.state.enemies ?? []).find((e) => e.id === entite.id)?.position
   if (!apres) return false
 
   entite.position = { ...apres }
@@ -287,9 +291,10 @@ export function createSprinterDeps(ctx: DepsContext): SprinterDeps {
       if (ctx.state.bombs.some((b) => b.position.x === cell.x && b.position.y === cell.y)) {
         return true
       }
-      return ctx.state.players.some(
-        (p) => p.alive && p.position.x === cell.x && p.position.y === cell.y,
-      )
+      const occupee = (p: { alive: boolean; position: Position }) =>
+        p.alive && p.position.x === cell.x && p.position.y === cell.y
+      // Joueurs ET autres ennemis : la charge s'arrête sur les deux.
+      return ctx.state.players.some(occupee) || (ctx.state.enemies ?? []).some(occupee)
     },
 
     chargeStraightLine(sprinter: Sprinter): void {
@@ -451,7 +456,7 @@ export function stepOrchestratedEnemy(
   botState: BotGameState,
   dt: number,
 ): void {
-  const joueur = ctx.state.players.find((p) => p.id === enemy.id)
+  const joueur = (ctx.state.enemies ?? []).find((e) => e.id === enemy.id)
   if (!joueur || !joueur.alive) return
 
   if (enemy.type === 'bomber') {
