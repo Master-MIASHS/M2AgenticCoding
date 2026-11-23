@@ -11,6 +11,8 @@ description: "Base commune des descriptions de PR du projet BOOM! — à utilise
 
 La description est un **contrat**, pas un journal de bord.
 
+Note : la présence d'un skill dans `.agents/skills/` ne garantit pas son déclenchement automatique — c'est l'agent qui doit s'y référer quand la tâche correspond à sa description.
+
 ## 1. Quand l'utiliser
 
 - Avant `gh pr create` (ou toute création de PR)
@@ -21,7 +23,7 @@ La description est un **contrat**, pas un journal de bord.
 
 `type(scope): description courte` — même convention que les commits :
 - `type` : `feat` | `fix` | `docs` | `test` | `refactor`
-- `scope` : le périmètre (`objects`, `core`, `render`, `app`, `generation`, `characters`, `bots`)
+- `scope` : le périmètre (`objects`, `core`, `render`, `app`, `generation`, `characters`, `bots`, `skill` pour `.agents/skills/`)
 - Exemples réels du repo : `feat(objects): réaction en chaîne des bombes (#83)`, `docs(skill): add drift-config-objects skill`
 
 ## 3. Les 5 blocs (intitulés exacts, dans cet ordre)
@@ -40,10 +42,10 @@ Pourquoi maintenant : le problème, la décision d'équipe, l'incident, la dépe
 - Qui doit l'appeler (quelle équipe, dans quelle fonction)
 - Contraintes (fonctions pures, zéro Phaser/Svelte, unités en ticks…)
 
-Omissible pour une PR pure `docs` / `fix` sans nouvelle API — dans ce cas, l'expliquer en une ligne dans « À quoi sert la fonctionnalité ? ».
+Les 5 blocs apparaissent toujours, dans cet ordre — y compris quand une section est sans objet : l'intitulé reste, et une ligne le dit explicitement (ex. « S.O. : PR docs sans nouvelle API »). Pour une PR pure `docs` / `fix` sans nouvelle API, le bloc se réduit à cette ligne.
 
 ### `## Comment tester` (commandes à faire + résultat attendu)
-- Les commandes exactes **à exécuter** et le **résultat attendu** (`npx vitest run src/objects/__tests__/bomb.test.ts` → 11/11, `tsc --noEmit` → 0 erreur)
+- Les commandes exactes **à exécuter** et le **résultat attendu** (`npx vitest run src/objects/__tests__/config.test.ts` → 9/9, `npx tsc -p tsconfig.app.json --noEmit` → 0 erreur)
 - Fichiers de test + ce qu'ils couvrent
 - Ce qui n'est **pas** couvert, et pourquoi (ex. « intégration dans `placeBomb` du Core — PR Core à venir, cf. #29 »)
 
@@ -58,11 +60,11 @@ Omissible pour une PR pure `docs` / `fix` sans nouvelle API — dans ce cas, l'e
 - L'exemple de code de « Comment l'utiliser » doit être **copiable tel quel** : si tu ne peux pas écrire un exemple fonctionnel, l'API n'est pas prête à être réutilisée — signale-le plutôt
 - Le pied de page « Generated with … » des agents est optionnel
 
-## 5. Relation avec le gabarit officiel du repo
+## 5. Relation avec le gabarit officiel du repo (à venir)
 
-L'issue #124 (Testing/CI) prévoit un `pull_request_template.md` dans `.github/` : ce skill et ce gabarit doivent porter **exactement les mêmes 5 blocs**. Ce skill est l'instruction pour les agents, le template le squelette pour les humains. Si l'un change, mettre à jour l'autre (et proposer le changement à l'équipe Testing/CI).
+L'issue #124 (Testing/CI) prévoit un `pull_request_template.md` dans `.github/` — il n'est pas encore sur `main`. Quand il sera en place, ce skill et ce template porteront **exactement les mêmes 5 blocs** (le template gardant sa checklist CI en bas) : ce skill restera l'instruction pour les agents, le template le squelette pour les humains. Si l'un change, mettre à jour l'autre (et proposer le changement à l'équipe Testing/CI).
 
 ## 6. Exemples de PR conformes dans le repo
 
-- **PR #185** (`feat(objects): pose de bombe`) — exemple complet des 5 blocs, dont « Comment l'utiliser » avec code copiable
+- **PR #160** (`feat(objects): config centrale des bombes et items`, mergée le 23/11) — exemple complet des 5 blocs, dont « Comment l'utiliser » avec code copiable
 - **PR #175** (skill `drift-config-objects`) — exemple `docs`-only : bloc « Comment l'utiliser » réduit à une ligne
