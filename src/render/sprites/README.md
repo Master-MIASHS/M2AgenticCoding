@@ -85,7 +85,7 @@ Chaque ennemi est dessiné par une fonction de `enemies.mjs`, à partir d'ellips
 | 2 | caisse destructible posée sur l'herbe (colonne 0), puis 4 étapes de bris (colonnes 1 à 4) sur fond transparent, à afficher par-dessus le sol qui la remplace |
 | 3 | point d'apparition, plateforme lumineuse en 2 frames à alterner |
 
-Toutes les cases sont opaques, sauf les étapes de bris. `src/render/renderers/mapTiles.ts` donne les numéros de frame (`MAP_TILE_FRAMES`), le préchargement (`preloadMapTiles`) et la frame d'une case de la carte (`mapTileFrame`), avec les variantes et l'ombre sous les blocs.
+Toutes les cases sont opaques, sauf les étapes de bris. `src/render/renderers/mapTiles.ts` donne les numéros de frame (`MAP_TILE_FRAMES`), le préchargement (`preloadMapTiles`) et la frame d'une case de la carte (`mapTileFrame`), avec les variantes et l'ombre sous les blocs. `MapRenderer.ts` affiche chaque case avec cette frame.
 
 ## Modifier les sprites
 

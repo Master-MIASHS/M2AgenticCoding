@@ -2,20 +2,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GameState } from '../../../../types/GameState'
 import { TileType } from '../../../../types/Map'
 import { createInitialState } from '../../../core/state'
-import { MAP_TILE_STYLES } from '../../renderers/MapRenderer'
+import {
+  MAP_TILE_FRAME_SIZE,
+  MAP_TILES_ASSET_PATH,
+  MAP_TILES_TEXTURE_KEY,
+  mapTileFrame,
+} from '../../renderers/mapTiles'
 import { GameScene } from '../GameScene'
 
 // Seuls Phaser et les renderers hors carte sont simulés : ce test exerce le
 // branchement de GameScene au vrai MapRenderer et aux contrats officiels.
 const phaser = vi.hoisted(() => {
-  class Rectangle {
+  class Image {
     depth = 0
     readonly destroy = vi.fn()
-    readonly setFillStyle = vi.fn((color: number) => {
-      this.fillColor = color
+    readonly setFrame = vi.fn((frame: number) => {
+      this.frame = frame
       return this
     })
-    readonly setStrokeStyle = vi.fn(() => this)
+    readonly setDisplaySize = vi.fn(() => this)
     readonly setDepth = vi.fn((depth: number) => {
       this.depth = depth
       return this
@@ -24,22 +29,26 @@ const phaser = vi.hoisted(() => {
     constructor(
       readonly x: number,
       readonly y: number,
-      readonly width: number,
-      readonly height: number,
-      public fillColor: number,
+      readonly texture: string,
+      public frame: number,
     ) {}
   }
 
   class Scene {
-    readonly rectangles: Rectangle[] = []
+    readonly images: Image[] = []
     readonly listeners = new Map<string, () => void>()
     readonly add = {
-      rectangle: vi.fn((x: number, y: number, width: number, height: number, color: number) => {
-        const rectangle = new Rectangle(x, y, width, height, color)
-        this.rectangles.push(rectangle)
-        return rectangle
+      image: vi.fn((x: number, y: number, texture: string, frame: number) => {
+        const image = new Image(x, y, texture, frame)
+        this.images.push(image)
+        return image
       }),
     }
+    readonly textures = {
+      exists: vi.fn(() => false),
+      get: vi.fn(() => ({ setFilter: vi.fn() })),
+    }
+    readonly load = { image: vi.fn(), spritesheet: vi.fn() }
     readonly events = {
       once: vi.fn((event: string, listener: () => void, context: unknown) => {
         this.listeners.set(event, () => listener.call(context))
@@ -128,22 +137,41 @@ function createScene() {
 describe('GameScene map integration', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('waits for a state, then draws every tile below the other renderers', () => {
+  it('preloads the map tiles sheet as 32 px frames', () => {
+    const scene = new GameScene()
+    const runtime = scene as unknown as InstanceType<typeof phaser.Scene>
+
+    scene.preload()
+
+    expect(runtime.load.spritesheet).toHaveBeenCalledWith(MAP_TILES_TEXTURE_KEY, MAP_TILES_ASSET_PATH, {
+      frameWidth: MAP_TILE_FRAME_SIZE,
+      frameHeight: MAP_TILE_FRAME_SIZE,
+    })
+  })
+
+  it('waits for a state, then draws every tile from the tiles sheet below the other renderers', () => {
     const { scene, runtime } = createScene()
     scene.update()
-    expect(runtime.rectangles).toHaveLength(0)
+    expect(runtime.images).toHaveLength(0)
 
     const state = makeState()
     scene.setGameState(state)
     scene.update()
 
-    const baseTiles = runtime.rectangles.filter(({ width, height }) => width === 64 && height === 64)
-    expect(baseTiles.map(({ x, y, fillColor, depth }) => ({ x, y, fillColor, depth }))).toEqual([
-      { x: 32, y: 32, fillColor: MAP_TILE_STYLES.FLOOR.fillColor, depth: 0 },
-      { x: 96, y: 32, fillColor: MAP_TILE_STYLES.WALL.fillColor, depth: 0 },
-      { x: 32, y: 96, fillColor: MAP_TILE_STYLES.SPAWN.fillColor, depth: 0 },
-      { x: 96, y: 96, fillColor: MAP_TILE_STYLES.WALL_DESTRUCTIBLE.fillColor, depth: 0 },
-    ])
+    expect(runtime.images.map(({ x, y, texture, frame, depth }) => ({ x, y, texture, frame, depth }))).toEqual(
+      [
+        { x: 32, y: 32, position: { x: 0, y: 0 } },
+        { x: 96, y: 32, position: { x: 1, y: 0 } },
+        { x: 32, y: 96, position: { x: 0, y: 1 } },
+        { x: 96, y: 96, position: { x: 1, y: 1 } },
+      ].map(({ x, y, position }) => ({
+        x,
+        y,
+        texture: MAP_TILES_TEXTURE_KEY,
+        frame: mapTileFrame(state.map, position),
+        depth: 0,
+      })),
+    )
     for (const renderer of Object.values(otherRenderers)) {
       expect(renderer.render).toHaveBeenLastCalledWith(state)
     }
@@ -155,19 +183,20 @@ describe('GameScene map integration', () => {
     const snapshot = structuredClone(state)
     scene.setGameState(state)
     scene.update()
-    const rectangles = [...runtime.rectangles]
+    const images = [...runtime.images]
     scene.update()
-    expect(runtime.rectangles).toEqual(rectangles)
+    expect(runtime.images).toEqual(images)
 
     const next = structuredClone(state)
     next.map.tiles[1][1] = TileType.FLOOR
     const nextSnapshot = structuredClone(next)
-    const wall = rectangles.find(({ x, y, width }) => x === 96 && y === 96 && width === 64)!
+    const crate = images.find(({ x, y }) => x === 96 && y === 96)!
     scene.setGameState(next)
     scene.update()
 
-    expect(wall.fillColor).toBe(MAP_TILE_STYLES.FLOOR.fillColor)
-    expect(wall.destroy).not.toHaveBeenCalled()
+    expect(runtime.images).toEqual(images)
+    expect(crate.frame).toBe(mapTileFrame(next.map, { x: 1, y: 1 }))
+    expect(crate.destroy).not.toHaveBeenCalled()
     expect(state).toEqual(snapshot)
     expect(next).toEqual(nextSnapshot)
   })
@@ -176,18 +205,18 @@ describe('GameScene map integration', () => {
     const { scene, runtime } = createScene()
     scene.setGameState(makeState())
     scene.update()
-    const rectangles = [...runtime.rectangles]
+    const images = [...runtime.images]
 
     runtime.events.emit('shutdown')
-    for (const rectangle of rectangles) expect(rectangle.destroy).toHaveBeenCalledOnce()
+    for (const image of images) expect(image.destroy).toHaveBeenCalledOnce()
     for (const renderer of Object.values(otherRenderers)) expect(renderer.destroy).toHaveBeenCalledOnce()
 
     scene.create()
     scene.update()
-    expect(runtime.rectangles).toHaveLength(rectangles.length)
+    expect(runtime.images).toHaveLength(images.length)
     scene.setGameState(makeState())
     scene.update()
-    expect(runtime.rectangles).toHaveLength(rectangles.length * 2)
+    expect(runtime.images).toHaveLength(images.length * 2)
   })
 
   it('still forwards transient explosions immediately when receiving a state', () => {
@@ -198,6 +227,6 @@ describe('GameScene map integration', () => {
     scene.setGameState(state)
 
     expect(otherRenderers.explosion.render).toHaveBeenCalledExactlyOnceWith(state)
-    expect(runtime.rectangles).toHaveLength(0)
+    expect(runtime.images).toHaveLength(0)
   })
 })
