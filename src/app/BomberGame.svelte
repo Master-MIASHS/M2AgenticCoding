@@ -13,6 +13,10 @@
   import { sound } from './soundSettings.svelte'
 
   const MOVE_REPEAT_MS = 160
+  // Délai minimal entre deux pas d'un même joueur : le sprite glisse en 150 ms
+  // (PlayerRenderer.moveDurationMs). Il reste plus court que MOVE_REPEAT_MS, sinon
+  // un pas répété un peu trop tôt serait refusé et le joueur avancerait une fois sur deux.
+  const MOVE_DELAY_MS = 150
 
   interface Props {
     map: GameMap
@@ -40,7 +44,7 @@
   // Ce composant ne modifie jamais le GameState : il crée le GameController,
   // le relie au HUD et à la GameScene, et relaie la fin de partie à l'app.
   onMount(() => {
-    const controller = new GameController(map, players)
+    const controller = new GameController(map, players, { moveDelayMs: MOVE_DELAY_MS })
     controller.subscribe((state) => {
       gameState = state
     })

@@ -13,6 +13,13 @@ export type GameOverListener = (winnerId: string | null, state: GameState) => vo
 
 export interface GameControllerOptions {
   tickMs?: number;
+  /**
+   * Délai minimal, en millisecondes, entre deux pas acceptés d'un même joueur.
+   * Les pas qui arrivent trop tôt sont ignorés. 0 (défaut) : aucun délai.
+   */
+  moveDelayMs?: number;
+  /** Horloge en millisecondes (`Date.now` par défaut), injectable pour les tests. */
+  now?: () => number;
 }
 
 /**
@@ -29,6 +36,9 @@ export interface GameControllerOptions {
 export class GameController {
   private state: GameState;
   private readonly tickMs: number;
+  private readonly moveDelayMs: number;
+  private readonly now: () => number;
+  private readonly lastMoveAt = new Map<string, number>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private readonly stateListeners = new Set<StateListener>();
   private readonly gameOverListeners = new Set<GameOverListener>();
@@ -37,6 +47,8 @@ export class GameController {
   constructor(map: GameMap, players: Player[], options: GameControllerOptions = {}) {
     this.state = createInitialState(map, players);
     this.tickMs = options.tickMs ?? DEFAULT_TICK_MS;
+    this.moveDelayMs = options.moveDelayMs ?? 0;
+    this.now = options.now ?? Date.now;
   }
 
   getState(): GameState {
@@ -93,7 +105,18 @@ export class GameController {
   // --- Intentions (Phaser input, bots) ---
 
   movePlayer(playerId: string, direction: Direction): void {
+    const now = this.now();
+    const lastMoveAt = this.lastMoveAt.get(playerId);
+    if (lastMoveAt !== undefined && now - lastMoveAt < this.moveDelayMs) {
+      return;
+    }
+
+    const before = this.state;
     this.apply(movePlayer(this.state, playerId, direction));
+    // Seul un pas accepté par le Core relance le délai : se cogner dans un mur n'en coûte pas.
+    if (this.state !== before) {
+      this.lastMoveAt.set(playerId, now);
+    }
   }
 
   placeBomb(playerId: string): void {
