@@ -3,39 +3,15 @@
   L'intégration avec App.svelte sera réalisée dans le lot Accueil + navigation.
 -->
 <script lang="ts">
+  import { LEVELS, type Level } from './levels';
+
   type Props = {
     onStart?: (config: { levelId: string; playerCount: 1 | 2 }) => void;
   };
 
   let { onStart = () => undefined }: Props = $props();
 
-  type Level = {
-    id: string;
-    name: string;
-    difficulty: string;
-    description: string;
-  };
-
-  const levels: Level[] = [
-    {
-      id: 'training-ground',
-      name: "Terrain d'entraînement",
-      difficulty: 'Facile',
-      description: 'Une petite arène ouverte pour prendre en main les commandes.',
-    },
-    {
-      id: 'abandoned-factory',
-      name: 'Usine abandonnée',
-      difficulty: 'Moyen',
-      description: 'Des couloirs serrés et davantage de blocs à détruire.',
-    },
-    {
-      id: 'volcanic-labyrinth',
-      name: 'Labyrinthe volcanique',
-      difficulty: 'Difficile',
-      description: 'Une arène complexe réservée aux bombardiers expérimentés.',
-    },
-  ];
+  const levels = LEVELS;
 
   const playerCounts = [1, 2] as const;
 
