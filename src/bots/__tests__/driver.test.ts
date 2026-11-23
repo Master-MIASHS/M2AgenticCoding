@@ -283,6 +283,31 @@ describe('applyEnemyMove', () => {
     expect(apres.players[0].alive).toBe(false)
   })
 
+  it('meurt s’il entre dans le souffle d’une explosion active', () => {
+    // L'explosion n'existe que pendant le tick où la bombe saute. Si
+    // `applyEnemyMove` renvoyait `{ ...state, enemies }` sans repasser par
+    // `resolveGameRules`, l'ennemi qui s'avance dans le souffle
+    // survivrait : ce test le verrouille.
+    const base = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [ennemi('ghost', 1, 2)])
+    const state = { ...base, explosions: [{ id: 'exp-1', position: { x: 3, y: 2 }, range: 1 }] }
+
+    const apres = applyEnemyMove(state, 'enemy-ghost-1', 'right')
+
+    expect(apres.enemies![0].position).toEqual({ x: 2, y: 2 })
+    expect(apres.enemies![0].alive).toBe(false)
+  })
+
+  it('ne déplace pas un ennemi mort', () => {
+    // `stepEnemies` écarte les ennemis morts en amont, mais `applyEnemyMove`
+    // est exportée et peut être appelée directement : la garde doit rester
+    // ici aussi.
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [
+      { ...ennemi('ghost', 2, 2), alive: false },
+    ])
+
+    expect(applyEnemyMove(state, 'enemy-ghost-1', 'right')).toBe(state)
+  })
+
   it('ne fait rien si la partie est finie', () => {
     const base = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [ennemi('ghost', 2, 2)])
     const fini = { ...base, status: 'lost' as const }
