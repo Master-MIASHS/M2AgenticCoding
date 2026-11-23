@@ -14,7 +14,7 @@ import {
   BOMB_FUSION_TICKS,
   BOMB_DEFAULT_RANGE,
   BOMB_MAX_PER_PLAYER,
-} from '../../objects/config';
+} from '../objects/config';
 
 /** Décalage de case pour chaque direction. */
 const OFFSETS: Record<Direction, Position> = {
