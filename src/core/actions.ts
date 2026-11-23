@@ -129,9 +129,10 @@ export function resolveExplosion(state: GameState, bombId: string): GameState {
 }
 
 /**
- * Avance la partie d'un tick : décompte les timers des bombes, puis fait
- * exploser en une seule réaction en chaîne toutes celles arrivées à 0.
- * Les explosions sont transitoires : seules celles du tick courant
+ * Avance la partie d'un tick : décompte les timers des bombes, fait
+ * exploser en une seule réaction en chaîne toutes celles arrivées à 0, et
+ * avance le compteur `tick` (dont certaines stratégies de bots ont besoin,
+ * #199). Les explosions sont transitoires : seules celles du tick courant
  * figurent dans l'état retourné.
  */
 export function tick(state: GameState): GameState {
@@ -142,7 +143,10 @@ export function tick(state: GameState): GameState {
   const bombs = state.bombs.map((bomb) => ({ ...bomb, timer: bomb.timer - 1 }));
   const triggeredIds = bombs.filter((bomb) => bomb.timer <= 0).map((bomb) => bomb.id);
 
-  const next = detonate({ ...state, bombs, explosions: [] }, triggeredIds);
+  const next = detonate(
+    { ...state, bombs, explosions: [], tick: (state.tick ?? 0) + 1 },
+    triggeredIds,
+  );
 
   return resolveGameRules(next);
 }
