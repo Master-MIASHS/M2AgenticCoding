@@ -60,4 +60,27 @@ describe("createInitialState", () => {
 
     expect(state.status).toBe('playing');
   });
+
+  it("starts with no enemies and tick 0 by default", () => {
+    const state = createInitialState(createEmptyMap(3, 3), []);
+
+    expect(state.enemies).toEqual([]);
+    expect(state.tick).toBe(0);
+  });
+
+  it("accepts an initial list of enemies", () => {
+    const ghost = {
+      id: "ghost-1",
+      type: "ghost",
+      difficulty: "Facile" as const,
+      position: { x: 1, y: 1 },
+      stats: { speed: 0.5, hp: 1, damage: 1 },
+      abilities: ["can_pass_through_destructible_wall" as const],
+      alive: true,
+    };
+
+    const state = createInitialState(createEmptyMap(3, 3), [], [ghost]);
+
+    expect(state.enemies).toEqual([ghost]);
+  });
 });
