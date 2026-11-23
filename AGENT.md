@@ -67,6 +67,10 @@ Concrètement : `core/` ne doit jamais importer Phaser ni Svelte. `render/` (Pha
 > `.agents/skills/conventions-projet-boom/SKILL.md`. Cette page décrit la structure figée ; ce
 > skill décrit le réflexe à avoir *avant* d'ajouter du code, pour éviter qu'un même utilitaire soit
 > réécrit plusieurs fois dans des branches différentes.
+>
+> Avant d'ajouter un score, une statistique ou un classement, ou d'afficher les parties jouées :
+> voir le skill `.agents/skills/integrer-historique-parties/SKILL.md`, qui décrit l'historique déjà
+> en place (`src/app/historyStore.svelte.ts`) pour éviter un second stockage des résultats.
 
 ```
 boom/
