@@ -451,6 +451,31 @@ describe('mobilité des ennemis', () => {
   )
 
   it.each(Object.values(RL_STRATEGIES).map((s) => [s.type, s] as const))(
+    '%s se rapproche vraiment, au lieu d’osciller',
+    (_type, strategy) => {
+      // Test ajouté après coup : les deux assertions ci-dessus passaient
+      // alors que le Ghost jouait « right left right left » et revenait à sa
+      // case de départ. Il « bougeait » et jouait plusieurs actions
+      // distinctes, mais n'allait nulle part. Seule la PROGRESSION compte.
+      const map = buildTrainingMap(13, 11, [{ x: 5, y: 5 }, { x: 6, y: 5 }])
+      let state = createInitialState(map, [player(AGENT_ID, 1, 1), player(TARGET_ID, 11, 9)])
+      const cible = { x: 11, y: 9 }
+      const depart = Math.abs(1 - cible.x) + Math.abs(1 - cible.y)
+
+      for (let t = 0; t < 14; t += 1) {
+        state = tick(applyAction(state, AGENT_ID, strategy.decide(state, AGENT_ID)))
+      }
+
+      const self = state.players.find((p) => p.id === AGENT_ID)
+      expect(self?.alive, 'l’agent doit survivre à ce scénario sans bombe').toBe(true)
+      const arrivee =
+        Math.abs(self!.position.x - cible.x) + Math.abs(self!.position.y - cible.y)
+
+      expect(arrivee, `distance ${depart} -> ${arrivee}`).toBeLessThan(depart)
+    },
+  )
+
+  it.each(Object.values(RL_STRATEGIES).map((s) => [s.type, s] as const))(
     '%s ne reste pas bloqué sur place une fois lancé',
     (_type, strategy) => {
       const { actions } = positionsAfter(strategy, 12)

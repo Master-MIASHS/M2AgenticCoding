@@ -14,6 +14,7 @@
  * ============================================================
  */
 
+import type { Direction } from '../../../types/Direction'
 import type { GameState } from '../../../types/GameState'
 import { QTable } from './qtable'
 import {
@@ -25,6 +26,7 @@ import {
   neighbour,
 } from './observation'
 import { canMoveTo } from '../../core/rules'
+import { isMove } from './rewardKit'
 import type { RLAction, RLBotStrategy, RLPolicy } from './types'
 
 /**
@@ -128,6 +130,69 @@ export function fallbackAction(
 }
 
 /**
+ * Marge en dessous de laquelle deux valeurs Q sont considérées comme
+ * équivalentes : 2 % de la valeur maximale.
+ *
+ * L'entraînement laisse du bruit. Un argmax STRICT transforme ce bruit en
+ * comportement : le Ghost choisissait `right` avec 52.06 contre 51.59, puis
+ * `left` avec 48.92 contre 48.74, et oscillait indéfiniment entre deux
+ * cases sans jamais approcher sa cible. Des écarts de 0,2 sur des valeurs
+ * autour de 50 ne sont pas une préférence apprise.
+ */
+const TIE_MARGIN_RATIO = 0.02
+
+/**
+ * Meilleure action, les quasi-égalités étant départagées en faveur de la
+ * PROGRESSION vers la cible.
+ *
+ * C'est ce qui casse les cycles d'une politique figée et sans mémoire :
+ * l'observation ne dit pas d'où l'agent vient, donc rien n'empêche deux
+ * états voisins de se renvoyer la balle. À valeur Q équivalente, on préfère
+ * donc se rapprocher. Le départage final suit l'ordre canonique des
+ * actions, jamais le hasard : deux parties identiques restent identiques.
+ */
+function bestActionTowardsTarget(
+  table: QTable,
+  observation: string,
+  state: GameState,
+  selfId: string,
+  possibles: readonly RLAction[],
+): RLAction | null {
+  if (possibles.length === 0) return null
+
+  const valeurs = possibles.map((action) => table.get(observation, action))
+  const max = Math.max(...valeurs)
+  // Table creuse : un état inconnu vaut 0 partout, l'appelant doit alors
+  // passer au repli heuristique plutôt que de jouer un argmax arbitraire.
+  if (max === 0) return null
+
+  const marge = Math.abs(max) * TIE_MARGIN_RATIO
+  const exAequo = possibles.filter((_, i) => max - valeurs[i] <= marge)
+  if (exAequo.length === 1) return exAequo[0]
+
+  const self = state.players.find((p) => p.id === selfId)
+  const target = self ? findTarget(state, selfId) : null
+  if (!self || !target) return exAequo[0]
+
+  let meilleure = exAequo[0]
+  let meilleureDistance = Number.POSITIVE_INFINITY
+  for (const action of exAequo) {
+    // 'bomb' et 'wait' ne déplacent pas : elles ne progressent jamais.
+    // `isMove` exclut 'bomb' et 'wait' : le reste est bien une Direction.
+    const cible = isMove(action)
+      ? neighbour(self.position, action as Direction)
+      : self.position
+    const distance = manhattan(cible, target.position)
+    if (distance < meilleureDistance) {
+      meilleure = action
+      meilleureDistance = distance
+    }
+  }
+
+  return meilleure
+}
+
+/**
  * Construit un ennemi RL jouable à partir d'une politique figée.
  *
  * @param type    type d'ennemi, aligné sur le mode normal (ex. 'bomber')
@@ -157,7 +222,10 @@ export function createRLBot(
       const possibles = effectiveActions(state, selfId, allowed)
       if (possibles.length === 0) return 'wait'
 
-      return table.greedy(observation, possibles) ?? fallbackAction(state, selfId, allowed)
+      return (
+        bestActionTowardsTarget(table, observation, state, selfId, possibles) ??
+        fallbackAction(state, selfId, allowed)
+      )
     },
   }
 }
