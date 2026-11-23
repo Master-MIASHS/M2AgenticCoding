@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { drawBombSheet } from './bomb.mjs'
 import { preview } from './draw.mjs'
 import { drawExplosionSheet } from './explosion.mjs'
+import { drawItemSheet } from './items.mjs'
 import { encodePng } from './png.mjs'
 
 const ASSETS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../../public/assets')
@@ -23,6 +24,7 @@ const PREVIEW_SCALE = 8
 const SHEETS = [
   { file: 'bomb.png', draw: drawBombSheet },
   { file: 'explosion.png', draw: drawExplosionSheet },
+  { file: 'items.png', draw: drawItemSheet },
 ]
 
 const withPreview = process.argv.includes('--preview')
