@@ -4,6 +4,7 @@ import { AudioManager } from '../audio'
 import { BombRenderer, preloadBombTexture } from '../renderers/BombRenderer'
 import { EnemyRenderer, preloadEnemyTexture } from '../renderers/EnemyRenderer'
 import { ExplosionRenderer, preloadExplosionTexture } from '../renderers/ExplosionRenderer'
+import { MapRenderer } from '../renderers/MapRenderer'
 import { ItemRenderer, preloadItemTexture } from '../renderers/ItemRenderer'
 import {
   PLAYER_ASSET_PATH,
@@ -14,6 +15,7 @@ import {
 export class GameScene extends Phaser.Scene {
   static readonly KEY = 'GameScene'
 
+  private mapRenderer?: MapRenderer
   private playerRenderer?: PlayerRenderer
   private bombRenderer?: BombRenderer
   private explosionRenderer?: ExplosionRenderer
@@ -38,6 +40,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.mapRenderer = new MapRenderer(this)
     this.playerRenderer = new PlayerRenderer(this)
     this.bombRenderer = new BombRenderer(this)
     this.explosionRenderer = new ExplosionRenderer(this)
@@ -49,6 +52,7 @@ export class GameScene extends Phaser.Scene {
 
   update(): void {
     if (this.gameState) {
+      this.mapRenderer?.render(this.gameState)
       this.playerRenderer?.render(this.gameState)
       this.bombRenderer?.render(this.gameState)
       this.explosionRenderer?.render(this.gameState)
@@ -67,6 +71,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private shutdown(): void {
+    this.mapRenderer?.destroy()
+    this.mapRenderer = undefined
     this.playerRenderer?.destroy()
     this.playerRenderer = undefined
     this.bombRenderer?.destroy()

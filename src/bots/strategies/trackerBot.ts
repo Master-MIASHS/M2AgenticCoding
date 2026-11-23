@@ -38,7 +38,7 @@ import type {
 import type { GameMap } from '../../../types/Map'
 import type { Position } from '../../../types/Position'
 import {
-  canEnterTile,
+  firstStepTowards,
   findNearestPlayer,
   manhattan,
   monsterById,
@@ -118,12 +118,6 @@ const SPEED_BOOST  = 1.5
  * 5. FONCTIONS CLÉS (nommées selon la spec)
  * ============================================================ */
 
-const DIRS: { dir: Direction; dx: number; dy: number }[] = [
-  { dir: 'up',    dx:  0, dy: -1 },
-  { dir: 'down',  dx:  0, dy:  1 },
-  { dir: 'left',  dx: -1, dy:  0 },
-  { dir: 'right', dx:  1, dy:  0 },
-]
 
 /**
  * update_speed_based_on_distance
@@ -133,62 +127,22 @@ function updateSpeedBasedOnDistance(from: Position, target: Position): number {
   return manhattan(from, target) <= SPEED_BOOST_THRESHOLD ? SPEED_BOOST : SPEED_NORMAL
 }
 
-/**
- * Le Tracker ne traverse aucun mur (ni indestructible, ni destructible) :
- * il appelle donc `canEnterTile` partagé sans l'option de traversée,
- * contrairement au Ghost.
- */
-function trackerCanEnter(map: GameMap, pos: Position): boolean {
-  return canEnterTile(map, pos)
-}
 
 /**
- * Premier pas d'un plus court chemin de `from` vers `target`,
- * en contournant les murs (solides ET destructibles).
+ * Premier pas d'un plus court chemin, délégué à `firstStepTowards` de
+ * ../shared : le même BFS servait aux dépendances du Bomber et du
+ * Sprinter, il a donc été remonté là plutôt que dupliqué.
  *
- * Un gradient de Manhattan ne suffit pas : il fait avancer le
- * Tracker droit sur un WALL_DESTRUCTIBLE, où il reste collé,
- * alors que sa spec dit qu'il contourne. On fait donc un BFS,
- * en explorant les voisins dans l'ordre de DIRS pour que le
- * résultat soit déterministe à distance égale.
- *
- * @returns la direction du premier pas, ou null si le joueur
- *          est injoignable.
+ * Le Tracker ne traverse aucun mur : il n'active pas l'option de
+ * traversée, contrairement au Ghost.
  */
 function findPathDirection(
   map: GameMap,
   from: Position,
   target: Position,
 ): Direction | null {
-  if (from.x === target.x && from.y === target.y) return 'none'
-
-  const key = (p: Position) => `${p.x},${p.y}`
-  const seen = new Set<string>([key(from)])
-  const queue: { pos: Position; first: Direction }[] = []
-
-  // Amorce : chaque voisin accessible porte la direction du premier pas.
-  for (const { dir, dx, dy } of DIRS) {
-    const next = { x: from.x + dx, y: from.y + dy }
-    if (!trackerCanEnter(map, next)) continue
-    if (next.x === target.x && next.y === target.y) return dir
-    seen.add(key(next))
-    queue.push({ pos: next, first: dir })
-  }
-
-  while (queue.length > 0) {
-    const current = queue.shift()!
-    for (const { dx, dy } of DIRS) {
-      const next = { x: current.pos.x + dx, y: current.pos.y + dy }
-      if (!trackerCanEnter(map, next)) continue
-      if (next.x === target.x && next.y === target.y) return current.first
-      const k = key(next)
-      if (seen.has(k)) continue
-      seen.add(k)
-      queue.push({ pos: next, first: current.first })
-    }
-  }
-
-  return null
+  const pas = firstStepTowards(map, from, target)
+  return pas as Direction | null
 }
 
 /* ============================================================

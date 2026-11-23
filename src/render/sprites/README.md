@@ -70,7 +70,7 @@ Lignes 0 à 6 : un ennemi par ligne, dans l'ordre slime, ghost, tracker, bomber,
 | --- | --- |
 | 0-1 | attente : l'ennemi respire |
 | 2-5 | déplacement : un cycle complet par case parcourue |
-| 6-7 | action propre au type : le slime s'étale, le ghost se dissout dans un mur, le tracker s'alarme, le bomber lance sa bombe, le sprinter fonce, le gardien lève son bouclier |
+| 6-7 | action propre au type : le slime s'étale, le ghost se dissout dans un mur, le tracker s'alarme, le bomber lance sa bombe, le sprinter fonce ; la garde du gardien attend que l'état expose son bouclier (#193) |
 
 Ligne 7 : nuage de disparition, commun à tous les ennemis, en 5 étapes (colonnes 0 à 4).
 

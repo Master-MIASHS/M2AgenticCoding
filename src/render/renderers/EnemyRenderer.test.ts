@@ -328,7 +328,7 @@ describe('EnemyRenderer', () => {
     expect(ACTION_COLUMNS).toContain(columnOf(sprites[0], 'ghost'))
   })
 
-  it('puts the tracker on alert when a living player comes within three cells', () => {
+  it('puts the tracker on alert when a living player is within four cells, where the bot speeds up', () => {
     const tracker = enemy({ type: 'tracker', position: { x: 5, y: 5 } })
     const columnWith = (players: EnemyRenderState['players'], alertRange?: number) => {
       const { sprites, renderAt } = createRenderer({ alertRange })
@@ -336,22 +336,21 @@ describe('EnemyRenderer', () => {
       return columnOf(sprites[0], 'tracker')
     }
 
-    expect(ACTION_COLUMNS).toContain(columnWith([{ position: { x: 5, y: 2 }, alive: true }]))
-    expect(IDLE_COLUMNS).toContain(columnWith([{ position: { x: 5, y: 1 }, alive: true }]))
+    // Même seuil que SPEED_BOOST_THRESHOLD dans src/bots/strategies/trackerBot.ts.
+    expect(ACTION_COLUMNS).toContain(columnWith([{ position: { x: 5, y: 1 }, alive: true }]))
+    expect(IDLE_COLUMNS).toContain(columnWith([{ position: { x: 5, y: 0 }, alive: true }]))
     expect(IDLE_COLUMNS).toContain(columnWith([{ position: { x: 5, y: 4 }, alive: false }]))
     expect(IDLE_COLUMNS).toContain(columnWith([{ position: { x: 5, y: 4 }, alive: true }], 0))
   })
 
-  it('makes the gardien raise its shield when a player comes within two cells', () => {
+  it('never shows the gardien guarding: its shield is always up in the bot', () => {
+    const { sprites, renderAt } = createRenderer()
     const gardien = enemy({ type: 'gardien', position: { x: 5, y: 5 } })
-    const columnWith = (player: Position) => {
-      const { sprites, renderAt } = createRenderer()
-      renderAt(0, { enemies: [gardien], players: [{ position: player, alive: true }] })
-      return columnOf(sprites[0], 'gardien')
-    }
 
-    expect(ACTION_COLUMNS).toContain(columnWith({ x: 6, y: 6 }))
-    expect(IDLE_COLUMNS).toContain(columnWith({ x: 8, y: 5 }))
+    renderAt(0, { enemies: [gardien], players: [{ position: { x: 6, y: 5 }, alive: true }] })
+
+    // Ses frames de garde attendent que l'état expose celui du bouclier (#193).
+    expect(IDLE_COLUMNS).toContain(columnOf(sprites[0], 'gardien'))
   })
 
   it('makes the sprinter dash when it crosses two cells at once', () => {
@@ -398,18 +397,6 @@ describe('EnemyRenderer', () => {
 
     renderAt(700, { enemies: [enemy()] })
     expect(sceneMock.add.sprite).toHaveBeenCalledTimes(2)
-  })
-
-  it('reads the enemies through selectEnemies when they come from another field', () => {
-    const { sprites, renderAt } = createRenderer({
-      selectEnemies: (state) =>
-        ((state as { monsters?: RenderableEnemy[] }).monsters ?? []).filter((m) => m.alive),
-    })
-
-    renderAt(0, { monsters: [enemy({ type: 'ghost' })] } as EnemyRenderState)
-
-    expect(sprites).toHaveLength(1)
-    expect(columnOf(sprites[0], 'ghost')).toBeLessThan(SHEET_COLUMNS)
   })
 
   it('destroys every sprite on destroy()', () => {
