@@ -162,19 +162,19 @@ export const DEFAULT_DESTRUCTIBLE_WALL_RATIO = 0.12;
  * WALL de labyrinthe, par exemple) — important pour pouvoir appeler cette
  * fonction après n'importe quel algorithme sans casser sa structure.
  *
- * Réponse à la question posée par Akil/Moustapha sur la PR : plutôt que de
- * faire recoder ce placement par chaque algorithme (DFS, Prim, automate
- * cellulaire...), generateMap() peut appeler cette fonction après dispatch
- * pour les algorithmes qui ne placent aucun mur cassable eux-mêmes. Un algo
- * qui en place déjà (ex: algorithms/random.ts, ou Prim selon Omia) n'a pas
- * besoin de ce passage en plus — voir generateMap.ts.
+ * Plutôt que de faire recoder ce placement par chaque algorithme (DFS,
+ * Prim, automate cellulaire...), generateMap() peut appeler cette fonction
+ * après dispatch pour les algorithmes qui ne placent aucun mur cassable
+ * eux-mêmes. Un algorithme qui en place déjà (ex: algorithms/random.ts, ou
+ * un algorithme à couloirs qui en a besoin pour ouvrir des raccourcis)
+ * n'a pas besoin de ce passage en plus — voir generateMap.ts.
  *
  * Pose les murs un par un plutôt qu'en bloc, et vérifie après chacun que les
  * spawnPoints donnés restent tous mutuellement accessibles : si le mur
  * posé coupe le seul chemin existant (cas d'un labyrinthe à couloirs d'une
- * case de large, comme Prim ou un DFS — signalé par Omia), il est retiré
- * immédiatement et la case suivante est essayée, sans jamais remettre en
- * cause le reste de la carte ni nécessiter de relancer toute la génération.
+ * case de large), il est retiré immédiatement et la case suivante est
+ * essayée, sans jamais remettre en cause le reste de la carte ni nécessiter
+ * de relancer toute la génération.
  */
 export function scatterDestructibleWalls(
   tiles: Tile[][],

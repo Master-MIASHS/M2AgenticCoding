@@ -31,8 +31,7 @@ const MAX_ATTEMPTS = 50;
  * En dessous de cette taille, les 4 coins intérieurs calculés par
  * getSpawnCorners() ne sont plus distincts (ex: en 3x3, les 4 coins
  * retombent tous sur la même case (1,1)) : on obtiendrait alors moins de
- * 4 spawns réels, en violation du contrat commun. Repéré en review par
- * Ayoub sur la PR #114.
+ * 4 spawns réels, en violation du contrat commun.
  */
 const MIN_DIMENSION = 4;
 
@@ -54,10 +53,10 @@ const MIN_DIMENSION = 4;
  */
 export function generateRandomMap({ width, height, rng }: RandomAlgorithmOptions): GameMap {
   // Number.isInteger() rejette à la fois les décimaux (4.5), NaN et
-  // Infinity/-Infinity en un seul test — les trois cas signalés par Ayoub
-  // qui passaient à travers une simple comparaison "< MIN_DIMENSION"
-  // (Infinity en particulier provoquait une boucle infinie dans les boucles
-  // for des fonctions de grille, qui itèrent tant que x < width).
+  // Infinity/-Infinity en un seul test — ces trois cas passaient à travers
+  // une simple comparaison "< MIN_DIMENSION" (Infinity en particulier
+  // provoquait une boucle infinie dans les boucles for des fonctions de
+  // grille, qui itèrent tant que x < width).
   if (
     !Number.isInteger(width) ||
     !Number.isInteger(height) ||

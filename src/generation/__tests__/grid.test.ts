@@ -2,7 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { TileType, type Tile } from '../../../types/Map';
 import type { Position } from '../../../types/Position';
 import { createRng } from '../rng';
-import { scatterDestructibleWalls, isMapFullyAccessible } from '../grid';
+import {
+  scatterDestructibleWalls,
+  isMapFullyAccessible,
+  createEmptyGrid,
+  addBorderWalls,
+} from '../grid';
 
 function makeGrid(rows: string[]): Tile[][] {
   const symbolToTile: Record<string, Tile> = {
@@ -12,6 +17,58 @@ function makeGrid(rows: string[]): Tile[][] {
   };
   return rows.map((row) => row.split('').map((ch) => symbolToTile[ch]));
 }
+
+describe('isMapFullyAccessible', () => {
+  it('renvoie true si tous les spawns sont reliés par du FLOOR/SPAWN', () => {
+    const tiles = makeGrid(['#####', '#S.S#', '#####']);
+    const spawnPoints: Position[] = [
+      { x: 1, y: 1 },
+      { x: 3, y: 1 },
+    ];
+
+    expect(isMapFullyAccessible(tiles, spawnPoints)).toBe(true);
+  });
+
+  it('renvoie false si un spawn est isolé — aucun chemin de FLOOR/SPAWN ne le relie aux autres', () => {
+    // Deux spawns reliés entre eux sur la première rangée, un troisième
+    // spawn totalement enfermé derrière un mur plein sur sa propre rangée.
+    // Avant le test de non-régression ajouté ici, une isMapFullyAccessible
+    // qui renverrait toujours true passait quand même tous les tests
+    // existants : ce cas précis n'était jamais exercé.
+    const tiles = makeGrid(['#######', '#S...S#', '#######', '#..S..#', '#######']);
+    const spawnPoints: Position[] = [
+      { x: 1, y: 1 },
+      { x: 5, y: 1 },
+      { x: 3, y: 3 },
+    ];
+
+    expect(isMapFullyAccessible(tiles, spawnPoints)).toBe(false);
+  });
+});
+
+describe('addBorderWalls', () => {
+  it("transforme tout le pourtour en WALL et ne touche pas l'intérieur", () => {
+    const width = 6;
+    const height = 5;
+    const tiles = createEmptyGrid(width, height);
+
+    addBorderWalls(tiles, width, height);
+
+    for (let x = 0; x < width; x++) {
+      expect(tiles[0][x]).toBe(TileType.WALL);
+      expect(tiles[height - 1][x]).toBe(TileType.WALL);
+    }
+    for (let y = 0; y < height; y++) {
+      expect(tiles[y][0]).toBe(TileType.WALL);
+      expect(tiles[y][width - 1]).toBe(TileType.WALL);
+    }
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        expect(tiles[y][x]).toBe(TileType.FLOOR);
+      }
+    }
+  });
+});
 
 describe('scatterDestructibleWalls', () => {
   const openRoom = (): Tile[][] => makeGrid(['#####', '#S..#', '#...#', '#..S#', '#####']);
@@ -63,10 +120,9 @@ describe('scatterDestructibleWalls', () => {
 
   it("dans un couloir d'une seule case de large (comme Prim ou un DFS), ne coupe jamais le seul chemin entre deux spawns", () => {
     // Un vrai labyrinthe : un unique chemin en L, une case de large, entre
-    // les deux spawns. Avant le correctif, un ratio élevé pouvait placer un
-    // mur cassable sur ce chemin et invalider toute la carte (signalé par
-    // Omia). Avec la vérification case par case, ce mur est posé puis
-    // immédiatement retiré s'il coupe le chemin.
+    // les deux spawns. Un ratio élevé pourrait placer un mur cassable sur ce
+    // chemin et invalider toute la carte. Avec la vérification case par
+    // case, ce mur est posé puis immédiatement retiré s'il coupe le chemin.
     const tiles = makeGrid(['#######', '#S....#', '#####.#', '#####.#', '#....S#', '#######']);
     const spawnPoints: Position[] = [
       { x: 1, y: 1 },
