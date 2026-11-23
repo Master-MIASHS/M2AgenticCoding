@@ -47,18 +47,17 @@
 
 import type {
   BotDefinition,
-  BotDirection,
   BotGameState,
   BotRandom,
   BotStrategy,
 } from '../../../types/BotStrategy'
-import type { Direction } from '../../../types/Direction'
-import type { GameMap } from '../../../types/Map'
 import type { Position } from '../../../types/Position'
 import type { TrackerAction, TrackerEntity } from './trackerBot'
 import { TRACKER_DEFINITION, createTracker } from './trackerBot'
 import {
+  DIRECTION_OFFSETS,
   canEnterTile,
+  firstStepTowards,
   findNearestPlayer,
   isInsideMap,
   manhattan,
@@ -120,22 +119,11 @@ export function createAdaptiveTrackerBrain(): AdaptiveTrackerBrain {
  * 4. AIDES LOCALES
  * ============================================================
  * canEnterTile / isInsideMap / manhattan / findNearestPlayer /
- * monsterById / pickDirection viennent de ../shared — plus de
- * copies locales.
+ * monsterById / pickDirection / firstStepTowards viennent de
+ * ../shared — plus de copies locales. L'ordre des directions est
+ * celui de DIRECTION_OFFSETS, comme la base : le tie-breaking du
+ * glouton et du BFS est le même que trackerBot.ts.
  * ============================================================ */
-
-/**
- * Même ordre que le DIRS de trackerBot.ts (up/down/left/right) —
- * volontairement PAS DIRECTION_OFFSETS de shared.ts (up/right/
- * down/left) : l'ordre change le tie-breaking du BFS et donc le
- * comportement sans historique par rapport à la base.
- */
-const DIRS: { dir: Direction; dx: number; dy: number }[] = [
-  { dir: 'up', dx: 0, dy: -1 },
-  { dir: 'down', dx: 0, dy: 1 },
-  { dir: 'left', dx: -1, dy: 0 },
-  { dir: 'right', dx: 1, dy: 0 },
-]
 
 /**
  * T1 : vitesse effective du tick, selon la distance et le profil du
@@ -152,52 +140,6 @@ function adaptiveBoostSpeed(obs: PlayerObservation, dist: number): number {
   }
   // Profil intermédiaire : comportement de base.
   return dist <= BOOST_THRESHOLD_BASE ? SPEED_BOOST : SPEED_NORMAL
-}
-
-/**
- * Premier pas d'un plus court chemin de `from` vers `target`, en
- * contournant les murs (solides ET destructibles) — adaptation du
- * BFS de trackerBot.ts (qui n'y est pas exporté) ; l'ordre d'exploration
- * est identique pour que les égalités de distance soient résolues
- * de la même façon.
- *
- * @returns la direction du premier pas, ou null si `target` est
- *          injoignable.
- */
-function findTrackerPathDirection(
-  map: GameMap,
-  from: Position,
-  target: Position,
-): BotDirection | null {
-  if (from.x === target.x && from.y === target.y) return 'none'
-
-  const key = (p: Position) => `${p.x},${p.y}`
-  const seen = new Set<string>([key(from)])
-  const queue: { pos: Position; first: Direction }[] = []
-
-  // Amorce : chaque voisin accessible porte la direction du premier pas.
-  for (const { dir, dx, dy } of DIRS) {
-    const next = { x: from.x + dx, y: from.y + dy }
-    if (!canEnterTile(map, next)) continue
-    if (next.x === target.x && next.y === target.y) return dir
-    seen.add(key(next))
-    queue.push({ pos: next, first: dir })
-  }
-
-  while (queue.length > 0) {
-    const current = queue.shift()!
-    for (const { dx, dy } of DIRS) {
-      const next = { x: current.pos.x + dx, y: current.pos.y + dy }
-      if (!canEnterTile(map, next)) continue
-      if (next.x === target.x && next.y === target.y) return current.first
-      const k = key(next)
-      if (seen.has(k)) continue
-      seen.add(k)
-      queue.push({ pos: next, first: current.first })
-    }
-  }
-
-  return null
 }
 
 /* ============================================================
@@ -227,7 +169,7 @@ export function decideAdaptiveTrackerAction(
   }
 
   // Cases accessibles (aucun mur franchissable, pas de bord de carte)
-  const walkable = DIRS.filter(({ dx, dy }) =>
+  const walkable = DIRECTION_OFFSETS.filter(({ dx, dy }) =>
     canEnterTile(state.map, {
       x: monster.position.x + dx,
       y: monster.position.y + dy,
@@ -254,8 +196,16 @@ export function decideAdaptiveTrackerAction(
   const dist = manhattan(monster.position, target)
   const obs = observePlayer(brain.player, target, monster.position)
 
-  // T1 : vitesse adaptée au profil du joueur
-  const speed = adaptiveBoostSpeed(obs, dist)
+  // T1 : vitesse adaptée au profil du joueur. Sans historique
+  // d'observation (brain encore vierge), le profil est inconnu : on
+  // retombe sur la règle de la base, pour que la version adaptative
+  // reste un sur-ensemble strict (non-régression au premier tick).
+  const speed =
+    brain.player.samples.length >= 2
+      ? adaptiveBoostSpeed(obs, dist)
+      : dist <= BOOST_THRESHOLD_BASE
+        ? SPEED_BOOST
+        : SPEED_NORMAL
 
   // T2 : viser la position prédite si le joueur fuit en ligne droite
   // (lead ∝ vitesse mesurée, horizon 1 tick : le traqueur est
@@ -263,14 +213,15 @@ export function decideAdaptiveTrackerAction(
   const predicted = predictPosition(target, obs.dominantDirection, predictLead(obs))
   const aim = isInsideMap(state.map, predicted) ? predicted : target
 
-  const step = findTrackerPathDirection(state.map, monster.position, aim)
+  // Le BFS partagé contourne les murs (le Tracker ne traverse aucun).
+  const step = firstStepTowards(state.map, monster.position, aim)
   if (step !== null) {
     return { monsterId, direction: step, speed }
   }
 
   // T3 : joueur injoignable → ne pas attendre : le meilleur pas
   // glouton qui rapproche du joueur (le BFS retente au tick suivant).
-  let best: (typeof DIRS)[number] | null = null
+  let best: (typeof DIRECTION_OFFSETS)[number] | null = null
   let bestDist = Infinity
   for (const candidate of walkable) {
     const next = {

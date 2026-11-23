@@ -29,10 +29,13 @@
  *
  * Contrat (même que GhostBot.ts) : `decide(state, monsterId)` ne
  * retourne que la direction — l'avance, la collision et la mort sont
- * gérées par le Core / le contrôleur. Le brain est porté par l'entité
- * (`AdaptiveGhostMonster.brain`, créé par `createAdaptiveGhost`) —
- * aucun état global ; `decideAdaptiveGhostAction` accepte aussi un
- * brain fourni par l'appelant (pratique pour les tests).
+ * gérées par le Core / le contrôleur. Le brain d'observation est créé
+ * avec l'entité (`AdaptiveGhostMonster.brain`, via
+ * `createAdaptiveGhost`) ; en partie, le pilote (src/bots/driver.ts)
+ * en garde un exemplaire dans sa mémoire `EnemyMemory` et l'attache à
+ * la vue — jamais de référence partagée avec le `GameState`, que le
+ * Core traite comme immuable. `decideAdaptiveGhostAction` accepte
+ * aussi un brain fourni par l'appelant (pratique pour les tests).
  *
  * Les stats et la création du monstre relèvent de l'équipe
  * Characters — ce fichier n'en définit aucune.
@@ -41,17 +44,17 @@
  */
 
 import type { BotDefinition, BotRandom, BotStrategy } from '../../../types/BotStrategy'
-import type {
-  Direction,
-  GameState,
-  Monster,
-  MonsterAction,
+import type { GameState, Monster, MonsterAction } from './GhostBot'
+import {
+  GHOST_DEFINITION,
+  canMonsterEnterTile,
+  canPassThroughDestructibleWalls,
+  createGhost,
 } from './GhostBot'
-import { GHOST_DEFINITION, canMonsterEnterTile, createGhost } from './GhostBot'
-import type { GameMap } from '../../../types/Map'
 import type { Position } from '../../../types/Position'
 import {
   DIRECTION_OFFSETS,
+  firstStepTowards,
   findNearestPlayer,
   isInsideMap,
   manhattan,
@@ -102,67 +105,16 @@ export function createAdaptiveGhost(
 }
 
 /* ============================================================
- * 2. AIDES LOCALES
- * ============================================================
+ * 2. DÉCISION
+ * ------------------------------------------------------------
  * La géométrie (manhattan, isInsideMap), la lecture d'état
- * (findNearestPlayer, monsterById) et l'aléa injecté (pickDirection)
- * viennent de ../shared — plus de copies locales.
+ * (findNearestPlayer, monsterById), l'aléa injecté (pickDirection)
+ * et le BFS de repli (firstStepTowards) viennent de ../shared —
+ * plus de copies locales.
  *
  * L'ordre des directions est celui de DIRECTION_OFFSETS, identique à
  * GhostBot.ts : le tie-breaking du glouton est donc le même que la
  * base (non-régression sans historique d'observation).
- * ============================================================ */
-
-/**
- * Premier pas d'un plus court chemin de `from` vers `target` pour un
- * Ghost : les WALL sont contournés, les WALL_DESTRUCTIBLE sont
- * traversés (capacité du fantôme, via canMonsterEnterTile).
- *
- * Adapté du BFS de trackerBot.ts (qui n'y est pas exporté) ; le
- * franchissable diffère — le Tracker ne traverse aucun mur.
- *
- * @returns la direction du premier pas, ou null si `target` est
- *          injoignable.
- */
-function findGhostPathDirection(
-  map: GameMap,
-  from: Position,
-  target: Position,
-  monster: Monster,
-): Direction | null {
-  if (from.x === target.x && from.y === target.y) return 'none'
-
-  const key = (p: Position) => `${p.x},${p.y}`
-  const seen = new Set<string>([key(from)])
-  const queue: { pos: Position; first: Direction }[] = []
-
-  // Amorce : chaque voisin accessible porte la direction du premier pas.
-  for (const { dir, dx, dy } of DIRECTION_OFFSETS) {
-    const next = { x: from.x + dx, y: from.y + dy }
-    if (!canMonsterEnterTile(map, next, monster)) continue
-    if (next.x === target.x && next.y === target.y) return dir
-    seen.add(key(next))
-    queue.push({ pos: next, first: dir })
-  }
-
-  while (queue.length > 0) {
-    const current = queue.shift()!
-    for (const { dx, dy } of DIRECTION_OFFSETS) {
-      const next = { x: current.pos.x + dx, y: current.pos.y + dy }
-      if (!canMonsterEnterTile(map, next, monster)) continue
-      if (next.x === target.x && next.y === target.y) return current.first
-      const k = key(next)
-      if (seen.has(k)) continue
-      seen.add(k)
-      queue.push({ pos: next, first: current.first })
-    }
-  }
-
-  return null
-}
-
-/* ============================================================
- * 3. DÉCISION
  * ============================================================ */
 
 /**
@@ -247,12 +199,11 @@ export function decideAdaptiveGhostAction(
       isInsideMap(state.map, aim) && canMonsterEnterTile(state.map, aim, monster)
         ? aim
         : target
-    const bfsStep = findGhostPathDirection(
-      state.map,
-      monster.position,
-      bfsTarget,
-      monster,
-    )
+    // Le BFS partagé contourne les WALL ; les WALL_DESTRUCTIBLE restent
+    // traversables si le fantôme a la capacité (option explicite).
+    const bfsStep = firstStepTowards(state.map, monster.position, bfsTarget, {
+      passThroughDestructible: canPassThroughDestructibleWalls(monster),
+    })
     brain.blockedTicks = 0
     if (bfsStep !== null) {
       return { monsterId, direction: bfsStep }
@@ -263,13 +214,14 @@ export function decideAdaptiveGhostAction(
 }
 
 /* ============================================================
- * 4. STRATÉGIE « PLUG-AND-PLAY »
+ * 3. STRATÉGIE « PLUG-AND-PLAY »
  * ------------------------------------------------------------
- * Le brain est porté par l'entité (voir AdaptiveGhostMonster) :
- * plus de Map au niveau du module — une partie terminée ne laisse
- * pas de mémoire pour la suivante, et les tests n'ont plus d'état
- * partagé entre eux. À enregistrer dans le registre à la place de
- * GhostBotStrategy (voir ADAPTIVE_GHOST_DEFINITION).
+ * Plus de Map au niveau du module : la mémoire vive dans la mémoire
+ * du pilote (EnemyMemory.adaptiveBrains) en partie, ou dans le brain
+ * fourni par l'appelant en usage direct — une partie terminée ne
+ * laisse pas de mémoire pour la suivante, et les tests n'ont plus
+ * d'état partagé entre eux. À enregistrer dans le registre à la place
+ * de GhostBotStrategy (voir ADAPTIVE_GHOST_DEFINITION).
  * ============================================================ */
 
 export const AdaptiveGhostBotStrategy: BotStrategy = {
@@ -283,8 +235,9 @@ export const AdaptiveGhostBotStrategy: BotStrategy = {
       return { monsterId, direction: 'none' }
     }
 
-    // Le brain est normalement créé avec l'entité
-    // (createAdaptiveGhost) ; ce rattrapage couvre les entités
+    // En partie, le pilote attache le brain à la vue (voir
+    // EnemyMemory.adaptiveBrains) ; ce rattrapage couvre les usages
+    // directs de la stratégie (tests, visualiseur) sur des entités
     // créées en dehors de la fabrique.
     const adaptive = monster as AdaptiveGhostMonster
     if (!adaptive.brain) {
