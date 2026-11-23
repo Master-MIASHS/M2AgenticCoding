@@ -1,5 +1,7 @@
 <!-- Svelte/Application — écran de fin de partie -->
 <script lang="ts">
+  import type { Snippet } from 'svelte'
+
   interface Props {
     /** Id du joueur gagnant, `null` en cas d'égalité ou si tous les joueurs sont éliminés. */
     winnerId: string | null
@@ -8,9 +10,11 @@
     onReplay: () => void
     onChangeLevel: () => void
     onHome: () => void
+    /** Contenu affiché sous les actions (ex. l'historique des parties). */
+    children?: Snippet
   }
 
-  let { winnerId, solo = false, onReplay, onChangeLevel, onHome }: Props = $props()
+  let { winnerId, solo = false, onReplay, onChangeLevel, onHome, children }: Props = $props()
 </script>
 
 <main class="screen gameover">
@@ -35,6 +39,8 @@
     <button class="btn btn--secondary" type="button" onclick={onChangeLevel}>Changer de niveau</button>
     <button class="btn btn--ghost" type="button" onclick={onHome}>Accueil</button>
   </div>
+
+  {@render children?.()}
 </main>
 
 <style>
