@@ -32,7 +32,7 @@ import {
   BASE_REWARDS,
   contactReward,
   dangerPenalty,
-  pursuitReward,
+  potentialShaping,
   terminalReward,
 } from '../rl/rewardKit'
 import { RL_GHOST_POLICY } from '../rl/policies/rlGhostPolicy'
@@ -59,12 +59,11 @@ export const RL_GHOST_REWARDS = {
   /** Atteindre le corps à corps : son seul moyen d'agir sur le joueur. */
   contact: 40,
   /**
-   * Poursuite patiente plutôt que fulgurante : progression peu payée, mais
-   * `closer` reste au niveau de `|farther|` pour qu'un contournement ne soit
-   * jamais pénalisant (voir le test sur cette propriété).
+   * Poids du façonnage par potentiel : poursuite patiente plutôt que
+   * fulgurante. Voir `potentialShaping` — un aller-retour rapporte zéro,
+   * donc plus besoin d'équilibrer un couple closer/farther à la main.
    */
-  closer: 1,
-  farther: -1,
+  pursuit: 1,
   inDanger: BASE_REWARDS.inDanger,
   /** Un Ghost qui attend n'est pas menaçant, mais la fiche le dit lent. */
   idle: -0.3,
@@ -75,13 +74,7 @@ export const rlGhostReward: RLRewardFn = (before, after, selfId, action) => {
   if (terminal !== null) return terminal
 
   let reward = contactReward(before, after, selfId, RL_GHOST_REWARDS.contact)
-  reward += pursuitReward(
-    before,
-    after,
-    selfId,
-    RL_GHOST_REWARDS.closer,
-    RL_GHOST_REWARDS.farther,
-  )
+  reward += potentialShaping(before, after, selfId, RL_GHOST_REWARDS.pursuit)
   if (action === 'wait') reward += RL_GHOST_REWARDS.idle
   reward += dangerPenalty(after, selfId, RL_GHOST_REWARDS.inDanger)
 

@@ -30,6 +30,7 @@ import { isHitByExplosion } from '../../core/rules'
 import { createRLBot } from '../rl/agent'
 import { findTarget, isInBlastRange } from '../rl/observation'
 import { RL_BOMBER_POLICY } from '../rl/policies/rlBomberPolicy'
+import { potentialShaping } from '../rl/rewardKit'
 import { RL_ACTIONS } from '../rl/types'
 import type { RLAction, RLBotDefinition, RLRewardFn } from '../rl/types'
 
@@ -55,9 +56,8 @@ export const RL_BOMBER_REWARDS = {
   uselessBomb: -3,
   /** Finir le tick dans un souffle : survivable, mais à décourager. */
   inDanger: -8,
-  /** Se rapprocher / s'éloigner de la cible. */
-  closer: 1,
-  farther: -1,
+  /** Poids du façonnage par potentiel vers la cible. */
+  pursuit: 1,
   /** Ne rien faire a un coût, sinon attendre devient une stratégie. */
   idle: -0.2,
 } as const
@@ -66,9 +66,6 @@ function playerById(state: GameState, id: string): Player | undefined {
   return state.players.find((p) => p.id === id)
 }
 
-function manhattan(a: { x: number; y: number }, b: { x: number; y: number }): number {
-  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
-}
 
 /**
  * Récompense du Bomber. Calculée en comparant l'état d'avant et
@@ -117,12 +114,9 @@ export const rlBomberReward: RLRewardFn = (before, after, selfId, action) => {
     reward += coversTarget ? RL_BOMBER_REWARDS.usefulBomb : RL_BOMBER_REWARDS.uselessBomb
   } else if (action === 'wait') {
     reward += RL_BOMBER_REWARDS.idle
-  } else if (targetBefore) {
-    // Déplacement : récompense de progression vers la cible.
-    const was = manhattan(selfBefore.position, targetBefore.position)
-    const now = manhattan(selfAfter.position, targetBefore.position)
-    if (now < was) reward += RL_BOMBER_REWARDS.closer
-    else if (now > was) reward += RL_BOMBER_REWARDS.farther
+  } else {
+    // Déplacement : façonnage par potentiel vers la cible.
+    reward += potentialShaping(before, after, selfId, RL_BOMBER_REWARDS.pursuit)
   }
 
   // Rester dans un souffle actif : l'agent doit apprendre à décrocher.

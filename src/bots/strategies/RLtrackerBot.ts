@@ -26,7 +26,7 @@ import {
   contactReward,
   dangerPenalty,
   playerById,
-  pursuitReward,
+  potentialShaping,
   terminalReward,
 } from '../rl/rewardKit'
 import { RL_TRACKER_POLICY } from '../rl/policies/rlTrackerPolicy'
@@ -44,18 +44,13 @@ export const RL_TRACKER_REWARDS = {
   death: BASE_REWARDS.death,
   kill: BASE_REWARDS.kill,
   contact: 50,
+  /** Poids du façonnage par potentiel, au loin. */
+  pursuit: 2,
   /**
-   * Progression au loin.
-   *
-   * `closer` doit DOMINER `|farther|`, sinon contourner un obstacle est net
-   * négatif (−2 puis +1,5) et l'agent préfère rester collé au mur plutôt
-   * que de faire le tour — le piège glouton que le BFS corrige côté mode
-   * normal. Un test verrouille cette propriété.
+   * Poids dans la zone de boost : ce qui rend le Tracker pressant de près,
+   * faute de pouvoir accélérer (le Core n'a pas de vitesse par entité).
    */
-  closer: 2,
-  /** Progression dans la zone de boost : ce qui rend le Tracker pressant. */
-  closerBoosted: 4,
-  farther: -1,
+  pursuitBoosted: 4,
   inDanger: BASE_REWARDS.inDanger,
   /** Un traqueur n'attend pas. */
   idle: -1,
@@ -73,12 +68,11 @@ export const rlTrackerReward: RLRewardFn = (before, after, selfId, action) => {
     manhattan(self.position, target.position) <= TRACKER_BOOST_THRESHOLD
 
   let reward = contactReward(before, after, selfId, RL_TRACKER_REWARDS.contact)
-  reward += pursuitReward(
+  reward += potentialShaping(
     before,
     after,
     selfId,
-    inBoostZone ? RL_TRACKER_REWARDS.closerBoosted : RL_TRACKER_REWARDS.closer,
-    RL_TRACKER_REWARDS.farther,
+    inBoostZone ? RL_TRACKER_REWARDS.pursuitBoosted : RL_TRACKER_REWARDS.pursuit,
   )
   if (action === 'wait') reward += RL_TRACKER_REWARDS.idle
   reward += dangerPenalty(after, selfId, RL_TRACKER_REWARDS.inDanger)

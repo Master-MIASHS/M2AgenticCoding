@@ -88,6 +88,60 @@ export function dangerPenalty(
 }
 
 /**
+ * Facteur d'actualisation du façonnage, identique au `gamma` de
+ * l'entraînement (voir `TrainConfig`). Les deux DOIVENT coïncider : c'est
+ * la condition de l'invariance démontrée par Ng et al.
+ */
+export const SHAPING_GAMMA = 0.9
+
+/**
+ * Façonnage par POTENTIEL : `r = γ·Φ(s′) − Φ(s)`, avec `Φ(s)` l'opposé de
+ * la distance à la cible.
+ *
+ * Pourquoi cette forme plutôt qu'un simple « +2 si je me rapproche, −1 si
+ * je m'éloigne » : un façonnage par potentiel est *invariant en politique*
+ * (Ng, Harada & Russell, 1999). Il ne peut pas créer de comportement optimal
+ * que la récompense de fond ne justifie pas, alors qu'un barème asymétrique
+ * le pouvait : avec closer 1,5 contre farther −2, tout contournement
+ * devenait net négatif et l'agent restait collé au mur.
+ *
+ * ⚠️ Ce que cette forme ne fait PAS, contrairement à ce qu'on lit souvent :
+ * avec γ < 1, un aller-retour ne rapporte pas zéro. Le télescopage n'est
+ * exact qu'à γ = 1. Concrètement, à distance 10, avancer puis reculer donne
+ * +1,9 puis 0. Ce qui est garanti, c'est que PROGRESSER RAPPORTE
+ * STRICTEMENT PLUS QU'OSCILLER (+3,7 contre +1,9 sur deux pas) — et c'est
+ * cela qui retire aux cycles leur intérêt, pas une annulation exacte.
+ *
+ * C'est la correction de fond des oscillations et des blocages : le
+ * départage des quasi-égalités dans `agent.ts` les rattrapait après coup,
+ * ici ils n'ont plus de raison d'apparaître.
+ *
+ * `weight` laisse chaque ennemi doser sa pression — multiplier un
+ * potentiel par une constante reste un potentiel, donc la propriété tient.
+ */
+export function potentialShaping(
+  before: GameState,
+  after: GameState,
+  selfId: string,
+  weight: number,
+): number {
+  const selfBefore = playerById(before, selfId)
+  const selfAfter = playerById(after, selfId)
+  // On garde la cible d'AVANT : comparer deux cibles différentes rendrait le
+  // potentiel incohérent et ferait perdre l'invariance.
+  const targetBefore = findTarget(before, selfId)
+  if (!selfBefore || !selfAfter || !targetBefore) return 0
+
+  const cibleApres = playerById(after, targetBefore.id)
+  if (!cibleApres) return 0
+
+  const phiAvant = -manhattan(selfBefore.position, targetBefore.position)
+  const phiApres = -manhattan(selfAfter.position, cibleApres.position)
+
+  return weight * (SHAPING_GAMMA * phiApres - phiAvant)
+}
+
+/**
  * Récompense de poursuite : positive si l'agent s'est rapproché de la
  * cible qu'il visait avant d'agir, négative s'il s'en est éloigné.
  *

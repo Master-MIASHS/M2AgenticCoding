@@ -27,6 +27,7 @@ import {
 import { MAX_TICKS, TRAINING_PLAN } from '../rl/trainingPlan'
 import { RL_STRATEGIES } from '../mode'
 import { applyAction, trainPolicy } from '../rl/train'
+import { potentialShaping } from '../rl/rewardKit'
 import { RL_ACTIONS } from '../rl/types'
 import type { RLAction, RLPolicy } from '../rl/types'
 import {
@@ -34,7 +35,6 @@ import {
   RLBomberBotStrategy,
   rlBomberReward,
 } from '../strategies/RLbomberBot'
-import { RL_GHOST_REWARDS } from '../strategies/RLGhostBot'
 import { RL_SLIME_REWARDS } from '../strategies/RLslimeBot'
 import { RL_TRACKER_REWARDS, TRACKER_BOOST_THRESHOLD } from '../strategies/RLtrackerBot'
 import { rlBotTypes, rlStrategyFor } from '../mode'
@@ -52,6 +52,7 @@ function retrain(entry: (typeof TRAINING_PLAN)[number]): RLPolicy {
     episodes: entry.episodes,
     maxTicks: MAX_TICKS,
     makeEpisode: entry.makeEpisode,
+    opponents: entry.opponents,
     seed: entry.seed,
   }).policy
 }
@@ -544,8 +545,8 @@ describe('courbe de difficulté', () => {
     // Un Q-learning laissé libre ferait du Slime un traqueur redoutable et
     // casserait la courbe de difficulté : son barème doit rester plat.
     expect(RL_SLIME_REWARDS.kill).toBeLessThan(RL_TRACKER_REWARDS.kill)
-    expect(RL_SLIME_REWARDS.closer).toBeLessThan(RL_TRACKER_REWARDS.closer)
-    expect(RL_SLIME_REWARDS.closer).toBeLessThan(1)
+    expect(RL_SLIME_REWARDS.pursuit).toBeLessThan(RL_TRACKER_REWARDS.pursuit)
+    expect(RL_SLIME_REWARDS.pursuit).toBeLessThan(1)
     // Le Slime n'a aucune prime de contact, contrairement aux poursuivants.
     expect(RL_SLIME_REWARDS).not.toHaveProperty('contact')
   })
@@ -553,19 +554,36 @@ describe('courbe de difficulté', () => {
   it('le Tracker est récompensé plus fortement de près que de loin', () => {
     // C'est la traduction de son accélération (1.0 → 1.5) que le Core ne
     // modélise pas : à défaut de vitesse, un comportement plus pressant.
-    expect(RL_TRACKER_REWARDS.closerBoosted).toBeGreaterThan(RL_TRACKER_REWARDS.closer)
+    expect(RL_TRACKER_REWARDS.pursuitBoosted).toBeGreaterThan(RL_TRACKER_REWARDS.pursuit)
     expect(TRACKER_BOOST_THRESHOLD).toBe(4)
   })
 
-  it('les récompenses de progression dominent les pénalités de recul', () => {
-    // Si s'éloigner coûtait plus que se rapprocher ne rapporte, tout détour
-    // pour contourner un obstacle serait net négatif et l'agent resterait
-    // collé au mur — le piège glouton que le BFS corrige côté mode normal.
-    for (const [nom, r] of [
-      ['tracker', RL_TRACKER_REWARDS],
-      ['ghost', RL_GHOST_REWARDS],
-    ] as const) {
-      expect(r.closer, nom).toBeGreaterThanOrEqual(Math.abs(r.farther))
-    }
+  it('progresser rapporte strictement plus qu’osciller', () => {
+    // LA propriété qui remplace l'équilibrage à la main de closer/farther.
+    //
+    // Attention à l'idée reçue : un façonnage par potentiel n'annule PAS un
+    // aller-retour dès que γ < 1 — le télescopage n'est exact qu'à γ = 1.
+    // Ce qui est garanti, et ce qui suffit, c'est l'ordre : deux pas vers la
+    // cible rapportent strictement plus qu'un pas aller et un pas retour.
+    const map = buildTrainingMap(13, 11)
+    const s0 = createInitialState(map, [player(AGENT_ID, 1, 2), player(TARGET_ID, 11, 2)])
+
+    // Deux pas de progression.
+    const a1 = applyAction(s0, AGENT_ID, 'right')
+    const a2 = applyAction(a1, AGENT_ID, 'right')
+    const progression =
+      potentialShaping(s0, a1, AGENT_ID, 1) + potentialShaping(a1, a2, AGENT_ID, 1)
+
+    // Un pas aller, un pas retour : retour à la case de départ.
+    const b1 = applyAction(s0, AGENT_ID, 'right')
+    const b2 = applyAction(b1, AGENT_ID, 'left')
+    const oscillation =
+      potentialShaping(s0, b1, AGENT_ID, 1) + potentialShaping(b1, b2, AGENT_ID, 1)
+
+    expect(progression).toBeGreaterThan(oscillation)
+    // Et s'éloigner d'un pas est bien pénalisé par rapport à s'approcher.
+    expect(potentialShaping(s0, applyAction(s0, AGENT_ID, 'left'), AGENT_ID, 1)).toBeLessThan(
+      potentialShaping(s0, a1, AGENT_ID, 1),
+    )
   })
 })

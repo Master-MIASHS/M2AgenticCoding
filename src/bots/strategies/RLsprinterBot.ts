@@ -32,7 +32,7 @@ import {
   isAligned,
   isMove,
   playerById,
-  pursuitReward,
+  potentialShaping,
   terminalReward,
 } from '../rl/rewardKit'
 import { RL_SPRINTER_POLICY } from '../rl/policies/rlSprinterPolicy'
@@ -48,8 +48,8 @@ export const RL_SPRINTER_REWARDS = {
   kill: BASE_REWARDS.kill,
   /** L'ennemi le plus difficile : le contact est très payant. */
   contact: 60,
-  closer: 2,
-  farther: -2,
+  /** Poids du façonnage par potentiel : il fonce. */
+  pursuit: 2,
   /** Garder son cap : l'élan de la charge. */
   momentum: 1.5,
   /** Charger alors qu'on est aligné sur la cible : le cœur du Sprinter. */
@@ -69,13 +69,7 @@ export const rlSprinterReward: RLRewardFn = (before, after, selfId, action) => {
   const target = findTarget(before, selfId)
 
   let reward = contactReward(before, after, selfId, RL_SPRINTER_REWARDS.contact)
-  reward += pursuitReward(
-    before,
-    after,
-    selfId,
-    RL_SPRINTER_REWARDS.closer,
-    RL_SPRINTER_REWARDS.farther,
-  )
+  reward += potentialShaping(before, after, selfId, RL_SPRINTER_REWARDS.pursuit)
 
   if (action === 'wait') {
     reward += RL_SPRINTER_REWARDS.idle

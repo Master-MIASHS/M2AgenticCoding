@@ -20,7 +20,8 @@ import { RL_GHOST_DEFINITION } from '../strategies/RLGhostBot'
 import { RL_SLIME_DEFINITION } from '../strategies/RLslimeBot'
 import { RL_SPRINTER_DEFINITION } from '../strategies/RLsprinterBot'
 import { RL_TRACKER_DEFINITION } from '../strategies/RLtrackerBot'
-import { bomberEpisode, guardianEpisode, pursuitEpisode } from './scenarios'
+import { bomberEpisode, guardianEpisode, pursuitEpisode, scriptedOpponents } from './scenarios'
+import type { GameState } from '../../../types/GameState'
 import type { Episode } from './train'
 import type { RLBotDefinition } from './types'
 
@@ -36,6 +37,15 @@ export interface TrainingEntry {
   readonly makeEpisode: (index: number) => Episode
   readonly episodes: number
   readonly seed: number
+  /**
+   * Comportement des autres joueurs pendant l'entraînement.
+   *
+   * Tous les ennemis s'entraînent désormais contre un adversaire qui BOUGE
+   * (`scriptedOpponents`). Le premier protocole les entraînait contre une
+   * cible immobile : ils apprenaient à rejoindre une position, pas à
+   * poursuivre quelqu'un.
+   */
+  readonly opponents: (state: GameState, selfId: string) => GameState
 }
 
 /** Graine commune : la date de l'entraînement, pour la traçabilité. */
@@ -56,6 +66,7 @@ export const TRAINING_PLAN: readonly TrainingEntry[] = [
     makeEpisode: bomberEpisode,
     episodes: 4000,
     seed: SEED,
+    opponents: scriptedOpponents,
   },
   {
     module: 'rlGhostPolicy',
@@ -65,6 +76,7 @@ export const TRAINING_PLAN: readonly TrainingEntry[] = [
     makeEpisode: pursuitEpisode,
     episodes: 2500,
     seed: SEED,
+    opponents: scriptedOpponents,
   },
   {
     module: 'rlTrackerPolicy',
@@ -74,6 +86,7 @@ export const TRAINING_PLAN: readonly TrainingEntry[] = [
     makeEpisode: pursuitEpisode,
     episodes: 2500,
     seed: SEED,
+    opponents: scriptedOpponents,
   },
   {
     module: 'rlSprinterPolicy',
@@ -83,6 +96,7 @@ export const TRAINING_PLAN: readonly TrainingEntry[] = [
     makeEpisode: pursuitEpisode,
     episodes: 2500,
     seed: SEED,
+    opponents: scriptedOpponents,
   },
   {
     module: 'rlGardienPolicy',
@@ -92,6 +106,7 @@ export const TRAINING_PLAN: readonly TrainingEntry[] = [
     makeEpisode: guardianEpisode,
     episodes: 2500,
     seed: SEED,
+    opponents: scriptedOpponents,
   },
   {
     module: 'rlSlimePolicy',
@@ -101,6 +116,7 @@ export const TRAINING_PLAN: readonly TrainingEntry[] = [
     makeEpisode: pursuitEpisode,
     episodes: 1500,
     seed: SEED,
+    opponents: scriptedOpponents,
   },
 ]
 

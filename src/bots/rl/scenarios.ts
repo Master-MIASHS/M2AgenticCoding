@@ -18,11 +18,16 @@
  */
 
 import type { Bomb } from '../../../types/Bomb'
+import type { GameState } from '../../../types/GameState'
 import type { GameMap, Tile } from '../../../types/Map'
 import { TileType } from '../../../types/Map'
 import type { Player } from '../../../types/Player'
 import type { Position } from '../../../types/Position'
+import { canMoveTo } from '../../core/rules'
+import { movePlayer } from '../../core/actions'
+import { generateMap } from '../../generation/generateMap'
 import { createInitialState } from '../../core/state'
+import { DIRECTION_OFFSETS, manhattan, neighbour } from '../shared'
 import type { Episode } from './train'
 
 /** Identifiant de l'agent entraîné. */
@@ -153,8 +158,19 @@ export function pursuitEpisode(index: number): Episode {
   const target =
     agentAt.x === targetAt.x && agentAt.y === targetAt.y ? { x: 4, y: 2 } : targetAt
 
-  const destructibles = index % 4 === 0 ? [{ x: 4, y: 1 }, { x: 4, y: 3 }] : []
-  const map = buildTrainingMap(9, 5, destructibles)
+  // Un épisode sur trois se joue sur une VRAIE carte du jeu, produite par
+  // `generateMap` (déterministe, donc l'entraînement reste reproductible).
+  // Les agents ne voyaient auparavant que des cartes jouets 7×5 et 9×5, ce
+  // qui explique qu'ils retombaient sur le repli heuristique dès qu'on les
+  // mettait dans une partie réelle.
+  const taillesReelles = [
+    { width: 13, height: 11 },
+    { width: 11, height: 9 },
+  ]
+  const map =
+    index % 3 === 2
+      ? generateMap(taillesReelles[index % taillesReelles.length])
+      : buildTrainingMap(9, 5, index % 4 === 0 ? [{ x: 4, y: 1 }, { x: 4, y: 3 }] : [])
 
   const state = createInitialState(map, [player(AGENT_ID, agentAt), player(TARGET_ID, target)])
 
@@ -217,4 +233,70 @@ export function guardianEpisode(index: number): Episode {
   }
 
   return { state, selfId: AGENT_ID }
+}
+
+/* ============================================================
+ * Adversaire scripté — le joueur ne reste plus immobile
+ * ============================================================ */
+
+/**
+ * Déplace tous les joueurs autres que l'agent, à chaque tick.
+ *
+ * ⚠️ C'était LE défaut du premier protocole d'entraînement : la cible ne
+ * bougeait pas. Un agent entraîné contre une statue apprend à rejoindre une
+ * position, pas à poursuivre quelqu'un — et rien ne l'oblige à rester
+ * performant quand la cible se déplace. C'était aussi la raison pour
+ * laquelle aucun ordre de difficulté entre ennemis ne pouvait être garanti.
+ *
+ * Comportement, entièrement DÉTERMINISTE (aucun aléa, voir l'en-tête de
+ * train.ts sur le contrat de PRNG) :
+ *   - si un ennemi est à portée (≤ 4 cases), le joueur FUIT, en choisissant
+ *     le déplacement légal qui maximise sa distance ;
+ *   - sinon il PATROUILLE : il garde son cap tant que c'est possible, et
+ *     tourne dans l'ordre canonique quand il est bloqué.
+ *
+ * Les égalités sont tranchées par l'ordre de `DIRECTION_OFFSETS`, jamais au
+ * hasard : l'entraînement reste reproductible au bit près.
+ */
+export function scriptedOpponents(state: GameState, selfId: string): GameState {
+  const agent = state.players.find((p) => p.id === selfId)
+  if (!agent || !agent.alive) return state
+
+  let courant = state
+
+  for (const autre of state.players) {
+    if (autre.id === selfId || !autre.alive) continue
+
+    const position = courant.players.find((p) => p.id === autre.id)?.position
+    if (!position) continue
+
+    const distance = manhattan(position, agent.position)
+    const options = DIRECTION_OFFSETS.filter(({ dir }) =>
+      canMoveTo(courant, autre.id, neighbour(position, dir)),
+    )
+    if (options.length === 0) continue
+
+    let choix = options[0].dir
+
+    if (distance <= 4) {
+      // Fuite : on s'éloigne le plus possible de l'agent.
+      let meilleure = -1
+      for (const { dir } of options) {
+        const d = manhattan(neighbour(position, dir), agent.position)
+        if (d > meilleure) {
+          meilleure = d
+          choix = dir
+        }
+      }
+    } else {
+      // Patrouille : on garde le cap si on peut.
+      const cap = courant.players.find((p) => p.id === autre.id)?.direction
+      const garde = cap !== undefined && options.some(({ dir }) => dir === cap)
+      choix = garde ? cap : options[0].dir
+    }
+
+    courant = movePlayer(courant, autre.id, choix)
+  }
+
+  return courant
 }

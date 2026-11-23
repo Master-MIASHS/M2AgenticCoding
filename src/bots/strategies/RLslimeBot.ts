@@ -29,7 +29,7 @@ import {
   BASE_REWARDS,
   dangerPenalty,
   playerById,
-  pursuitReward,
+  potentialShaping,
   terminalReward,
 } from '../rl/rewardKit'
 import { RL_SLIME_POLICY } from '../rl/policies/rlSlimePolicy'
@@ -48,8 +48,7 @@ export const RL_SLIME_REWARDS = {
   /** Même en cas de réussite, le Slime reste l'ennemi facile. */
   kill: 20,
   /** Dérive très légère vers le joueur : il ne traque pas. */
-  closer: 0.3,
-  farther: -0.1,
+  pursuit: 0.3,
   /** En revanche, fuir le danger est franchement payé : il doit survivre. */
   inDanger: -10,
   /** Se cogner dans un mur : sans gravité, mais inutile. */
@@ -63,13 +62,7 @@ export const rlSlimeReward: RLRewardFn = (before, after, selfId) => {
   const selfBefore = playerById(before, selfId)
   const selfAfter = playerById(after, selfId)
 
-  let reward = pursuitReward(
-    before,
-    after,
-    selfId,
-    RL_SLIME_REWARDS.closer,
-    RL_SLIME_REWARDS.farther,
-  )
+  let reward = potentialShaping(before, after, selfId, RL_SLIME_REWARDS.pursuit)
 
   // Déplacement refusé par le Core : la position n'a pas bougé.
   if (

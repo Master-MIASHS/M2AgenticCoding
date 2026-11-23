@@ -125,7 +125,18 @@ export function encodeObservation(state: GameState, selfId: string): RLStateKey 
   const dangerHere = isInBlastRange(state, self.position) ? 1 : 0
   const hasTarget = target ? 1 : 0
 
-  return `${hasTarget}|${dirX},${dirY}|${bucket}|${walkable}|${dangerHere}|${dangerAround}`
+  // MÉMOIRE. `self.direction` est le cap courant, que `movePlayer` met à jour
+  // à chaque déplacement accepté par le Core : c'est la seule trace du passé
+  // disponible dans l'état, et elle suffit.
+  //
+  // Sans elle, l'observation était strictement sans mémoire, et deux cases
+  // voisines pouvaient se renvoyer la balle indéfiniment — le Ghost
+  // oscillait « right left right left » sans jamais approcher sa cible,
+  // parce que rien ne distinguait « j'arrive d'ici » de « j'arrive de là ».
+  // Avec le cap dans la clé, l'agent peut apprendre à ne pas faire demi-tour.
+  const cap = DIRECTIONS.indexOf(self.direction)
+
+  return `${hasTarget}|${dirX},${dirY}|${bucket}|${walkable}|${dangerHere}|${dangerAround}|${cap}`
 }
 
 export { DIRECTIONS, manhattan }
