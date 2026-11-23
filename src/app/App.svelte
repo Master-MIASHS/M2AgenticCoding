@@ -1,7 +1,7 @@
 <!-- Svelte/Application — bascule Home / Lobby / BomberGame / GameOver -->
 <script lang="ts" module>
-  /** Laisse voir l'explosion finale et la mort du joueur avant l'écran de fin. */
-  export const GAME_OVER_DELAY_MS = 1200
+  /** Laisse voir l'explosion finale et entendre ses sons (explosion 1,3 s, mort 1,2 s, cf. #218) avant l'écran de fin. */
+  export const GAME_OVER_DELAY_MS = 1500
 </script>
 
 <script lang="ts">
