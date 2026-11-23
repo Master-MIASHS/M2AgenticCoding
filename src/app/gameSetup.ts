@@ -4,19 +4,12 @@
 import type { GameMap } from '../../types/Map'
 import type { Player } from '../../types/Player'
 import { generateMap } from '../generation/generateMap'
+import { LEVELS, findLevel } from './levels'
 
-// Tailles impaires classiques de Bomberman. generateMap n'a pas encore de
-// paramètre de difficulté : le niveau ne joue que sur la taille.
-const LEVEL_SIZES: Record<string, { width: number; height: number }> = {
-  'training-ground': { width: 11, height: 9 },
-  'abandoned-factory': { width: 13, height: 11 },
-  'volcanic-labyrinth': { width: 15, height: 13 },
-}
-
-const DEFAULT_SIZE = LEVEL_SIZES['training-ground']
-
+// generateMap n'a pas encore de paramètre de difficulté : le niveau ne joue que
+// sur la taille. Un niveau inconnu retombe sur le premier.
 export function createMapForLevel(levelId: string): GameMap {
-  return generateMap(LEVEL_SIZES[levelId] ?? DEFAULT_SIZE)
+  return generateMap((findLevel(levelId) ?? LEVELS[0]).size)
 }
 
 export function createPlayers(map: GameMap, playerCount: number): Player[] {
