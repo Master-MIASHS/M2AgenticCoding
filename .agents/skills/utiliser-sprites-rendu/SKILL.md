@@ -1,6 +1,6 @@
 ---
 name: utiliser-sprites-rendu
-description: "Utiliser, régénérer ou modifier les sprites pixel art du rendu de BOOM! (bombe, explosion, bonus, ennemis) et brancher leurs renderers Phaser : planches de public/assets/, script generate-sprites.mjs, disposition des frames, champs du GameState lus par le rendu. À utiliser dès qu'une tâche affiche, retouche, ajoute ou teste une bombe, une explosion, un bonus ou un ennemi."
+description: "Utiliser, régénérer ou modifier les sprites pixel art du rendu de BOOM! (bombe, explosion, bonus, ennemis, cases de la carte) et brancher leurs renderers Phaser : planches de public/assets/, script generate-sprites.mjs, disposition des frames, champs du GameState lus par le rendu. À utiliser dès qu'une tâche affiche, retouche, ajoute ou teste une bombe, une explosion, un bonus, un ennemi ou l'apparence de la carte."
 ---
 
 # Compétence : utiliser-sprites-rendu
@@ -17,6 +17,7 @@ description: "Utiliser, régénérer ou modifier les sprites pixel art du rendu 
 | `public/assets/explosion.png` | 6 × 3 | centre, branche, extrémité × naissance, pleine intensité (2), dissipation (3) | `ExplosionRenderer.ts` |
 | `public/assets/items.png` | 4 × 8 | un jeton par bonus, avec 3 frames de reflet ; dernière ligne : éclat de disparition | `ItemRenderer.ts` |
 | `public/assets/enemies.png` | 8 × 8 | un ennemi par ligne : attente (2), déplacement (4), action (2) ; dernière ligne : nuage de disparition | `EnemyRenderer.ts` |
+| `public/assets/tiles.png` | 5 × 4 | sol (4 variantes + ombre), mur bleu (3 variantes), caisse et son bris (4 étapes), point d'apparition (2 frames) | `mapTiles.ts` (numéros de frame et choix d'une case) |
 
 - Toutes les frames font **32 × 32 px** et sont affichées sur une case de **64 px** (`DEFAULT_TILE_SIZE`), sans lissage.
 - Ces PNG sont **générés** : ne les retouche jamais à la main, la prochaine génération écraserait la retouche.
@@ -42,6 +43,7 @@ node src/render/sprites/generate-sprites.mjs
   1. ajoute l'icône à la liste `ICONS` de `items.mjs`, juste avant l'icône « ? » ;
   2. dans `src/render/renderers/ItemRenderer.ts`, décale `ITEM_ICON_ROWS` et `VANISH_ROW` (l'éclat reste sur la dernière ligne), puis associe l'effet dans `ICON_BY_STAT`, ou dans `ICON_BY_ABILITY` pour une capacité ;
   3. régénère, vérifie l'aperçu, et complète `ItemRenderer.test.ts`, dont la constante `VANISH_FIRST_FRAME` se décale aussi.
+- **Cases de la carte** : une fonction par sorte de case dans `tiles.mjs`. `mapTileFrame(map, position)` choisit la frame d'une case : variante stable d'après la position, sol assombri sous un mur ou une caisse. L'affichage de la carte (`MapRenderer`, branché dans `GameScene`) reste à l'équipe qui l'intègre : la planche n'en fixe que l'apparence.
 - **Ajouter un ennemi** : écris sa fonction de dessin dans `enemies.mjs` (attente, déplacement, action, tourné vers la droite), ajoute son type à `ENEMY_ORDER` juste avant `unknown`, puis à `ENEMY_ROWS` dans `EnemyRenderer.ts` ; un type absent s'affiche avec l'allure générique « ? ».
 - **Changer la disposition d'une planche** (nombre ou ordre des frames) : mets à jour les constantes du renderer correspondant (`SHEET_COLUMNS`, lignes, colonnes), sinon il affichera les mauvaises frames.
 - **Asset externe** : de préférence sous licence CC0, et dans la même disposition. Sinon, il faut adapter les constantes du renderer.

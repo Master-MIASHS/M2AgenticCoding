@@ -17,6 +17,7 @@ import { drawEnemySheet } from './enemies.mjs'
 import { drawExplosionSheet } from './explosion.mjs'
 import { drawItemSheet } from './items.mjs'
 import { encodePng } from './png.mjs'
+import { drawTileSheet } from './tiles.mjs'
 
 const ASSETS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../../public/assets')
 const PREVIEW_DIR = join(tmpdir(), 'boom-sprites-preview')
@@ -27,6 +28,7 @@ const SHEETS = [
   { file: 'explosion.png', draw: drawExplosionSheet },
   { file: 'items.png', draw: drawItemSheet },
   { file: 'enemies.png', draw: drawEnemySheet },
+  { file: 'tiles.png', draw: drawTileSheet },
 ]
 
 const withPreview = process.argv.includes('--preview')
