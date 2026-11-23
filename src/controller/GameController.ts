@@ -12,7 +12,6 @@ export type StateListener = (state: GameState) => void;
 export type GameOverListener = (winnerId: string | null, state: GameState) => void;
 
 export interface GameControllerOptions {
-  tickMs?: number;
   /**
    * Délai minimal, en millisecondes, entre deux pas acceptés d'un même joueur.
    * Un pas demandé trop tôt n'est pas perdu : le dernier est appliqué dès la fin du
@@ -21,6 +20,7 @@ export interface GameControllerOptions {
   moveDelayMs?: number;
   /** Horloge en millisecondes (`Date.now` par défaut), injectable pour les tests. */
   now?: () => number;
+  tickMs?: number;
 }
 
 /**
