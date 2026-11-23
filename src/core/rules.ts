@@ -71,7 +71,14 @@ export function isHitByExplosion(map: GameMap, explosion: Explosion, position: P
   return true;
 }
 
-/** Applique les dégâts des explosions et détermine la fin d'une manche. */
+/**
+ * Applique les dégâts des explosions et du contact avec un ennemi vivant,
+ * puis détermine la fin d'une manche :
+ * - multijoueur : le dernier survivant gagne (inchangé) ;
+ * - solo (#199) : le joueur gagne s'il survit et élimine tous les ennemis
+ *   chargés. Une partie sans ennemi (`enemies` vide ou absent) ne peut pas
+ *   être gagnée par cette règle — seulement perdue si le joueur meurt.
+ */
 export function resolveGameRules(state: GameState): GameState {
   if (state.status !== 'playing') {
     return state;
@@ -79,12 +86,18 @@ export function resolveGameRules(state: GameState): GameState {
 
   let playerDied = false;
   const players = state.players.map((player) => {
-    if (
-      !player.alive ||
-      !state.explosions.some((explosion) =>
-        isHitByExplosion(state.map, explosion, player.position),
-      )
-    ) {
+    if (!player.alive) {
+      return player;
+    }
+
+    const hitByExplosion = state.explosions.some((explosion) =>
+      isHitByExplosion(state.map, explosion, player.position),
+    );
+    const touchedByEnemy = (state.enemies ?? []).some(
+      (enemy) => enemy.alive && samePosition(enemy.position, player.position),
+    );
+
+    if (!hitByExplosion && !touchedByEnemy) {
       return player;
     }
 
@@ -93,10 +106,18 @@ export function resolveGameRules(state: GameState): GameState {
   });
 
   const survivors = players.filter((player) => player.alive).length;
+  const enemies = state.enemies ?? [];
+  const soloVictory =
+    state.players.length === 1 &&
+    survivors === 1 &&
+    enemies.length > 0 &&
+    enemies.every((enemy) => !enemy.alive);
+
   const status: GameStatus =
     state.players.length === 0 ? 'playing' :
     survivors === 0 ? 'lost' :
-    state.players.length > 1 && survivors === 1 ? 'won' : 'playing';
+    state.players.length > 1 && survivors === 1 ? 'won' :
+    soloVictory ? 'won' : 'playing';
 
   if (!playerDied && status === state.status) {
     return state;

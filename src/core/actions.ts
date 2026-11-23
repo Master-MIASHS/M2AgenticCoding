@@ -133,7 +133,10 @@ export function resolveExplosion(state: GameState, bombId: string): GameState {
  * exploser en une seule réaction en chaîne toutes celles arrivées à 0, et
  * avance le compteur `tick` (dont certaines stratégies de bots ont besoin,
  * #199). Les explosions sont transitoires : seules celles du tick courant
- * figurent dans l'état retourné.
+ * figurent dans l'état retourné. Le déplacement des ennemis (#199 point 2)
+ * est piloté depuis l'extérieur (voir #208, Bots) ; les dégâts (explosion
+ * et contact) et la fin de manche sont calculés par `resolveGameRules`,
+ * appelée en dernier.
  */
 export function tick(state: GameState): GameState {
   if (state.status !== 'playing') {

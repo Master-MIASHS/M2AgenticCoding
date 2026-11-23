@@ -89,3 +89,54 @@ describe('victory and defeat', () => {
     expect(resolveGameRules(state)).toBe(state);
   });
 });
+
+function ghostAt(x: number, y: number, alive = true) {
+  return {
+    id: 'ghost-1',
+    type: 'ghost',
+    difficulty: 'Facile' as const,
+    position: { x, y },
+    stats: { speed: 0.5, hp: 1, damage: 1 },
+    abilities: ['can_pass_through_destructible_wall' as const],
+    alive,
+  };
+}
+
+describe('enemies (#199)', () => {
+  it('kills a player touched by a living enemy', () => {
+    const state = createState();
+    state.players = [state.players[0]];
+    state.enemies = [ghostAt(1, 1)];
+
+    const next = resolveGameRules(state);
+
+    expect(next.players[0].alive).toBe(false);
+    expect(next.status).toBe('lost');
+  });
+
+  it('does not kill a player touched by a dead enemy', () => {
+    const state = createState();
+    state.players = [state.players[0]];
+    // Un deuxième ennemi encore vivant, ailleurs, empêche la victoire
+    // solo de se déclencher ici et garde le test isolé sur le contact.
+    state.enemies = [ghostAt(1, 1, false), ghostAt(4, 4)];
+
+    expect(resolveGameRules(state)).toBe(state);
+  });
+
+  it('wins a solo game once every loaded enemy is dead', () => {
+    const state = createState();
+    state.players = [state.players[0]];
+    state.enemies = [ghostAt(4, 4, false), ghostAt(4, 3, false)];
+
+    expect(resolveGameRules(state).status).toBe('won');
+  });
+
+  it('cannot win a solo game with no enemies loaded', () => {
+    const state = createState();
+    state.players = [state.players[0]];
+    state.enemies = [];
+
+    expect(resolveGameRules(state)).toBe(state);
+  });
+});
