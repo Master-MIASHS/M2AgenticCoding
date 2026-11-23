@@ -144,7 +144,6 @@ boom/
 │   │   │   ├── BombRenderer.ts
 │   │   │   ├── ExplosionRenderer.ts
 │   │   │   └── gridPosition.ts, pixelArt.ts, ...      # utilitaires extraits des renderers pour être partagés
-│   │   ├── adapters/                              # ponts temporaires en attendant une config définitive
 │   │   ├── sprites/                               # scripts de génération des planches de sprites (.mjs)
 │   │   ├── input.ts
 │   │   └── audio.ts
