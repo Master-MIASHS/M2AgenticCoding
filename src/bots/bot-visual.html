@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8"/>
-  <title>BOOM! — Visualiseur de bots (IA_characters + adaptatifs v2 + RL)</title>
+  <title>BOOM! — Visualiseur de bots (IA_characters)</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     body{background:#111827;color:#e5e7eb;font-family:monospace;padding:16px;user-select:none}
@@ -45,27 +45,13 @@
     .wall    {background:#334155}
     .destruct{background:#78350f}
     .spawn   {background:#172554}
-    /* bots (id = noms des fichiers src/bots/strategies de la branche) */
+    /* bots (id = noms des fichiers src/bots/strategies) */
     .ghost   {background:#5b21b6}
     .slime   {background:#166534}
     .gardien {background:#1e40af}
     .bomber  {background:#92400e}
     .sprinter{background:#854d0e}
     .tracker {background:#9d174d}
-    /* adaptatifs (feat/adaptive-enemies — teintes claires = jumeaux adaptatifs) */
-    .ghostA   {background:#c4b5fd}
-    .slimeA   {background:#86efac}
-    .gardienA {background:#93c5fd}
-    .bomberA  {background:#fcd34d}
-    .sprinterA{background:#fb923c}
-    .trackerA {background:#f9a8d4}
-    /* RL (feat/rl-bots — Y. El Alaoui : Q-learning tabulaire) */
-    .rlGhost   {background:#0ea5e9}
-    .rlSlime   {background:#22c55e}
-    .rlGardien {background:#6366f1}
-    .rlBomber  {background:#ef4444}
-    .rlSprinter{background:#f59e0b}
-    .rlTracker {background:#14b8a6}
     /* player */
     .player  {background:#065f46}
     /* effects */
@@ -88,7 +74,7 @@
 </head>
 <body>
 <h1>BOOM! — Visualiseur de bots
-  <span style="font-size:12px;color:#6b7280">· 6 de base exécutent les vraies stratégies (src/bots/strategies) + le vrai Core (src/core) ; 6 adaptatifs + 6 RL : démonstrations portées des branches feat/adaptive-enemies v2 (M. Gomis) et feat/rl-bots (Y. El Alaoui) · dev server requis</span>
+  <span style="font-size:12px;color:#6b7280">· les 6 bots de base exécutent les vraies stratégies (src/bots/strategies) + le vrai Core (src/core) · dev server requis (npm run dev)</span>
 </h1>
 
 <div class="layout">
@@ -97,7 +83,7 @@
   <div class="sidebar">
 
     <div class="panel">
-      <h3>Bots actifs (stratégies réelles + démos de branches)</h3>
+      <h3>Bots actifs (stratégies réelles)</h3>
       <div id="botList"></div>
     </div>
 
@@ -125,19 +111,6 @@
     </div>
 
     <div class="panel">
-      <h3>RL — Q-learning (feat/rl-bots)</h3>
-      <div style="font-size:11px;color:#6b7280;line-height:1.5">
-        Entraînement DÉTERMINISTE sur le vrai Core (aucun RNG) :
-        exploration en tourniquet, table creuse, politique figée en partie.
-        Plan (trainingPlan.ts) : bomber 4000 · poursuivants 2500 ·
-        slime 1500 épisodes · ≤ 40 ticks/épisode · graine 20261116.
-      </div>
-      <button id="btnTrain" style="width:100%">🧠 Entraîner les 6 bots</button>
-      <canvas id="rlCurve" width="544" height="128" style="width:100%;height:64px;background:#0f172a;border-radius:4px;margin-top:8px"></canvas>
-      <div id="rlProg" style="font-size:11px;line-height:1.6;margin-top:6px"><span style="color:#6b7280">En attente — cliquez « Entraîner les 6 bots ».</span></div>
-    </div>
-
-    <div class="panel">
       <h3>Journal</h3>
       <div id="log"></div>
     </div>
@@ -150,7 +123,6 @@
       Tick&nbsp;<b id="tickD">0</b>&nbsp;&nbsp;|&nbsp;&nbsp;
       Joueur&nbsp;<b id="posD">(7,6)</b>&nbsp;&nbsp;|&nbsp;&nbsp;
       Statut&nbsp;<b id="statusD">playing</b>&nbsp;&nbsp;|&nbsp;&nbsp;
-      Profil IA&nbsp;<b id="profD">—</b>&nbsp;&nbsp;|&nbsp;&nbsp;
       Déplacer&nbsp;<b>← ↑ ↓ →</b>&nbsp;ou&nbsp;<b>WASD</b>&nbsp;·&nbsp;
       <b>Espace</b>&nbsp;= bombe (portée 3, détonation 3 ticks — règles du Core : décompte puis détonation)
     </div>
