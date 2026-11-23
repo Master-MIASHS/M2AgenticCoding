@@ -1,6 +1,7 @@
 import type Phaser from 'phaser'
 import type { Bomb } from '../../../types/Bomb'
-import { ObservedFuseDurations } from '../adapters/fuseDuration'
+import { BOMB_FUSION_TICKS } from '../../objects/config'
+import { clamp01, interpolate } from './animationMath'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
 import { usePixelArtFiltering } from './pixelArt'
 
@@ -44,8 +45,8 @@ export interface BombRendererOptions {
   readonly tileSize?: number
   readonly depth?: number
   /**
-   * Durée totale de la mèche, dans l'unité de `Bomb.timer`, si le Core l'expose.
-   * À défaut, elle est estimée pour chaque bombe (voir adapters/fuseDuration.ts).
+   * Durée totale de la mèche, dans l'unité de `Bomb.timer`. Par défaut, celle de
+   * la configuration centrale (`BOMB_FUSION_TICKS`).
    */
   readonly fuseDuration?: number
   /** Intervalle entre deux variantes d'étincelle, en ms. */
@@ -89,11 +90,10 @@ export function preloadBombTexture(scene: Phaser.Scene, textureKey = BOMB_TEXTUR
  */
 export class BombRenderer {
   private readonly bombs = new Map<string, RenderedBomb>()
-  private readonly observedFuseDurations = new ObservedFuseDurations()
   private readonly textureKey: string
   private readonly tileSize: number
   private readonly depth: number
-  private readonly fuseDuration?: number
+  private readonly fuseDuration: number
   private readonly sparkIntervalMs: number
   private readonly pulseAmplitude: number
 
@@ -104,7 +104,7 @@ export class BombRenderer {
     this.textureKey = options.textureKey ?? BOMB_TEXTURE_KEY
     this.tileSize = options.tileSize ?? DEFAULT_TILE_SIZE
     this.depth = options.depth ?? DEFAULT_DEPTH
-    this.fuseDuration = options.fuseDuration
+    this.fuseDuration = options.fuseDuration ?? BOMB_FUSION_TICKS
     this.sparkIntervalMs = options.sparkIntervalMs ?? 90
     this.pulseAmplitude = options.pulseAmplitude ?? 0.06
 
@@ -130,7 +130,6 @@ export class BombRenderer {
     }
 
     this.bombs.clear()
-    this.observedFuseDurations.clear()
   }
 
   private createBomb(bomb: RenderableBomb, now: number): RenderedBomb {
@@ -195,8 +194,7 @@ export class BombRenderer {
 
   /** Part de la mèche déjà consumée : de 0 à la pose à 1 au dernier tick avant l'explosion. */
   private fuseProgress(bomb: RenderableBomb): number {
-    const duration = this.fuseDuration ?? this.observedFuseDurations.observe(bomb.id, bomb.timer)
-    return duration > 0 ? clamp01(1 - bomb.timer / duration) : 1
+    return this.fuseDuration > 0 ? clamp01(1 - bomb.timer / this.fuseDuration) : 1
   }
 
   /** Frame d'une bombe allumée : longueur de mèche `fuseLevel`, étincelle qui scintille. */
@@ -213,15 +211,6 @@ export class BombRenderer {
 
       renderedBomb.sprite.destroy()
       this.bombs.delete(bombId)
-      this.observedFuseDurations.forget(bombId)
     }
   }
-}
-
-function clamp01(value: number): number {
-  return Math.min(1, Math.max(0, value))
-}
-
-function interpolate(from: number, to: number, progress: number): number {
-  return from + (to - from) * clamp01(progress)
 }
