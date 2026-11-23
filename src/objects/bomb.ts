@@ -12,6 +12,7 @@ import {
   BOMB_DEFAULT_DAMAGE,
   BOMB_DEFAULT_RANGE,
   BOMB_FUSION_TICKS,
+  BOMB_MAX_PER_PLAYER,
 } from './config';
 
 /**
@@ -22,7 +23,7 @@ import {
  * point 6 de #29). Même pattern que les interfaces locales de `characters/`.
  */
 export interface BombStats {
-  /** Bombes actives simultanées max. Absent = 1. */
+  /** Bombes actives simultanées max. Absent = `BOMB_MAX_PER_PLAYER`. */
   maxBombs?: number;
   /** Portée d'explosion. Absente = BOMB_DEFAULT_RANGE. */
   bombRange?: number;
@@ -36,7 +37,7 @@ export interface BombStats {
  * Règles :
  * - le poseur existe et est en vie,
  * - il a strictement moins de bombes actives que sa capacité
- *   (`stats.maxBombs`, défaut 1),
+ *   (`stats.maxBombs`, défaut `BOMB_MAX_PER_PLAYER`),
  * - sa case n'est déjà occupée par aucune bombe (une bombe par case).
  */
 export function canPlaceBomb(
@@ -49,7 +50,7 @@ export function canPlaceBomb(
     return false;
   }
   const active = state.bombs.filter((b) => b.ownerId === ownerId).length;
-  if (active >= (stats.maxBombs ?? 1)) {
+  if (active >= (stats.maxBombs ?? BOMB_MAX_PER_PLAYER)) {
     return false;
   }
   const cellOccupied = state.bombs.some(
