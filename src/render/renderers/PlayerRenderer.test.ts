@@ -215,14 +215,15 @@ describe('PlayerRenderer', () => {
     const renderer = new PlayerRenderer(scene, { tileSize: 64 })
 
     renderer.render(state(player()))
-    renderer.render(
-      state(
-        player({
-          position: { x: 2, y: 3 },
-          direction: 'right',
-        }),
-      ),
+    const moved = state(
+      player({
+        position: { x: 2, y: 3 },
+        direction: 'right',
+      }),
     )
+    renderer.render(moved)
+    sceneMock.time.now = 150
+    renderer.render(moved)
 
     expect(sceneMock.add.sprite).toHaveBeenCalledTimes(1)
     expect(sceneMock.add.sprite).toHaveBeenCalledWith(
@@ -274,5 +275,93 @@ describe('PlayerRenderer', () => {
 
     expect(sceneMock.tweens.killTweensOf).toHaveBeenCalledWith(sprites[0])
     expect(sprites[0].destroy).toHaveBeenCalledOnce()
+  })
+
+  it('places a new player directly, without sliding in', () => {
+    const { scene, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { tileSize: 64 })
+
+    renderer.render(state(player({ position: { x: 1, y: 2 } })))
+
+    expect(sprites[0].setPosition).toHaveBeenLastCalledWith(96, 160)
+  })
+
+  it('slides between two tiles instead of jumping', () => {
+    const { scene, sceneMock, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { tileSize: 64, moveDurationMs: 150 })
+    const moved = state(player({ position: { x: 2, y: 2 } }))
+
+    renderer.render(state(player({ position: { x: 1, y: 2 } })))
+    renderer.render(moved)
+    expect(sprites[0].setPosition).toHaveBeenLastCalledWith(96, 160)
+
+    sceneMock.time.now = 75
+    renderer.render(moved)
+    expect(sprites[0].setPosition).toHaveBeenLastCalledWith(128, 160)
+
+    sceneMock.time.now = 150
+    renderer.render(moved)
+    expect(sprites[0].setPosition).toHaveBeenLastCalledWith(160, 160)
+
+    sceneMock.time.now = 400
+    renderer.render(moved)
+    expect(sprites[0].setPosition).toHaveBeenLastCalledWith(160, 160)
+  })
+
+  it('restarts from the displayed position when a new step arrives mid-slide', () => {
+    const { scene, sceneMock, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { tileSize: 64, moveDurationMs: 150 })
+
+    renderer.render(state(player({ position: { x: 1, y: 2 } })))
+    renderer.render(state(player({ position: { x: 2, y: 2 } })))
+    sceneMock.time.now = 75
+    renderer.render(state(player({ position: { x: 2, y: 2 } })))
+    renderer.render(state(player({ position: { x: 3, y: 2 } })))
+    expect(sprites[0].setPosition).toHaveBeenLastCalledWith(128, 160)
+
+    sceneMock.time.now = 150
+    renderer.render(state(player({ position: { x: 3, y: 2 } })))
+    expect(sprites[0].setPosition).toHaveBeenLastCalledWith(176, 160)
+
+    sceneMock.time.now = 225
+    renderer.render(state(player({ position: { x: 3, y: 2 } })))
+    expect(sprites[0].setPosition).toHaveBeenLastCalledWith(224, 160)
+  })
+
+  it('places the sprite directly when it would lag too far behind the state', () => {
+    const { scene, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { tileSize: 64, moveDurationMs: 150 })
+
+    renderer.render(state(player({ position: { x: 0, y: 0 } })))
+    renderer.render(state(player({ position: { x: 3, y: 0 } })))
+
+    expect(sprites[0].setPosition).toHaveBeenLastCalledWith(224, 32)
+  })
+
+  it('moves directly when the slide duration is zero', () => {
+    const { scene, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { tileSize: 64, moveDurationMs: 0 })
+
+    renderer.render(state(player({ position: { x: 1, y: 2 } })))
+    renderer.render(state(player({ position: { x: 2, y: 2 } })))
+
+    expect(sprites[0].setPosition).toHaveBeenLastCalledWith(160, 160)
+  })
+
+  it('keeps the walk animation for the whole slide, then goes idle', () => {
+    const { scene, sceneMock, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { moveDurationMs: 150, movementHoldMs: 50 })
+    const moved = state(player({ position: { x: 2, y: 2 } }))
+
+    renderer.render(state(player({ position: { x: 1, y: 2 } })))
+    sprites[0].anims.stop.mockClear()
+    renderer.render(moved)
+    sceneMock.time.now = 100
+    renderer.render(moved)
+    expect(sprites[0].anims.stop).not.toHaveBeenCalled()
+
+    sceneMock.time.now = 300
+    renderer.render(moved)
+    expect(sprites[0].anims.stop).toHaveBeenCalled()
   })
 })

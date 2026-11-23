@@ -13,6 +13,8 @@ export interface PlayerRendererOptions {
   readonly depth?: number
   readonly walkFrameRate?: number
   readonly movementHoldMs?: number
+  /** Durée du glissement d'une case à l'autre ; 0 pour placer le sprite directement. */
+  readonly moveDurationMs?: number
   readonly deathDurationMs?: number
 }
 
@@ -23,6 +25,14 @@ interface RenderedPlayer {
   lastPosition: Position
   lastMovedAt: number
   dying: boolean
+  /** Position affichée (en pixels) et trajet en cours entre deux cases. */
+  x: number
+  y: number
+  fromX: number
+  fromY: number
+  toX: number
+  toY: number
+  moveStartedAt: number
 }
 
 const DIRECTIONS: readonly Direction[] = ['down', 'left', 'right', 'up']
@@ -30,6 +40,8 @@ const FRAME_COLUMNS = 4
 const FRAME_ROWS = 4
 const IDLE_COLUMN = 0
 const WALK_COLUMNS = [1, 2, 3, 2] as const
+/** Au-delà de ce retard (en cases), le sprite est replacé directement sur sa case. */
+const MAX_SLIDE_TILES = 1.5
 
 export class PlayerRenderer {
   private readonly players = new Map<Player['id'], RenderedPlayer>()
@@ -38,6 +50,7 @@ export class PlayerRenderer {
   private readonly depth: number
   private readonly walkFrameRate: number
   private readonly movementHoldMs: number
+  private readonly moveDurationMs: number
   private readonly deathDurationMs: number
 
   constructor(
@@ -49,6 +62,7 @@ export class PlayerRenderer {
     this.depth = options.depth ?? 10
     this.walkFrameRate = options.walkFrameRate ?? 8
     this.movementHoldMs = options.movementHoldMs ?? 120
+    this.moveDurationMs = options.moveDurationMs ?? 150
     this.deathDurationMs = options.deathDurationMs ?? 500
 
     this.createAnimations()
@@ -93,6 +107,13 @@ export class PlayerRenderer {
       lastPosition: { ...player.position },
       lastMovedAt: Number.NEGATIVE_INFINITY,
       dying: false,
+      x: this.gridToWorld(player.position.x),
+      y: this.gridToWorld(player.position.y),
+      fromX: this.gridToWorld(player.position.x),
+      fromY: this.gridToWorld(player.position.y),
+      toX: this.gridToWorld(player.position.x),
+      toY: this.gridToWorld(player.position.y),
+      moveStartedAt: Number.NEGATIVE_INFINITY,
     }
 
     this.players.set(player.id, renderedPlayer)
@@ -105,10 +126,7 @@ export class PlayerRenderer {
       renderedPlayer.lastPosition.x !== player.position.x ||
       renderedPlayer.lastPosition.y !== player.position.y
 
-    sprite.setPosition(
-      this.gridToWorld(player.position.x),
-      this.gridToWorld(player.position.y),
-    )
+    const sliding = this.moveSprite(renderedPlayer, player)
 
     if (!player.alive) {
       this.playDeath(renderedPlayer)
@@ -126,6 +144,7 @@ export class PlayerRenderer {
 
     const inferredMovement =
       positionChanged ||
+      sliding ||
       this.scene.time.now - renderedPlayer.lastMovedAt <= this.movementHoldMs
 
     if (inferredMovement) {
@@ -135,6 +154,47 @@ export class PlayerRenderer {
     }
 
     this.rememberPlayerState(renderedPlayer, player)
+  }
+
+  /**
+   * Fait glisser le sprite vers la case du joueur au lieu de l'y placer d'un
+   * coup. Le trajet repart de la position affichée ; un sprite trop en retard
+   * (touches martelées) ou un saut de plusieurs cases est replacé directement,
+   * pour que l'affichage ne dérive jamais de l'état. Renvoie vrai tant que le
+   * sprite est en route.
+   */
+  private moveSprite(renderedPlayer: RenderedPlayer, player: Player): boolean {
+    const toX = this.gridToWorld(player.position.x)
+    const toY = this.gridToWorld(player.position.y)
+    const now = this.scene.time.now
+
+    if (toX !== renderedPlayer.toX || toY !== renderedPlayer.toY) {
+      const lag = Math.hypot(toX - renderedPlayer.x, toY - renderedPlayer.y)
+      const tooFar = lag > this.tileSize * MAX_SLIDE_TILES
+
+      renderedPlayer.fromX = tooFar ? toX : renderedPlayer.x
+      renderedPlayer.fromY = tooFar ? toY : renderedPlayer.y
+      renderedPlayer.toX = toX
+      renderedPlayer.toY = toY
+      renderedPlayer.moveStartedAt = now
+    }
+
+    const progress =
+      this.moveDurationMs > 0
+        ? Math.min(1, Math.max(0, (now - renderedPlayer.moveStartedAt) / this.moveDurationMs))
+        : 1
+
+    renderedPlayer.x =
+      progress >= 1
+        ? renderedPlayer.toX
+        : renderedPlayer.fromX + (renderedPlayer.toX - renderedPlayer.fromX) * progress
+    renderedPlayer.y =
+      progress >= 1
+        ? renderedPlayer.toY
+        : renderedPlayer.fromY + (renderedPlayer.toY - renderedPlayer.fromY) * progress
+    renderedPlayer.sprite.setPosition(renderedPlayer.x, renderedPlayer.y)
+
+    return progress < 1
   }
 
   private playWalk(sprite: Phaser.GameObjects.Sprite, direction: Direction): void {
