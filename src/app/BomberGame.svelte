@@ -8,7 +8,11 @@
   import { GameController } from '../controller/GameController'
   import { DEFAULT_TILE_SIZE } from '../render/renderers/gridPosition'
   import { GameScene } from '../render/scenes/GameScene'
+  import { createKeyboardInput } from '../render/input'
   import Hud from './Hud.svelte'
+  import { sound } from './soundSettings.svelte'
+
+  const MOVE_REPEAT_MS = 160
 
   interface Props {
     map: GameMap
@@ -41,6 +45,8 @@
       gameState = state
     })
     controller.onGameOver((winnerId) => onGameOver?.(winnerId))
+    // Répétition activée : sans elle, garder une touche enfoncée n'avancerait que d'une case.
+    const stopInput = createKeyboardInput(controller, players.map((p) => p.id), { repeatMs: MOVE_REPEAT_MS })
 
     const scene = new GameScene()
     // Abonnement seulement une fois la scène créée : elle reçoit ensuite
@@ -60,6 +66,14 @@
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     })
 
+    // Le son global de Phaser suit les réglages du joueur (SoundControls), y compris en cours de partie.
+    const stopSoundSync = $effect.root(() => {
+      $effect(() => {
+        game.sound.volume = sound.volume
+        game.sound.mute = sound.muted
+      })
+    })
+
     // `scene.events` n'existe qu'une fois la scène initialisée par le
     // SceneManager, qui le fait lui-même sur READY (abonné avant nous).
     game.events.once(Phaser.Core.Events.READY, () => {
@@ -71,6 +85,8 @@
     })
 
     return () => {
+      stopSoundSync()
+      stopInput()
       controller.destroy()
       game.destroy(true)
     }
