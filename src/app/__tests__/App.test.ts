@@ -9,7 +9,7 @@ await vi.hoisted(async () => {
 })
 
 const { default: App } = await import('../App.svelte')
-const { clearHistory } = await import('../historyStore.svelte')
+const { clearHistory, history } = await import('../historyStore.svelte')
 
 vi.mock('../BomberGame.svelte', async () => ({
   default: (await import('./stubs/BomberGameStub.svelte')).default,
@@ -77,6 +77,29 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByText(/2 parties/)).toBeTruthy()
     expect(screen.getByText('p1 : 1 victoire')).toBeTruthy()
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  it('enregistre la durée réelle de la partie, chronomètre relancé par « Rejouer »', async () => {
+    // Seule l'horloge est simulée : les événements du DOM restent asynchrones.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-11-23T18:00:00Z'))
+      render(App)
+      await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+      await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+
+      vi.setSystemTime(new Date('2026-11-23T18:01:30Z'))
+      await fireEvent.click(screen.getByRole('button', { name: /victoire de p1/ }))
+      expect(history[0].durationMs).toBe(90_000)
+      expect(history[0].endedAt).toBe('2026-11-23T18:01:30.000Z')
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Rejouer' }))
+      vi.setSystemTime(new Date('2026-11-23T18:01:50Z'))
+      await fireEvent.click(screen.getByRole('button', { name: /victoire de p1/ }))
+      expect(history[0].durationMs).toBe(20_000)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('« Rejouer » relance une partie avec la même configuration', async () => {
