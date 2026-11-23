@@ -1,5 +1,3 @@
-// tsconfig.app.json n'inclut pas les types de Node ; ce test lit les fichiers sur disque.
-/// <reference types="node" />
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
