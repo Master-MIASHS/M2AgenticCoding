@@ -4,7 +4,7 @@ import { TileType } from '../../../types/Map';
 import { isHitByExplosion } from '../../core/rules';
 import { createEmptyMap } from '../../generation/grid';
 import type { Bomb } from '../../../types/Bomb';
-import { computeBlastZone, resolveChainReaction } from '../explosion';
+import { collectDestructibleHit, computeBlastZone, resolveChainReaction } from '../explosion';
 
 const byPosition = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   a.y - b.y || a.x - b.x;
@@ -244,5 +244,34 @@ describe('resolveChainReaction', () => {
 
     expect(map).toEqual(mapBefore);
     expect(bombs).toEqual(bombsBefore);
+  });
+});
+
+describe('collectDestructibleHit', () => {
+  it('dédoublonne un mur touché par deux bombes de la même chaîne (#183, point 2)', () => {
+    const map = createEmptyMap(9, 9);
+    map.tiles[4][3] = TileType.WALL_DESTRUCTIBLE;
+    const bombs = [bomb('a', 1, 4), bomb('b', 5, 4)];
+    const chain = resolveChainReaction(map, bombs, ['a', 'b']);
+
+    // Le flatMap du Core doublonnait ce mur (un tirage d'item par doublon).
+    expect(chain.flatMap(({ zone }) => zone.destructibleHit)).toHaveLength(2);
+    expect(collectDestructibleHit(chain)).toEqual([{ x: 3, y: 4 }]);
+  });
+
+  it("garde tous les murs distincts, dans l'ordre d'explosion", () => {
+    const map = createEmptyMap(9, 9);
+    map.tiles[3][1] = TileType.WALL_DESTRUCTIBLE;
+    map.tiles[4][6] = TileType.WALL_DESTRUCTIBLE;
+    const bombs = [bomb('a', 1, 4), bomb('b', 3, 4, 3)];
+
+    expect(collectDestructibleHit(resolveChainReaction(map, bombs, ['a']))).toEqual([
+      { x: 1, y: 3 },
+      { x: 6, y: 4 },
+    ]);
+  });
+
+  it('ne renvoie rien pour une chaîne vide', () => {
+    expect(collectDestructibleHit([])).toEqual([]);
   });
 });

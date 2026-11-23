@@ -120,3 +120,29 @@ export function resolveChainReaction(
 
   return result;
 }
+
+/**
+ * Liste globale dédoublonnée des murs destructibles touchés par une chaîne
+ * (point 2 de #183, option A) : un mur touché par plusieurs bombes de la même
+ * chaîne n'apparaît qu'une fois, dans l'ordre d'explosion.
+ *
+ * Le Core la lit pour `destroyWalls` / l'apparition d'items (tâche 3.2), à la
+ * place du `chain.flatMap(({ zone }) => zone.destructibleHit)` qui doublonnait
+ * un mur touché deux fois — et donc tirait `ITEM_DROP_CHANCE` deux fois.
+ *
+ * Fonction pure : ne modifie ni la chaîne ni les zones.
+ */
+export function collectDestructibleHit(chain: readonly ChainedExplosion[]): Position[] {
+  const seen = new Set<string>();
+  const walls: Position[] = [];
+  for (const { zone } of chain) {
+    for (const wall of zone.destructibleHit) {
+      const key = `${wall.x},${wall.y}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        walls.push(wall);
+      }
+    }
+  }
+  return walls;
+}
