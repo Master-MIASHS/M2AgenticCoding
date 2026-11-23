@@ -13,6 +13,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { drawBombSheet } from './bomb.mjs'
 import { preview } from './draw.mjs'
+import { drawEnemySheet } from './enemies.mjs'
 import { drawExplosionSheet } from './explosion.mjs'
 import { drawItemSheet } from './items.mjs'
 import { encodePng } from './png.mjs'
@@ -25,6 +26,7 @@ const SHEETS = [
   { file: 'bomb.png', draw: drawBombSheet },
   { file: 'explosion.png', draw: drawExplosionSheet },
   { file: 'items.png', draw: drawItemSheet },
+  { file: 'enemies.png', draw: drawEnemySheet },
 ]
 
 const withPreview = process.argv.includes('--preview')
