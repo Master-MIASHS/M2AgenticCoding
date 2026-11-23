@@ -33,8 +33,9 @@
  *
  * Contrat (même que trackerBot.ts) : `decide(state, monsterId)`
  * retourne direction + speed — l'avance, la collision et la mort
- * sont gérées par le Core / le contrôleur. Le brain est géré par
- * `AdaptiveTrackerBotStrategy` (un par monstre, supprimé à la mort) ;
+ * sont gérées par le Core / le contrôleur. Le brain est porté par
+ * l'entité (`AdaptiveTrackerMonster.brain`, créé par
+ * `createAdaptiveTracker`) — aucun état global ;
  * `decideAdaptiveTrackerAction` accepte aussi un brain fourni par
  * l'appelant (pratique pour les tests).
  *
@@ -44,13 +45,28 @@
  * Aucune dépendance Phaser / Svelte.
  */
 
-import { TileType } from '../../../types/Map'
+import type {
+  BotDefinition,
+  BotDirection,
+  BotGameState,
+  BotRandom,
+  BotStrategy,
+} from '../../../types/BotStrategy'
+import type { Direction } from '../../../types/Direction'
 import type { GameMap } from '../../../types/Map'
 import type { Position } from '../../../types/Position'
 import type { TrackerAction, TrackerEntity } from './trackerBot'
+import { TRACKER_DEFINITION, createTracker } from './trackerBot'
+import {
+  canEnterTile,
+  findNearestPlayer,
+  isInsideMap,
+  manhattan,
+  monsterById,
+  pickDirection,
+} from '../shared'
 import {
   createAdaptiveMemory,
-  manhattan,
   observePlayer,
   predictLead,
   predictPosition,
@@ -60,20 +76,14 @@ import {
 } from './adaptive/observation'
 
 /* ============================================================
- * 1. TYPES LOCAUX
+ * 1. TYPES
  * ------------------------------------------------------------
- * Le GameState de trackerBot.ts n'est pas exporté : on le redéclare
- * ici, structurellement identique (mêmes champs, mêmes types).
+ * Tout vient du contrat partagé : l'état est `BotGameState` (le
+ * tracker de base l'utilise déjà via un alias non exporté — ici on
+ * importe le type directement, plus de redéclaration locale).
  * ============================================================ */
 
-type Direction = 'up' | 'down' | 'left' | 'right' | 'none'
-
-export interface AdaptiveTrackerState {
-  map: GameMap
-  players: { id: string; position: Position; alive: boolean }[]
-  monsters: TrackerEntity[]
-  tick: number
-}
+type GameState = BotGameState
 
 /* ============================================================
  * 2. CONSTANTES DE COMPORTEMENT
@@ -108,31 +118,24 @@ export function createAdaptiveTrackerBrain(): AdaptiveTrackerBrain {
 
 /* ============================================================
  * 4. AIDES LOCALES
+ * ============================================================
+ * canEnterTile / isInsideMap / manhattan / findNearestPlayer /
+ * monsterById / pickDirection viennent de ../shared — plus de
+ * copies locales.
  * ============================================================ */
 
-/** Même ordre que trackerBot.ts (déterminisme des égalités du BFS). */
+/**
+ * Même ordre que le DIRS de trackerBot.ts (up/down/left/right) —
+ * volontairement PAS DIRECTION_OFFSETS de shared.ts (up/right/
+ * down/left) : l'ordre change le tie-breaking du BFS et donc le
+ * comportement sans historique par rapport à la base.
+ */
 const DIRS: { dir: Direction; dx: number; dy: number }[] = [
   { dir: 'up', dx: 0, dy: -1 },
   { dir: 'down', dx: 0, dy: 1 },
   { dir: 'left', dx: -1, dy: 0 },
   { dir: 'right', dx: 1, dy: 0 },
 ]
-
-function isInsideMap(map: GameMap, pos: Position): boolean {
-  return pos.x >= 0 && pos.x < map.width && pos.y >= 0 && pos.y < map.height
-}
-
-/** Position du joueur vivant le plus proche, ou null (comme la base). */
-function findNearestPlayer(
-  state: AdaptiveTrackerState,
-  from: Position,
-): Position | null {
-  const alive = state.players.filter((p) => p.alive)
-  if (alive.length === 0) return null
-  return alive.reduce((closest, p) =>
-    manhattan(from, p.position) < manhattan(from, closest.position) ? p : closest
-  ).position
-}
 
 /**
  * T1 : vitesse effective du tick, selon la distance et le profil du
@@ -152,16 +155,6 @@ function adaptiveBoostSpeed(obs: PlayerObservation, dist: number): number {
 }
 
 /**
- * Le Tracker ne traverse aucun mur (ni solide, ni destructible) —
- * même règle que trackerBot.ts (la fonction n'y est pas exportée).
- */
-function canEnterTile(map: GameMap, pos: Position): boolean {
-  if (!isInsideMap(map, pos)) return false
-  const tile = map.tiles[pos.y][pos.x]
-  return tile !== TileType.WALL && tile !== TileType.WALL_DESTRUCTIBLE
-}
-
-/**
  * Premier pas d'un plus court chemin de `from` vers `target`, en
  * contournant les murs (solides ET destructibles) — adaptation du
  * BFS de trackerBot.ts (qui n'y est pas exporté) ; l'ordre d'exploration
@@ -175,7 +168,7 @@ function findTrackerPathDirection(
   map: GameMap,
   from: Position,
   target: Position,
-): Direction | null {
+): BotDirection | null {
   if (from.x === target.x && from.y === target.y) return 'none'
 
   const key = (p: Position) => `${p.x},${p.y}`
@@ -224,10 +217,11 @@ function findTrackerPathDirection(
  */
 export function decideAdaptiveTrackerAction(
   brain: AdaptiveTrackerBrain,
-  state: AdaptiveTrackerState,
+  state: GameState,
   monsterId: string,
+  random: BotRandom = Math.random,
 ): TrackerAction {
-  const monster = state.monsters.find((m) => m.id === monsterId)
+  const monster = monsterById(state, monsterId)
   if (!monster || !monster.alive) {
     return { monsterId, direction: 'none', speed: SPEED_NORMAL }
   }
@@ -244,12 +238,17 @@ export function decideAdaptiveTrackerAction(
     return { monsterId, direction: 'none', speed: SPEED_NORMAL }
   }
 
-  const target = findNearestPlayer(state, monster.position)
+  const targetRef = findNearestPlayer(state, monster.position)
+  const target = targetRef ? targetRef.position : null
 
-  // Pas de joueur vivant → patrouille aléatoire (comme la base)
+  // Pas de joueur vivant → patrouille aléatoire (comme la base,
+  // aléa injecté).
   if (!target) {
-    const random = walkable[Math.floor(Math.random() * walkable.length)]
-    return { monsterId, direction: random.dir, speed: SPEED_NORMAL }
+    return {
+      monsterId,
+      direction: pickDirection(walkable.map((w) => w.dir), random),
+      speed: SPEED_NORMAL,
+    }
   }
 
   const dist = manhattan(monster.position, target)
@@ -294,30 +293,57 @@ export function decideAdaptiveTrackerAction(
 /* ============================================================
  * 6. STRATÉGIE « PLUG-AND-PLAY »
  * ------------------------------------------------------------
- * Gère elle-même un brain par monstre (créé à la première décision,
- * supprimé quand le monstre meurt ou disparaît de l'état). Même
- * signature que TrackerBotStrategy — aucune autre modification.
+ * Le brain est porté par l'entité (voir AdaptiveTrackerMonster) :
+ * plus de Map au niveau du module — une partie terminée ne laisse
+ * pas de mémoire pour la suivante, et les tests n'ont plus d'état
+ * partagé entre eux. Même signature que TrackerBotStrategy.
  * ============================================================ */
 
-const adaptiveTrackerBrains = new Map<string, AdaptiveTrackerBrain>()
+/** Traqueur adaptatif : un Tracker qui porte son brain. */
+export interface AdaptiveTrackerMonster extends TrackerEntity {
+  brain: AdaptiveTrackerBrain
+}
 
-export const AdaptiveTrackerBotStrategy = {
+/** Fabrique un Tracker adaptatif : entité de base + brain. */
+export function createAdaptiveTracker(
+  id: string,
+  position: Position,
+): AdaptiveTrackerMonster {
+  return { ...createTracker(id, position), brain: createAdaptiveTrackerBrain() }
+}
+
+export const AdaptiveTrackerBotStrategy: BotStrategy = {
   decide(
-    state: AdaptiveTrackerState,
+    state: GameState,
     monsterId: string,
+    random: BotRandom = Math.random,
   ): TrackerAction {
-    const monster = state.monsters.find((m) => m.id === monsterId)
+    const monster = monsterById(state, monsterId)
     if (!monster || !monster.alive) {
-      adaptiveTrackerBrains.delete(monsterId)
       return { monsterId, direction: 'none', speed: SPEED_NORMAL }
     }
 
-    let brain = adaptiveTrackerBrains.get(monsterId)
-    if (!brain) {
-      brain = createAdaptiveTrackerBrain()
-      adaptiveTrackerBrains.set(monsterId, brain)
+    // Le brain est normalement créé avec l'entité
+    // (createAdaptiveTracker) ; ce rattrapage couvre les entités
+    // créées en dehors de la fabrique.
+    const adaptive = monster as AdaptiveTrackerMonster
+    if (!adaptive.brain) {
+      adaptive.brain = createAdaptiveTrackerBrain()
     }
 
-    return decideAdaptiveTrackerAction(brain, state, monsterId)
+    return decideAdaptiveTrackerAction(adaptive.brain, state, monsterId, random)
   },
+}
+
+/**
+ * Définition du Tracker adaptatif pour le registre partagé
+ * (src/bots/registry.ts) : même type et stats que le Tracker de
+ * base, la création attache le brain à l'entité et la stratégie est
+ * adaptative — sans historique d'observation, le comportement est
+ * celui de la base.
+ */
+export const ADAPTIVE_TRACKER_DEFINITION: BotDefinition = {
+  ...TRACKER_DEFINITION,
+  create: createAdaptiveTracker,
+  strategy: AdaptiveTrackerBotStrategy,
 }

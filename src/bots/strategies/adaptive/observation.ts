@@ -22,6 +22,7 @@
  */
 
 import type { Position } from '../../../../types/Position'
+import { manhattan } from '../../shared'
 
 /** Directions cardinales (mêmes valeurs que les autres bots). */
 export type CardinalDirection = 'up' | 'down' | 'left' | 'right'
@@ -84,11 +85,6 @@ export interface AdaptiveMemory {
 /** Crée une mémoire d'observation vide. */
 export function createAdaptiveMemory(): AdaptiveMemory {
   return { samples: [] }
-}
-
-/** Distance de Manhattan entre deux positions. */
-export function manhattan(a: Position, b: Position): number {
-  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 }
 
 const DIR_VECTORS: Record<CardinalDirection, Position> = {

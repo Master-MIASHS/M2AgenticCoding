@@ -29,10 +29,10 @@
  *
  * Contrat (même que GhostBot.ts) : `decide(state, monsterId)` ne
  * retourne que la direction — l'avance, la collision et la mort sont
- * gérées par le Core / le contrôleur. Le brain est géré par
- * `AdaptiveGhostBotStrategy` (un par monstre, supprimé à la mort) ;
- * `decideAdaptiveGhostAction` accepte aussi un brain fourni par
- * l'appelant (pratique pour les tests).
+ * gérées par le Core / le contrôleur. Le brain est porté par l'entité
+ * (`AdaptiveGhostMonster.brain`, créé par `createAdaptiveGhost`) —
+ * aucun état global ; `decideAdaptiveGhostAction` accepte aussi un
+ * brain fourni par l'appelant (pratique pour les tests).
  *
  * Les stats et la création du monstre relèvent de l'équipe
  * Characters — ce fichier n'en définit aucune.
@@ -40,19 +40,26 @@
  * Aucune dépendance Phaser / Svelte.
  */
 
-import type { BotStrategy } from '../../../types/BotStrategy'
+import type { BotDefinition, BotRandom, BotStrategy } from '../../../types/BotStrategy'
 import type {
   Direction,
   GameState,
   Monster,
   MonsterAction,
 } from './GhostBot'
-import { canMonsterEnterTile } from './GhostBot'
+import { GHOST_DEFINITION, canMonsterEnterTile, createGhost } from './GhostBot'
 import type { GameMap } from '../../../types/Map'
 import type { Position } from '../../../types/Position'
 import {
-  createAdaptiveMemory,
+  DIRECTION_OFFSETS,
+  findNearestPlayer,
+  isInsideMap,
   manhattan,
+  monsterById,
+  pickDirection,
+} from '../shared'
+import {
+  createAdaptiveMemory,
   observePlayer,
   predictLead,
   predictPosition,
@@ -81,37 +88,30 @@ export function createAdaptiveGhostBrain(): AdaptiveGhostBrain {
   }
 }
 
+/** Ghost adaptatif : un Ghost qui porte son brain (créé avec l'entité). */
+export interface AdaptiveGhostMonster extends Monster {
+  brain: AdaptiveGhostBrain
+}
+
+/** Fabrique un Ghost adaptatif : entité de base + brain. */
+export function createAdaptiveGhost(
+  id: string,
+  position: Position,
+): AdaptiveGhostMonster {
+  return { ...createGhost(id, position), brain: createAdaptiveGhostBrain() }
+}
+
 /* ============================================================
  * 2. AIDES LOCALES
+ * ============================================================
+ * La géométrie (manhattan, isInsideMap), la lecture d'état
+ * (findNearestPlayer, monsterById) et l'aléa injecté (pickDirection)
+ * viennent de ../shared — plus de copies locales.
+ *
+ * L'ordre des directions est celui de DIRECTION_OFFSETS, identique à
+ * GhostBot.ts : le tie-breaking du glouton est donc le même que la
+ * base (non-régression sans historique d'observation).
  * ============================================================ */
-
-/** Même ordre que GhostBot.ts (déterminisme des égalités du glouton). */
-const DIRS: { dir: Direction; dx: number; dy: number }[] = [
-  { dir: 'up', dx: 0, dy: -1 },
-  { dir: 'down', dx: 0, dy: 1 },
-  { dir: 'left', dx: -1, dy: 0 },
-  { dir: 'right', dx: 1, dy: 0 },
-]
-
-function isInsideMap(map: GameMap, pos: Position): boolean {
-  return pos.x >= 0 && pos.x < map.width && pos.y >= 0 && pos.y < map.height
-}
-
-/** Position du joueur vivant le plus proche, ou null (comme la base). */
-function findNearestAlivePlayer(
-  state: GameState,
-  from: Position,
-): Position | null {
-  const alive = state.players.filter((p) => p.alive)
-  if (alive.length === 0) return null
-  return alive.reduce((closest, p) =>
-    manhattan(from, p.position) < manhattan(from, closest.position) ? p : closest
-  ).position
-}
-
-function getMonster(state: GameState, monsterId: string): Monster | undefined {
-  return state.monsters.find((m) => m.id === monsterId)
-}
 
 /**
  * Premier pas d'un plus court chemin de `from` vers `target` pour un
@@ -137,7 +137,7 @@ function findGhostPathDirection(
   const queue: { pos: Position; first: Direction }[] = []
 
   // Amorce : chaque voisin accessible porte la direction du premier pas.
-  for (const { dir, dx, dy } of DIRS) {
+  for (const { dir, dx, dy } of DIRECTION_OFFSETS) {
     const next = { x: from.x + dx, y: from.y + dy }
     if (!canMonsterEnterTile(map, next, monster)) continue
     if (next.x === target.x && next.y === target.y) return dir
@@ -147,7 +147,7 @@ function findGhostPathDirection(
 
   while (queue.length > 0) {
     const current = queue.shift()!
-    for (const { dx, dy } of DIRS) {
+    for (const { dx, dy } of DIRECTION_OFFSETS) {
       const next = { x: current.pos.x + dx, y: current.pos.y + dy }
       if (!canMonsterEnterTile(map, next, monster)) continue
       if (next.x === target.x && next.y === target.y) return current.first
@@ -179,13 +179,14 @@ export function decideAdaptiveGhostAction(
   brain: AdaptiveGhostBrain,
   state: GameState,
   monsterId: string,
+  random: BotRandom = Math.random,
 ): MonsterAction {
-  const monster = getMonster(state, monsterId)
+  const monster = monsterById(state, monsterId)
   if (!monster || !monster.alive) {
     return { monsterId, direction: 'none' }
   }
 
-  const walkable = DIRS.filter(({ dx, dy }) =>
+  const walkable = DIRECTION_OFFSETS.filter(({ dx, dy }) =>
     canMonsterEnterTile(
       state.map,
       { x: monster.position.x + dx, y: monster.position.y + dy },
@@ -197,13 +198,14 @@ export function decideAdaptiveGhostAction(
     return { monsterId, direction: 'none' }
   }
 
-  const target = findNearestAlivePlayer(state, monster.position)
+  const targetRef = findNearestPlayer(state, monster.position)
+  const target = targetRef ? targetRef.position : null
 
-  // G3 : pas de joueur vivant → patrouille aléatoire (comme la base).
+  // G3 : pas de joueur vivant → patrouille aléatoire (comme la base,
+  // aléa injecté).
   if (!target) {
     brain.blockedTicks = 0
-    const random = walkable[Math.floor(Math.random() * walkable.length)]
-    return { monsterId, direction: random.dir }
+    return { monsterId, direction: pickDirection(walkable.map((w) => w.dir), random) }
   }
 
   // G1 : viser la position prédite si le joueur fuit en ligne droite
@@ -213,7 +215,7 @@ export function decideAdaptiveGhostAction(
 
   // Glouton : la case franchissable qui rapproche le plus de la visée
   // (premier candidat gagne les égalités, comme la base).
-  let best: (typeof DIRS)[number] | null = null
+  let best: (typeof DIRECTION_OFFSETS)[number] | null = null
   let bestDist = Infinity
   for (const candidate of walkable) {
     const next = {
@@ -263,28 +265,45 @@ export function decideAdaptiveGhostAction(
 /* ============================================================
  * 4. STRATÉGIE « PLUG-AND-PLAY »
  * ------------------------------------------------------------
- * Gère elle-même un brain par monstre (créé à la première décision,
- * supprimé quand le monstre meurt ou disparaît de l'état). À
- * enregistrer dans le registre de monstres à la place de
- * GhostBotStrategy — même signature, aucune autre modification.
+ * Le brain est porté par l'entité (voir AdaptiveGhostMonster) :
+ * plus de Map au niveau du module — une partie terminée ne laisse
+ * pas de mémoire pour la suivante, et les tests n'ont plus d'état
+ * partagé entre eux. À enregistrer dans le registre à la place de
+ * GhostBotStrategy (voir ADAPTIVE_GHOST_DEFINITION).
  * ============================================================ */
 
-const adaptiveGhostBrains = new Map<string, AdaptiveGhostBrain>()
-
 export const AdaptiveGhostBotStrategy: BotStrategy = {
-  decide(state: GameState, monsterId: string): MonsterAction {
-    const monster = getMonster(state, monsterId)
+  decide(
+    state: GameState,
+    monsterId: string,
+    random: BotRandom = Math.random,
+  ): MonsterAction {
+    const monster = monsterById(state, monsterId)
     if (!monster || !monster.alive) {
-      adaptiveGhostBrains.delete(monsterId)
       return { monsterId, direction: 'none' }
     }
 
-    let brain = adaptiveGhostBrains.get(monsterId)
-    if (!brain) {
-      brain = createAdaptiveGhostBrain()
-      adaptiveGhostBrains.set(monsterId, brain)
+    // Le brain est normalement créé avec l'entité
+    // (createAdaptiveGhost) ; ce rattrapage couvre les entités
+    // créées en dehors de la fabrique.
+    const adaptive = monster as AdaptiveGhostMonster
+    if (!adaptive.brain) {
+      adaptive.brain = createAdaptiveGhostBrain()
     }
 
-    return decideAdaptiveGhostAction(brain, state, monsterId)
+    return decideAdaptiveGhostAction(adaptive.brain, state, monsterId, random)
   },
+}
+
+/**
+ * Définition du Ghost adaptatif pour le registre partagé
+ * (src/bots/registry.ts) : même type et stats que le Ghost de base,
+ * la création attache le brain à l'entité et la stratégie est
+ * adaptative — sans historique d'observation, le comportement est
+ * celui de la base.
+ */
+export const ADAPTIVE_GHOST_DEFINITION: BotDefinition = {
+  ...GHOST_DEFINITION,
+  create: createAdaptiveGhost,
+  strategy: AdaptiveGhostBotStrategy,
 }

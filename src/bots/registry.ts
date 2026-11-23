@@ -36,13 +36,23 @@
 
 import type { BotDefinition, BotEntity, BotStrategy } from '../../types/BotStrategy'
 import type { Position } from '../../types/Position'
-import { GHOST_DEFINITION } from './strategies/GhostBot'
-import { TRACKER_DEFINITION } from './strategies/trackerBot'
+import { ADAPTIVE_GHOST_DEFINITION } from './strategies/AdaptiveGhostBot'
+import { ADAPTIVE_TRACKER_DEFINITION } from './strategies/AdaptiveTrackerBot'
 
-/** Ennemis pilotables dès aujourd'hui, indexés par type. */
+/**
+ * Ennemis pilotables dès aujourd'hui, indexés par type.
+ *
+ * Ghost et Tracker sont exposés dans leur version ADAPTATIVE : c'est
+ * un sur-ensemble strict du comportement de base (sans historique
+ * d'observation, ils se comportent comme les bots de base), et la
+ * création d'entité attache le brain d'observation. Les définitions
+ * de base (GHOST_DEFINITION / TRACKER_DEFINITION) restent
+ * disponibles dans leurs fichiers pour les tests ou un éventuel
+ * mode « classique ».
+ */
 export const BOT_REGISTRY: Readonly<Record<string, BotDefinition>> = {
-  [GHOST_DEFINITION.type]: GHOST_DEFINITION,
-  [TRACKER_DEFINITION.type]: TRACKER_DEFINITION,
+  [ADAPTIVE_GHOST_DEFINITION.type]: ADAPTIVE_GHOST_DEFINITION,
+  [ADAPTIVE_TRACKER_DEFINITION.type]: ADAPTIVE_TRACKER_DEFINITION,
 }
 
 /**
@@ -52,7 +62,7 @@ export const BOT_REGISTRY: Readonly<Record<string, BotDefinition>> = {
  */
 export const BOTS_NOT_WIRED: Readonly<Record<string, string>> = {
   bomber: "orchestration à dépendances (BomberDeps) non implémentées",
-  sprinter: "orchestration à dépendances (SprinterDeps) non implémentées",
+  sprinter: "orchestration à dépendances (SprinterDeps, dont moveTowards) non implémentées",
   gardien: 'état propre (bouclier, cooldown) absent de BotEntity',
   slime: 'état propre (direction en vecteur) absent de BotEntity',
 }

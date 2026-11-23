@@ -38,9 +38,9 @@
  */
 
 import type { SlimeAction, SlimeState } from './slimeBot'
+import { manhattan } from '../shared'
 import {
   createAdaptiveMemory,
-  manhattan,
   observePlayer,
   predictLead,
   predictPosition,
