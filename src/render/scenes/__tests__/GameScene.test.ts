@@ -96,6 +96,15 @@ vi.mock('../../renderers/ItemRenderer', () => ({
     destroy = otherRenderers.item.destroy
   },
 }))
+// L'EnemyRenderer (#221) lit lui aussi le cache de textures : le simuler évite
+// que ces tests dépendent de l'ordre de fusion des deux PR.
+vi.mock('../../renderers/EnemyRenderer', () => ({
+  preloadEnemyTexture: vi.fn(),
+  EnemyRenderer: class {
+    render = vi.fn()
+    destroy = vi.fn()
+  },
+}))
 
 function makeState(): GameState {
   return createInitialState({
