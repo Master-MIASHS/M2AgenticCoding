@@ -36,6 +36,7 @@ const phaser = vi.hoisted(() => {
     static instances: FakeGame[] = []
     readonly destroy = vi.fn()
     readonly events = emitter()
+    readonly sound = { volume: 1, mute: false }
     constructor(
       readonly config: { parent: HTMLElement; width: number; height: number; scene: FakeScene[] },
     ) {
@@ -72,6 +73,7 @@ vi.mock('phaser', () => ({
 vi.mock('../../render/scenes/GameScene', () => ({ GameScene: phaser.FakeScene }))
 
 const { default: BomberGame } = await import('../BomberGame.svelte')
+const { sound, setVolume, toggleMuted } = await import('../soundSettings.svelte')
 
 const map: GameMap = {
   width: 3,
@@ -101,6 +103,8 @@ function lastGame() {
 
 describe('BomberGame', () => {
   beforeEach(() => {
+    sound.volume = 0.8
+    sound.muted = false
     vi.useFakeTimers()
     phaser.FakeScene.instances = []
     phaser.FakeGame.instances = []
@@ -187,4 +191,46 @@ describe('BomberGame', () => {
     expect(lastGame().destroy).toHaveBeenCalledWith(true)
     expect(scene.setGameState).toHaveBeenCalledTimes(calls)
   })
+
+  it('applique les réglages du son au jeu Phaser, y compris en cours de partie', async () => {
+    render(BomberGame, { props: { map, players: makePlayers() } })
+    const game = lastGame()
+    expect(game.sound).toEqual({ volume: 0.8, mute: false })
+
+    setVolume(0.3)
+    toggleMuted()
+    await flush()
+
+    expect(game.sound).toEqual({ volume: 0.3, mute: true })
+  })
+
+  it('ne touche plus au son du jeu détruit après le démontage', async () => {
+    const { unmount } = render(BomberGame, { props: { map, players: makePlayers() } })
+    const game = lastGame()
+    unmount()
+
+    setVolume(0.1)
+    await flush()
+
+    expect(game.sound.volume).toBe(0.8)
+  })
+
+  it('relie le clavier au GameController, et le détache au démontage', async () => {
+    const { unmount } = render(BomberGame, { props: { map, players: makePlayers() } })
+    lastGame().boot()
+    const p2 = () => screen.getByText('p2').closest('li')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }))
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' }))
+    await flush()
+    const moved = lastScene().setGameState.mock.calls.at(-1)?.[0]
+    expect(moved.players.find((p: Player) => p.id === 'p2').position).toEqual({ x: 2, y: 0 })
+    expect(p2()).toBeTruthy()
+
+    unmount()
+    const calls = lastScene().setGameState.mock.calls.length
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' }))
+    expect(lastScene().setGameState).toHaveBeenCalledTimes(calls)
+  })
 })
+

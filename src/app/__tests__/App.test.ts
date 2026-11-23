@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import App from '../App.svelte'
+
+vi.mock('../BomberGame.svelte', async () => ({
+  default: (await import('./stubs/BomberGameStub.svelte')).default,
+}))
 
 afterEach(cleanup)
 
@@ -28,9 +32,10 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByRole('heading', { name: 'Partie en cours' })).toBeTruthy()
   })
 
-  async function playUntilGameOver(endButton: RegExp) {
+  async function playUntilGameOver(endButton: RegExp, { twoPlayers = false } = {}) {
     render(App)
     await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    if (twoPlayers) await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
     await fireEvent.click(screen.getByRole('button', { name: endButton }))
   }
@@ -42,22 +47,31 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByText('p1')).toBeTruthy()
   })
 
-  it('partie → écran d’égalité quand il n’y a pas de gagnant', async () => {
-    await playUntilGameOver(/égalité/)
+  it('à deux, partie sans gagnant → écran d’égalité', async () => {
+    await playUntilGameOver(/égalité/, { twoPlayers: true })
 
     expect(screen.getByRole('heading', { name: 'Égalité !' })).toBeTruthy()
+  })
+
+  it('seul, partie sans gagnant → écran de défaite', async () => {
+    await playUntilGameOver(/égalité/)
+
+    expect(screen.getByRole('heading', { name: 'Défaite…' })).toBeTruthy()
   })
 
   it('« Rejouer » relance une partie avec la même configuration', async () => {
     render(App)
     await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
     await fireEvent.click(screen.getByRole('radio', { name: /Usine abandonnée/ }))
+    await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
     await fireEvent.click(screen.getByRole('button', { name: /égalité/ }))
     await fireEvent.click(screen.getByRole('button', { name: 'Rejouer' }))
 
     expect(screen.getByRole('heading', { name: 'Partie en cours' })).toBeTruthy()
-    expect(JSON.parse(screen.getByText(/levelId/).textContent ?? '').levelId).toBe('abandoned-factory')
+    // Même niveau (taille de carte) et même nombre de joueurs, sur une carte neuve.
+    expect(screen.getByTestId('map-size').textContent).toBe('13x11')
+    expect(screen.getByTestId('players').textContent).toBe('p1@1,1 p2@11,1')
   })
 
   it('« Changer de niveau » ramène au lobby, « Accueil » à l’accueil', async () => {
@@ -71,7 +85,7 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByRole('heading', { name: 'BOOM!' })).toBeTruthy()
   })
 
-  it('transmet à la partie la configuration choisie dans le Lobby', async () => {
+  it('construit la carte et les joueurs à partir du choix du Lobby', async () => {
     render(App)
 
     await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
@@ -79,8 +93,17 @@ describe('App — machine à états d’écran', () => {
     await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
 
-    const config = JSON.parse(screen.getByText(/levelId/).textContent ?? '')
-    expect(config).toEqual({ levelId: 'abandoned-factory', playerCount: 2 })
+    expect(screen.getByTestId('map-size').textContent).toBe('13x11')
+    expect(screen.getByTestId('players').textContent).toBe('p1@1,1 p2@11,1')
+  })
+
+  it('« Quitter la partie » ramène au lobby', async () => {
+    render(App)
+    await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Quitter la partie' }))
+
+    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeTruthy()
   })
 
   it('lobby → accueil au clic sur « Retour à l’accueil »', async () => {
