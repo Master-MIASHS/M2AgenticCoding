@@ -9,10 +9,12 @@ import type { Position } from '../../types/Position';
 import { resolveChainReaction } from '../objects/explosion';
 import { canMoveTo, resolveGameRules } from './rules';
 
-/** Portée par défaut d'une bombe (cases de chaque côté du centre). */
-const BOMB_RANGE = 3;
-/** Nombre de ticks avant qu'une bombe posée n'explose. */
-const BOMB_FUSION = 3;
+// IMPORT DEPUIS objects/config (maintenant sur main)
+import {
+  BOMB_FUSION_TICKS,
+  BOMB_DEFAULT_RANGE,
+  BOMB_MAX_PER_PLAYER,
+} from '../../objects/config';
 
 /** Décalage de case pour chaque direction. */
 const OFFSETS: Record<Direction, Position> = {
@@ -49,7 +51,8 @@ export function movePlayer(state: GameState, playerId: string, direction: Direct
 
 /**
  * Pose une bombe sur la case du joueur (si cette case n'a pas déjà
- * une bombe). La bombe explose au bout de BOMB_FUSION ticks.
+ * une bombe). La bombe explose au bout de BOMB_FUSION_TICKS ticks.
+ * Respecte la limite maxBombsPerPlayer.
  */
 export function placeBomb(state: GameState, playerId: string): GameState {
   const player = state.players.find((p) => p.id === playerId);
@@ -62,12 +65,19 @@ export function placeBomb(state: GameState, playerId: string): GameState {
   if (occupied) {
     return state;
   }
+
+  // VÉRIFICATION LIMITE BOMBES PAR JOUEUR
+  const playerBombs = state.bombs.filter((b) => b.ownerId === playerId).length;
+  if (playerBombs >= BOMB_MAX_PER_PLAYER) {
+    return state;
+  }
+
   const bomb: Bomb = {
     id: crypto.randomUUID(),
     ownerId: playerId,
     position: { x: player.position.x, y: player.position.y },
-    range: BOMB_RANGE,
-    timer: BOMB_FUSION,
+    range: BOMB_DEFAULT_RANGE,
+    timer: BOMB_FUSION_TICKS,
   };
   return { ...state, bombs: [...state.bombs, bomb] };
 }
