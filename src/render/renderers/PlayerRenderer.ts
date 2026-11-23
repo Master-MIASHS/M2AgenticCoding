@@ -3,6 +3,7 @@ import type { Direction } from '../../../types/Direction'
 import type { GameState } from '../../../types/GameState'
 import type { Player } from '../../../types/Player'
 import type { Position } from '../../../types/Position'
+import { DustEffects } from './dustEffect'
 
 export const PLAYER_TEXTURE_KEY = 'player-character'
 export const PLAYER_ASSET_PATH = '/assets/player-character.png'
@@ -14,6 +15,8 @@ export interface PlayerRendererOptions {
   readonly walkFrameRate?: number
   readonly movementHoldMs?: number
   readonly deathDurationMs?: number
+  /** Soulève de la poussière à chaque changement de case (activé par défaut). */
+  readonly dust?: boolean
 }
 
 interface RenderedPlayer {
@@ -39,6 +42,7 @@ export class PlayerRenderer {
   private readonly walkFrameRate: number
   private readonly movementHoldMs: number
   private readonly deathDurationMs: number
+  private readonly dust: DustEffects | null
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -50,6 +54,7 @@ export class PlayerRenderer {
     this.walkFrameRate = options.walkFrameRate ?? 8
     this.movementHoldMs = options.movementHoldMs ?? 120
     this.deathDurationMs = options.deathDurationMs ?? 500
+    this.dust = options.dust === false ? null : new DustEffects(scene, this.tileSize)
 
     this.createAnimations()
   }
@@ -73,6 +78,7 @@ export class PlayerRenderer {
     }
 
     this.players.clear()
+    this.dust?.destroy()
   }
 
   private createPlayer(player: Player): RenderedPlayer {
@@ -122,6 +128,11 @@ export class PlayerRenderer {
 
     if (positionChanged) {
       renderedPlayer.lastMovedAt = this.scene.time.now
+      // Aux pieds, sur la case d'arrivée : le sprite y saute sans trajet, la
+      // poussière doit donc naître là pour rester collée au personnage, puis
+      // traîner vers la case quittée. Jamais à l'apparition (la position de départ
+      // est mémorisée à la création) ni après la mort (on est sorti plus haut).
+      this.dust?.spawn(player.position, player.direction)
     }
 
     const inferredMovement =
