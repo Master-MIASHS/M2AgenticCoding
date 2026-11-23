@@ -1,15 +1,14 @@
 <!-- Svelte/Application — historique des parties : bilan et dernières parties jouées -->
 <script lang="ts">
   import { clearHistory, history, outcomeOf, summarize, type GameOutcome } from './historyStore.svelte'
+  import { findLevel } from './levels'
 
   /** Nombre de parties affichées dans la liste (le bilan porte sur tout l'historique). */
   const SHOWN = 5
 
-  // Mêmes libellés que dans Lobby.svelte ; un niveau inconnu affiche son id.
-  const LEVEL_NAMES: Record<string, string> = {
-    'training-ground': "Terrain d'entraînement",
-    'abandoned-factory': 'Usine abandonnée',
-    'volcanic-labyrinth': 'Labyrinthe volcanique',
+  // Un niveau supprimé depuis la partie affiche son id.
+  function levelName(levelId: string): string {
+    return findLevel(levelId)?.name ?? levelId
   }
 
   const OUTCOME_LABELS: Record<GameOutcome, string> = {
@@ -51,7 +50,7 @@
           <span class="history__outcome history__outcome--{outcome}">
             {OUTCOME_LABELS[outcome]}{outcome === 'victory' ? ` de ${game.winnerId}` : ''}
           </span>
-          <span>{LEVEL_NAMES[game.levelId] ?? game.levelId}</span>
+          <span>{levelName(game.levelId)}</span>
           <span class="history__meta">
             {game.playerCount} joueur{game.playerCount > 1 ? 's' : ''} · {formatDuration(game.durationMs)} ·
             {dateFormat.format(new Date(game.endedAt))}
@@ -60,7 +59,7 @@
       {/each}
     </ol>
 
-    <button class="btn btn--ghost" type="button" onclick={clearHistory}>Effacer l'historique</button>
+    <button class="btn btn--ghost history__clear" type="button" onclick={clearHistory}>Effacer l'historique</button>
   {/if}
 </section>
 
@@ -68,6 +67,12 @@
   .history {
     width: min(100%, 480px);
     text-align: left;
+  }
+
+  /* La section est alignée à gauche : le bouton est centré à part. */
+  .history__clear {
+    display: block;
+    margin: 0.75rem auto 0;
   }
 
   .history h2 {

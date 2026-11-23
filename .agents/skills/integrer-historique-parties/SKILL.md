@@ -17,6 +17,7 @@ description: "Enregistrer, lire ou afficher l'historique des parties de BOOM! (s
 | `src/app/GameHistory.svelte` | affichage : bilan, 5 dernières parties, bouton pour effacer |
 | `src/app/App.svelte` | enregistre la partie dans `endGame()` |
 | `src/app/GameOver.svelte` | affiche l'historique via sa prop `children` |
+| `src/app/levels.ts` | liste unique des niveaux (`LEVELS`, `findLevel`) : nom affiché pour chaque `levelId` |
 
 - Le stockage est **le `localStorage` du navigateur**, sous la clé `boom:history`. Il n'y a pas de backend : n'en ajoute pas.
 - On garde au plus **20 parties** (`MAX_GAMES`), les plus récentes en premier.
@@ -41,7 +42,7 @@ import { history, recordGame, clearHistory, outcomeOf, summarize, MAX_GAMES, typ
 
 Une seule partie est enregistrée, au seul endroit où la fin est connue : `endGame()` dans `App.svelte`, appelé par `onGameOver` de `<BomberGame>`. N'appelle pas `recordGame` depuis `BomberGame`, le `GameController` ou Phaser : la partie serait comptée deux fois, ou par une couche qui ne doit pas connaître Svelte.
 
-- La durée vient de `gameStartedAt`, posé dans `startGame()`.
+- La durée vient de `gameStartedAt`, posé dans `startGame()`. « Rejouer » repasse par `startGame()`, donc le chronomètre repart à zéro. `App.test.ts` le vérifie avec une horloge simulée (`vi.useFakeTimers({ toFake: ['Date'] })`).
 - `playerCount` est le nombre de joueurs réels (`game.players.length`), pas celui demandé au Lobby.
 
 ## 4. Ajouter un champ à une partie (score, kills…)
@@ -58,7 +59,7 @@ Si l'information vient du Core (score, kills), elle doit exister dans `GameState
 
 - **Dans l'écran de fin** : c'est déjà fait, `<GameOver …><GameHistory /></GameOver>`.
 - **Sur un autre écran** (accueil, lobby) : réutilise `<GameHistory />` tel quel, ou lis `history` et `summarize(history)` pour une vue plus courte. Ne crée pas de second store.
-- **Noms de niveaux** : `GameHistory.svelte` recopie les libellés de `Lobby.svelte`. Si tu ajoutes un niveau, mets à jour les deux.
+- **Noms de niveaux** : lis-les avec `findLevel(id)` dans `src/app/levels.ts`, la liste unique des niveaux, partagée avec le Lobby et `gameSetup.ts`. Ne recopie jamais un libellé : ajouter un niveau se fait dans `LEVELS` seulement.
 - **Noms des joueurs** : `Player` n'a pas de `name`, donc l'historique affiche les ids (`p1`, `p2`).
 
 ## 6. Tester
