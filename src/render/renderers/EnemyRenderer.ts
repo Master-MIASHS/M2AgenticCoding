@@ -51,6 +51,13 @@ const SLIDE_SHARE = 0.9
 /** Au-delà de cette distance, en cases, l'ennemi est replacé d'un coup (téléportation). */
 const MAX_SLIDE_CELLS = 3
 
+/**
+ * Distance, en cases, à laquelle le Tracker accélère vers un joueur : même seuil que
+ * `SPEED_BOOST_THRESHOLD` dans src/bots/strategies/trackerBot.ts (non exporté), pour
+ * que le « ! » apparaisse quand il change vraiment de comportement. À garder synchronisé.
+ */
+const TRACKER_ALERT_RANGE = 4
+
 /** Opacité du Ghost quand il traverse un mur destructible. */
 const PHASING_ALPHA = 0.6
 
@@ -82,15 +89,11 @@ export interface EnemyRendererOptions {
   /** Bornes de la durée d'un glissement, en ms. */
   readonly minSlideMs?: number
   readonly maxSlideMs?: number
-  /** Distance, en cases, à laquelle un joueur met le Tracker en alerte ; 0 la désactive. */
-  readonly alertRange?: number
-  /** Distance, en cases, à laquelle un joueur fait lever son bouclier au Gardien ; 0 la désactive. */
-  readonly guardRange?: number
   /**
-   * Ennemis à afficher dans l'état ; par défaut `state.enemies`. Permet de
-   * brancher un adaptateur si les ennemis arrivent par un autre champ.
+   * Distance, en cases, à laquelle un joueur met le Tracker en alerte ; 0 la désactive.
+   * Par défaut, le seuil où le bot accélère (`TRACKER_ALERT_RANGE`).
    */
-  readonly selectEnemies?: (state: EnemyRenderState) => readonly RenderableEnemy[]
+  readonly alertRange?: number
 }
 
 interface Point {
@@ -146,8 +149,9 @@ export function preloadEnemyTexture(scene: Phaser.Scene, textureKey = ENEMY_TEXT
  * sur le rythme observé de ses déplacements. Chaque type a aussi ses réactions :
  * le Slime s'étale en atterrissant, le Ghost devient translucide dans un mur
  * destructible, le Tracker s'alarme quand un joueur approche, le Bomber lance ses
- * bombes, le Sprinter fonce quand il franchit plusieurs cases d'un coup, et le
- * Gardien lève son bouclier face à un joueur proche. Un ennemi mort, ou sorti de
+ * bombes, et le Sprinter fonce quand il franchit plusieurs cases d'un coup. Le
+ * bouclier du Gardien est toujours levé, comme dans le bot : ses frames de garde
+ * attendent que l'état expose celui du bouclier (#193). Un ennemi mort, ou sorti de
  * l'état, disparaît dans un petit nuage.
  *
  * Le renderer ne décide d'aucune règle : positions, morts et bombes viennent de
@@ -169,8 +173,6 @@ export class EnemyRenderer {
   private readonly minSlideMs: number
   private readonly maxSlideMs: number
   private readonly alertRange: number
-  private readonly guardRange: number
-  private readonly selectEnemies: (state: EnemyRenderState) => readonly RenderableEnemy[]
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -182,9 +184,7 @@ export class EnemyRenderer {
     this.defaultSlideMs = options.defaultSlideMs ?? 400
     this.minSlideMs = options.minSlideMs ?? 120
     this.maxSlideMs = options.maxSlideMs ?? 900
-    this.alertRange = options.alertRange ?? 3
-    this.guardRange = options.guardRange ?? 2
-    this.selectEnemies = options.selectEnemies ?? ((state) => state.enemies ?? [])
+    this.alertRange = options.alertRange ?? TRACKER_ALERT_RANGE
 
     usePixelArtFiltering(scene, this.textureKey)
   }
@@ -193,7 +193,7 @@ export class EnemyRenderer {
     const now = this.scene.time.now
     const visibleEnemyIds = new Set<string>()
 
-    for (const enemy of this.selectEnemies(state)) {
+    for (const enemy of state.enemies ?? []) {
       visibleEnemyIds.add(enemy.id)
       const renderedEnemy = this.enemies.get(enemy.id) ?? this.createEnemy(enemy, now)
       if (!enemy.alive) {
@@ -364,8 +364,7 @@ export class EnemyRenderer {
     const looping =
       phasing ||
       (sliding && renderedEnemy.dashing && renderedEnemy.look === 'sprinter') ||
-      (renderedEnemy.look === 'tracker' && this.playerWithin(state, renderedEnemy.cell, this.alertRange)) ||
-      (renderedEnemy.look === 'gardien' && this.playerWithin(state, renderedEnemy.cell, this.guardRange))
+      (renderedEnemy.look === 'tracker' && this.playerWithin(state, renderedEnemy.cell, this.alertRange))
     if (looping) {
       return ACTION_COLUMNS[Math.floor(now / ACTION_FRAME_MS) % ACTION_COLUMNS.length]
     }

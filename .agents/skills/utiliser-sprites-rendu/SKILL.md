@@ -81,7 +81,7 @@ update()   { this.bombs.render(state); this.explosions.render(state); this.items
 - **Ne redéclare pas un type partagé** : lis les champs avec `Pick` sur `types/`. Une copie locale divergente a déjà cassé `main` (#135, corrigée par #137).
 - **Rendu net** : le filtrage « plus proche voisin » s'applique texture par texture (`usePixelArtFiltering`). N'active pas `pixelArt` globalement : le sprite du personnage, en haute résolution, serait dégradé.
 - **Profondeurs d'affichage** : carte 0, poussière des pas 3, bonus 4, bombes 5, ennemis 5.5, explosions 6, joueurs 10. La poussière n'est pas une planche de sprites : voir le skill `effet-poussiere-rendu`.
-- **Réactions des ennemis** : elles ne font que lire l'état (bombe posée par le Bomber, Ghost sur un mur destructible, joueur proche du Tracker ou du Gardien, Sprinter qui franchit plusieurs cases d'un coup). Elles ne décident de rien, et les distances d'alerte sont réglables par options (`alertRange`, `guardRange`).
+- **Réactions des ennemis** : elles ne font que lire l'état (bombe posée par le Bomber, Ghost sur un mur destructible, Sprinter qui franchit plusieurs cases d'un coup, joueur à 4 cases ou moins du Tracker) et ne décident de rien. Elles doivent refléter le comportement réel du bot : le « ! » du Tracker reprend le seuil où il accélère (`SPEED_BOOST_THRESHOLD` dans `trackerBot.ts`, réglable par `alertRange`), et le bouclier du Gardien reste toujours levé, comme dans le bot, en attendant que l'état l'expose (#193).
 
 ## 7. Tester et vérifier
 
