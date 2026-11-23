@@ -68,7 +68,7 @@ update()   { this.bombs.render(state); this.explosions.render(state); this.items
 | `Item` | `id`, `position`, `itemType`, `effect`, `despawnTimer` | apparition, flottement, reflet, clignotement avant expiration, éclat à la disparition |
 
 - **Cases touchées** : `Explosion.cells` en priorité. À défaut, le rendu consulte la règle du Core `isHitByExplosion` case par case. L'option `resolveCells` permet d'en injecter une autre.
-- **Durées totales** (mèche, vie d'un bonus) : le Core ne les expose pas encore (#87). Des adaptateurs temporaires dans `src/render/adapters/` retiennent la plus grande valeur observée. Dès que la configuration les exposera, passe-les via les options `fuseDuration` et `despawnDuration`, puis supprime les adaptateurs.
+- **Durées totales** (mèche, vie d'un bonus) : lues dans la configuration centrale `src/objects/config.ts` (`BOMB_FUSION_TICKS`, `ITEM_DESPAWN_TICKS`), et remplaçables par les options `fuseDuration` et `despawnDuration`. Sans durée de vie connue, un bonus ne clignote pas. Dans les tests, simule ce module avec `vi.mock` pour ne pas dépendre d'un réglage de gameplay.
 - **Icône d'un bonus** : choisie d'après `itemType` et `effect` (`itemIcon()`) ; un effet inconnu s'affiche avec « ? ».
 
 ## 6. Règles à respecter
@@ -82,5 +82,5 @@ update()   { this.bombs.render(state); this.explosions.render(state); this.items
 ## 7. Tester et vérifier
 
 - Les tests des renderers sont **à côté du fichier** (`src/render/renderers/NomDuFichier.test.ts`), avec une scène Phaser simulée. Prends `ItemRenderer.test.ts` comme modèle.
-- Les tests de `src/render/adapters/` vont dans `__tests__/`.
+- Ailleurs dans `src/render/`, les tests vont dans un sous-dossier `__tests__/`.
 - Avant de pousser : `npm run check`, `npm run lint`, `npm run test` et `npm run build`.
