@@ -77,7 +77,7 @@ update()   { this.bombs.render(state); this.explosions.render(state); this.items
 - **Rien sur le personnage** : les effets d'un bonus sur un joueur (bouclier, vitesse, soin) relèvent du `PlayerRenderer`.
 - **Ne redéclare pas un type partagé** : lis les champs avec `Pick` sur `types/`. Une copie locale divergente a déjà cassé `main` (#135, corrigée par #137).
 - **Rendu net** : le filtrage « plus proche voisin » s'applique texture par texture (`usePixelArtFiltering`). N'active pas `pixelArt` globalement : le sprite du personnage, en haute résolution, serait dégradé.
-- **Profondeurs d'affichage** : bonus 4, bombes 5, explosions 6, joueurs 10.
+- **Profondeurs d'affichage** : carte 0, poussière des pas 3, bonus 4, bombes 5, explosions 6, joueurs 10. La poussière n'est pas une planche de sprites : voir le skill `effet-poussiere-rendu`.
 
 ## 7. Tester et vérifier
 
