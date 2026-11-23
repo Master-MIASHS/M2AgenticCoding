@@ -1,5 +1,20 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+// On garde le vrai comportement de createRng (mulberry32), on l'enveloppe
+// juste dans un espion pour pouvoir vérifier avec quelle valeur il est
+// appelé — sans ça, impossible de distinguer "la seed demandée est bien
+// transmise" de "generateMap ignore la seed et utilise une valeur fixe en
+// interne", puisque les deux donnent la même carte pour une seed donnée.
+vi.mock('../rng', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../rng')>();
+  return {
+    ...actual,
+    createRng: vi.fn(actual.createRng),
+  };
+});
+
 import { generateMap, type Difficulty } from '../generateMap';
+import { createRng } from '../rng';
 import { isMapFullyAccessible } from '../grid';
 
 describe('generateMap — difficulty "random"', () => {
@@ -16,6 +31,37 @@ describe('generateMap — difficulty "random"', () => {
     const mapB = generateMap({ width: 15, height: 13, difficulty: 'random', seed: 42 });
     expect(mapA.tiles).toEqual(mapB.tiles);
     expect(mapA.spawnPoints).toEqual(mapB.spawnPoints);
+  });
+});
+
+describe('generateMap — respecte réellement la seed fournie', () => {
+  // Contrairement au test de déterminisme ci-dessus (qui passerait même si
+  // generateMap ignorait `seed` et utilisait toujours la même valeur fixe
+  // en interne), ces tests vérifient directement la valeur transmise à
+  // createRng plutôt que de comparer deux cartes générées — on ne suppose
+  // jamais que deux seeds quelconques produiraient forcément des cartes
+  // différentes, seulement que la seed demandée est bien celle utilisée.
+  const mockedCreateRng = vi.mocked(createRng);
+
+  it("transmet la seed demandée telle quelle à createRng, dès le premier essai", () => {
+    mockedCreateRng.mockClear();
+
+    generateMap({ width: 11, height: 9, difficulty: 'random', seed: 12345 });
+
+    expect(mockedCreateRng).toHaveBeenCalledWith(12345);
+  });
+
+  it('deux seeds différentes produisent deux valeurs différentes transmises à createRng', () => {
+    mockedCreateRng.mockClear();
+    generateMap({ width: 11, height: 9, difficulty: 'random', seed: 1 });
+    const firstArg = mockedCreateRng.mock.calls[0][0];
+
+    mockedCreateRng.mockClear();
+    generateMap({ width: 11, height: 9, difficulty: 'random', seed: 2 });
+    const secondArg = mockedCreateRng.mock.calls[0][0];
+
+    expect(firstArg).toBe(1);
+    expect(secondArg).toBe(2);
   });
 });
 

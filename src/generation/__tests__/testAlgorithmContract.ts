@@ -57,9 +57,12 @@ export function testAlgorithmContract(nom: string, algo: MapAlgorithm): void {
           expect(map.tiles.every((row) => row.length === width)).toBe(true);
         });
 
-        it(`place exactement ${EXPECTED_SPAWN_COUNT} spawns`, () => {
+        it(`place exactement ${EXPECTED_SPAWN_COUNT} spawns, tous à des positions distinctes`, () => {
           const map = algo({ width, height, rng: createRng(1) });
           expect(map.spawnPoints.length).toBe(EXPECTED_SPAWN_COUNT);
+
+          const uniquePositions = new Set(map.spawnPoints.map((p) => `${p.x},${p.y}`));
+          expect(uniquePositions.size).toBe(EXPECTED_SPAWN_COUNT);
         });
 
         it('garantit que les spawns sont mutuellement accessibles', () => {
