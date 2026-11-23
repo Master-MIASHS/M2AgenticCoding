@@ -17,6 +17,12 @@ export interface PlayerRendererOptions {
   readonly deathDurationMs?: number
   /** Soulève de la poussière à chaque changement de case (activé par défaut). */
   readonly dust?: boolean
+  /**
+   * Teinte du sprite de chaque joueur, dans l'ordre de `state.players` ;
+   * `NO_TINT` garde les couleurs d'origine. Par défaut, p1 garde les siennes et
+   * les joueurs suivants reçoivent chacun une teinte, pour les distinguer.
+   */
+  readonly playerTints?: readonly number[]
 }
 
 interface RenderedPlayer {
@@ -34,6 +40,12 @@ const FRAME_ROWS = 4
 const IDLE_COLUMN = 0
 const WALK_COLUMNS = [1, 2, 3, 2] as const
 
+/** Teinte neutre de Phaser : le sprite garde ses couleurs. */
+export const NO_TINT = 0xffffff
+
+/** p1 garde ses couleurs ; p2 tire sur le rouge orangé, p3 sur le vert, p4 sur le violet. */
+export const DEFAULT_PLAYER_TINTS: readonly number[] = [NO_TINT, 0xff9a7a, 0x9be89a, 0xd0a8ff]
+
 export class PlayerRenderer {
   private readonly players = new Map<Player['id'], RenderedPlayer>()
   private readonly textureKey: string
@@ -43,6 +55,7 @@ export class PlayerRenderer {
   private readonly movementHoldMs: number
   private readonly deathDurationMs: number
   private readonly dust: DustEffects | null
+  private readonly playerTints: readonly number[]
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -55,6 +68,7 @@ export class PlayerRenderer {
     this.movementHoldMs = options.movementHoldMs ?? 120
     this.deathDurationMs = options.deathDurationMs ?? 500
     this.dust = options.dust === false ? null : new DustEffects(scene, this.tileSize)
+    this.playerTints = options.playerTints ?? DEFAULT_PLAYER_TINTS
 
     this.createAnimations()
   }
@@ -62,10 +76,10 @@ export class PlayerRenderer {
   render(state: GameState): void {
     const visiblePlayerIds = new Set<Player['id']>()
 
-    for (const player of state.players) {
+    for (const [index, player] of state.players.entries()) {
       visiblePlayerIds.add(player.id)
 
-      const renderedPlayer = this.players.get(player.id) ?? this.createPlayer(player)
+      const renderedPlayer = this.players.get(player.id) ?? this.createPlayer(player, index)
       this.updatePlayer(renderedPlayer, player)
     }
 
@@ -81,7 +95,7 @@ export class PlayerRenderer {
     this.dust?.destroy()
   }
 
-  private createPlayer(player: Player): RenderedPlayer {
+  private createPlayer(player: Player, index: number): RenderedPlayer {
     const sprite = this.scene.add.sprite(
       this.gridToWorld(player.position.x),
       this.gridToWorld(player.position.y),
@@ -91,6 +105,13 @@ export class PlayerRenderer {
 
     sprite.setDepth(this.depth)
     sprite.setDisplaySize(this.tileSize, this.tileSize)
+
+    // Une teinte par joueur, pour distinguer p1 et p2 qui partagent le même sprite.
+    const tints = this.playerTints
+    const tint = tints.length > 0 ? tints[index % tints.length] : NO_TINT
+    if (tint !== NO_TINT) {
+      sprite.setTint(tint)
+    }
 
     const renderedPlayer: RenderedPlayer = {
       sprite,
