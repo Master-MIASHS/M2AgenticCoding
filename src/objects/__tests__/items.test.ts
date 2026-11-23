@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Effect } from '../../../types/Effect';
 import { EFFECT_DURATIONS } from '../config';
+
+// Config mockée avec des valeurs distinctes des vraies (9/7 au lieu de 15) :
+// une durée en dur dans items.ts ferait échouer les tests (cf. #203).
+vi.mock('../config', () => ({
+  EFFECT_DURATIONS: { speed: 9, shield: 7, ability: 10 },
+}));
 import {
   BOOST_EFFECTS,
   createBoostItem,
@@ -53,12 +59,12 @@ describe('catalogue de boosts', () => {
     });
   });
 
-  it('speed_up est temporaire : sa durée est lue dans EFFECT_DURATIONS (#160)', () => {
-    expect(BOOST_EFFECTS.speed_up.duration).toBe(EFFECT_DURATIONS.speed);
+  it('speed_up est temporaire : sa durée est lue dans la config (mockée à 9) (#160)', () => {
+    expect(BOOST_EFFECTS.speed_up.duration).toBe(9);
   });
 
-  it('shield est temporaire : sa durée est lue dans EFFECT_DURATIONS (#160)', () => {
-    expect(BOOST_EFFECTS.shield.duration).toBe(EFFECT_DURATIONS.shield);
+  it('shield est temporaire : sa durée est lue dans la config (mockée à 7) (#160)', () => {
+    expect(BOOST_EFFECTS.shield.duration).toBe(7);
   });
 
   it('bomb_up et range_up sont permanents (pas de duration)', () => {
