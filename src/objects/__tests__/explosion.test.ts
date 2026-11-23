@@ -3,6 +3,8 @@ import type { Explosion } from '../../../types/Explosion';
 import { TileType } from '../../../types/Map';
 import { isHitByExplosion } from '../../core/rules';
 import { createEmptyMap } from '../../generation/grid';
+import { BOMB_DEFAULT_DAMAGE } from '../config';
+import type { GameMap } from '../../../types/Map';
 import type { Bomb } from '../../../types/Bomb';
 import {
   applyExplosionDamage,
@@ -314,7 +316,7 @@ describe('applyExplosionDamage', () => {
       { id: 'a', position: { x: 2, y: 2 }, health: 3 },
       { id: 'b', position: { x: 9, y: 9 }, health: 3 },
     ];
-    const result = applyExplosionDamage(explosion, targets, crossHit, 1, damage);
+    const result = applyExplosionDamage(explosion, targets, crossHit, damage);
     expect(result.hitIds).toEqual(['a']);
     expect(result.targets.find((t) => t.id === 'a')?.health).toBe(2);
     expect(result.targets.find((t) => t.id === 'b')?.health).toBe(3);
@@ -327,14 +329,69 @@ describe('applyExplosionDamage', () => {
       health: 1,
       immuneToOwnExplosion: true,
     };
-    const result = applyExplosionDamage(explosion, [bomber], crossHit, 1, damage, 'bomber-1');
+    const result = applyExplosionDamage(explosion, [bomber], crossHit, damage, 'bomber-1');
     expect(result.hitIds).toEqual([]);
     expect(result.targets[0]).toBe(bomber);
   });
 
   it("ne mute pas le tableau ni les cibles d'entrée", () => {
     const targets: Fighter[] = [{ id: 'a', position: { x: 2, y: 2 }, health: 3 }];
-    applyExplosionDamage(explosion, targets, crossHit, 1, damage);
+    applyExplosionDamage(explosion, targets, crossHit, damage);
     expect(targets[0].health).toBe(3);
+  });
+
+  it("applique `explosion.damage` (ici 2), pas une valeur fixe", () => {
+    const strong: Explosion = { ...explosion, damage: 2 };
+    const targets: Fighter[] = [{ id: 'a', position: { x: 2, y: 2 }, health: 3 }];
+    const result = applyExplosionDamage(strong, targets, crossHit, damage);
+    expect(result.targets[0].health).toBe(1);
+  });
+
+  it('retombe sur BOMB_DEFAULT_DAMAGE quand `explosion.damage` est absent', () => {
+    const targets: Fighter[] = [{ id: 'a', position: { x: 2, y: 2 }, health: 3 }];
+    const result = applyExplosionDamage(explosion, targets, crossHit, damage);
+    expect(result.targets[0].health).toBe(3 - BOMB_DEFAULT_DAMAGE);
+  });
+
+  it('touche plusieurs cibles à la fois', () => {
+    const targets: Fighter[] = [
+      { id: 'a', position: { x: 2, y: 2 }, health: 3 },
+      { id: 'b', position: { x: 2, y: 3 }, health: 3 },
+      { id: 'c', position: { x: 1, y: 2 }, health: 3 },
+    ];
+    const result = applyExplosionDamage({ ...explosion, damage: 2 }, targets, crossHit, damage);
+    expect(result.hitIds).toEqual(['a', 'b', 'c']);
+    expect(result.targets.map((t) => t.health)).toEqual([1, 1, 1]);
+  });
+
+  it("touche une cible immunisée quand `ownerId` est absent (poseur inconnu)", () => {
+    const bomber: Fighter = {
+      id: 'bomber-1',
+      position: { x: 2, y: 2 },
+      health: 3,
+      immuneToOwnExplosion: true,
+    };
+    const result = applyExplosionDamage(explosion, [bomber], crossHit, damage);
+    expect(result.hitIds).toEqual(['bomber-1']);
+    expect(result.targets[0].health).toBe(2);
+  });
+});
+
+describe('applyExplosionDamage avec isHitByExplosion du Core', () => {
+  it("un mur qui arrête le souffle protège la cible derrière lui", () => {
+    const map: GameMap = createEmptyMap(7, 7);
+    map.tiles[3][4] = TileType.WALL;
+    const blast: Explosion = { id: 'exp-core', position: { x: 3, y: 3 }, range: 3, damage: 2 };
+    const coreHit = (e: Explosion, p: { x: number; y: number }) => isHitByExplosion(map, e, p);
+    const targets: Fighter[] = [
+      { id: 'devant', position: { x: 3, y: 5 }, health: 3 },
+      { id: 'derriere-mur', position: { x: 5, y: 3 }, health: 3 },
+    ];
+
+    const result = applyExplosionDamage(blast, targets, coreHit, damage);
+
+    expect(result.hitIds).toEqual(['devant']);
+    expect(result.targets.find((t) => t.id === 'devant')?.health).toBe(1);
+    expect(result.targets.find((t) => t.id === 'derriere-mur')?.health).toBe(3);
   });
 });

@@ -12,6 +12,7 @@ import type { GameMap } from '../../types/Map';
 import { TileType } from '../../types/Map';
 import type { Position } from '../../types/Position';
 import { samePosition } from '../shared/position';
+import { BOMB_DEFAULT_DAMAGE } from './config';
 
 /** Résultat du calcul de la zone d'explosion d'une bombe. */
 export interface BlastZone {
@@ -161,18 +162,22 @@ export interface ExplosionDamageResult<T> {
 }
 
 /**
- * Calcule les cibles touchées par une explosion et leur applique `damage`
- * via `applyDamage` (ex. `characterModel.applyDamage`). Les cibles non
- * touchées, ou immunisées contre leur propre bombe, sont renvoyées inchangées.
+ * Calcule les cibles touchées par une explosion et leur applique les dégâts
+ * de l'explosion via `applyDamage` (ex. `characterModel.applyDamage`).
+ *
+ * Une seule source de dégâts : `explosion.damage` (renseigné par `detonate()`),
+ * avec `BOMB_DEFAULT_DAMAGE` en repli si le champ est absent.
+ * Les cibles non touchées, ou immunisées contre leur propre bombe, sont
+ * renvoyées inchangées (même référence).
  */
 export function applyExplosionDamage<T extends ExplosionTarget>(
   explosion: Explosion,
   targets: readonly T[],
   isHit: ExplosionHitTest,
-  damage: number,
   applyDamage: (target: T, amount: number) => T,
   ownerId?: string,
 ): ExplosionDamageResult<T> {
+  const damage = explosion.damage ?? BOMB_DEFAULT_DAMAGE;
   const hitIds = getHitIds(explosion, targets, isHit, ownerId);
   const hitSet = new Set(hitIds);
   return {
