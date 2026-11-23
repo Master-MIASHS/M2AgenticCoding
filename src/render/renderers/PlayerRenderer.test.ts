@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { GameState } from '../../../types/GameState'
 import { TileType } from '../../../types/Map'
 import type { Player } from '../../../types/Player'
-import { PLAYER_TEXTURE_KEY, PlayerRenderer } from './PlayerRenderer'
+import { DEFAULT_PLAYER_TINTS, NO_TINT, PLAYER_TEXTURE_KEY, PlayerRenderer } from './PlayerRenderer'
 
 interface SpriteMock {
   alpha: number
@@ -23,6 +23,7 @@ interface SpriteMock {
   setFrame: ReturnType<typeof vi.fn>
   setPosition: ReturnType<typeof vi.fn>
   setScale: ReturnType<typeof vi.fn>
+  setTint: ReturnType<typeof vi.fn>
   destroy: ReturnType<typeof vi.fn>
 }
 
@@ -45,6 +46,7 @@ function createSpriteMock(): SpriteMock {
     setFrame: vi.fn(),
     setPosition: vi.fn(),
     setScale: vi.fn(),
+    setTint: vi.fn(),
     destroy: vi.fn(),
   } as SpriteMock
 
@@ -64,6 +66,7 @@ function createSpriteMock(): SpriteMock {
   sprite.setFrame.mockReturnValue(sprite)
   sprite.setPosition.mockReturnValue(sprite)
   sprite.setScale.mockReturnValue(sprite)
+  sprite.setTint.mockReturnValue(sprite)
 
   return sprite
 }
@@ -359,5 +362,31 @@ describe('PlayerRenderer', () => {
 
     expect(sceneMock.tweens.killTweensOf).toHaveBeenCalledWith(sprites[0])
     expect(sprites[0].destroy).toHaveBeenCalledOnce()
+  })
+})
+
+describe('PlayerRenderer tints', () => {
+  it('keeps the colours of p1 and tints the next players so they can be told apart', () => {
+    const { scene, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene)
+
+    renderer.render(state(player({ id: 'p1' }), player({ id: 'p2', position: { x: 3, y: 3 } })))
+
+    expect(sprites[0].setTint).not.toHaveBeenCalled()
+    expect(sprites[1].setTint).toHaveBeenCalledWith(DEFAULT_PLAYER_TINTS[1])
+    expect(DEFAULT_PLAYER_TINTS[1]).not.toBe(NO_TINT)
+  })
+
+  it('applies the tints given as an option, in the order of the players', () => {
+    const { scene, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { playerTints: [0x88ccff, NO_TINT] })
+
+    renderer.render(state(player({ id: 'p1' }), player({ id: 'p2', position: { x: 3, y: 3 } })))
+    renderer.render(state(player({ id: 'p1' }), player({ id: 'p2', position: { x: 3, y: 3 } })))
+
+    expect(sprites).toHaveLength(2)
+    expect(sprites[0].setTint).toHaveBeenCalledOnce()
+    expect(sprites[0].setTint).toHaveBeenCalledWith(0x88ccff)
+    expect(sprites[1].setTint).not.toHaveBeenCalled()
   })
 })
