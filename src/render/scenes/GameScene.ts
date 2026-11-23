@@ -1,7 +1,9 @@
 import Phaser from 'phaser'
 import type { GameState } from '../../../types/GameState'
+import { AudioManager } from '../audio'
 import { BombRenderer, preloadBombTexture } from '../renderers/BombRenderer'
 import { ExplosionRenderer, preloadExplosionTexture } from '../renderers/ExplosionRenderer'
+import { ItemRenderer, preloadItemTexture } from '../renderers/ItemRenderer'
 import {
   PLAYER_ASSET_PATH,
   PLAYER_TEXTURE_KEY,
@@ -14,6 +16,8 @@ export class GameScene extends Phaser.Scene {
   private playerRenderer?: PlayerRenderer
   private bombRenderer?: BombRenderer
   private explosionRenderer?: ExplosionRenderer
+  private itemRenderer?: ItemRenderer
+  private audioManager?: AudioManager
   private gameState?: GameState
 
   constructor() {
@@ -27,12 +31,15 @@ export class GameScene extends Phaser.Scene {
 
     preloadBombTexture(this)
     preloadExplosionTexture(this)
+    preloadItemTexture(this)
   }
 
   create(): void {
     this.playerRenderer = new PlayerRenderer(this)
     this.bombRenderer = new BombRenderer(this)
     this.explosionRenderer = new ExplosionRenderer(this)
+    this.itemRenderer = new ItemRenderer(this)
+    this.audioManager = new AudioManager(this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this)
   }
 
@@ -41,6 +48,7 @@ export class GameScene extends Phaser.Scene {
       this.playerRenderer?.render(this.gameState)
       this.bombRenderer?.render(this.gameState)
       this.explosionRenderer?.render(this.gameState)
+      this.itemRenderer?.render(this.gameState)
     }
   }
 
@@ -50,6 +58,7 @@ export class GameScene extends Phaser.Scene {
     // Une explosion ne reste dans l'état que pendant un tick : on la transmet dès
     // réception, pour ne pas la manquer si plusieurs états arrivent entre deux frames.
     this.explosionRenderer?.render(gameState)
+    this.audioManager?.update(gameState)
   }
 
   private shutdown(): void {
@@ -59,6 +68,10 @@ export class GameScene extends Phaser.Scene {
     this.bombRenderer = undefined
     this.explosionRenderer?.destroy()
     this.explosionRenderer = undefined
+    this.itemRenderer?.destroy()
+    this.itemRenderer = undefined
+    this.audioManager?.destroy()
+    this.audioManager = undefined
     this.gameState = undefined
   }
 }

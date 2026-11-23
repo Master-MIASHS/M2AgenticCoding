@@ -4,20 +4,16 @@
 import type { GameMap } from '../../types/Map'
 import type { Player } from '../../types/Player'
 import { generateMap } from '../generation/generateMap'
+import { LEVELS, findLevel } from './levels'
 
-// Tailles impaires classiques de Bomberman. Le niveau ne joue que sur la
-// taille ; difficulty est fixe a 'random', seule valeur branchee pour
-// l'instant cote Generation/Maps (voir src/generation/generateMap.ts).
-const LEVEL_SIZES: Record<string, { width: number; height: number }> = {
-  'training-ground': { width: 11, height: 9 },
-  'abandoned-factory': { width: 13, height: 11 },
-  'volcanic-labyrinth': { width: 15, height: 13 },
-}
-
-const DEFAULT_SIZE = LEVEL_SIZES['training-ground']
-
+// Chaque niveau connaît sa taille (voir ./levels.ts), mais Level.difficulty
+// est un libellé d'affichage pour le Lobby ('Facile', 'Moyen', 'Difficile'),
+// pas une valeur du type Difficulty de generateMap.ts. Tant que 'random' est
+// la seule difficulté réellement câblée côté Generation/Maps, tous les
+// niveaux y passent, quelle que soit leur taille ou leur libellé affiché.
 export function createMapForLevel(levelId: string): GameMap {
-  return generateMap({ ...(LEVEL_SIZES[levelId] ?? DEFAULT_SIZE), difficulty: 'random' })
+  const level = findLevel(levelId) ?? LEVELS[0]
+  return generateMap({ ...level.size, difficulty: 'random' })
 }
 
 export function createPlayers(map: GameMap, playerCount: number): Player[] {

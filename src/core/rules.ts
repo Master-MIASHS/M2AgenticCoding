@@ -8,7 +8,7 @@ function samePosition(a: Position, b: Position): boolean {
   return a.x === b.x && a.y === b.y;
 }
 
-function isInBounds(map: GameMap, position: Position): boolean {
+export function isInBounds(map: GameMap, position: Position): boolean {
   return position.x >= 0 && position.x < map.width && position.y >= 0 && position.y < map.height;
 }
 
@@ -36,10 +36,15 @@ export function canMoveTo(state: GameState, playerId: string, position: Position
   );
 }
 
-/** Vérifie si une explosion en croix atteint une case sans traverser les murs. */
+/** Utilise les cases calculées si présentes, sinon une croix bloquée par les murs. */
 export function isHitByExplosion(map: GameMap, explosion: Explosion, position: Position): boolean {
   if (!isInBounds(map, position)) {
     return false;
+  }
+
+  // La zone enregistrée reste valide même si la carte change après l'explosion.
+  if (explosion.cells !== undefined) {
+    return explosion.cells.some((cell) => samePosition(cell, position));
   }
 
   const dx = position.x - explosion.position.x;
@@ -66,36 +71,73 @@ export function isHitByExplosion(map: GameMap, explosion: Explosion, position: P
   return true;
 }
 
-/** Applique les dégâts des explosions et détermine la fin d'une manche. */
+/**
+ * Applique les dégâts des explosions (joueurs et ennemis) et du contact
+ * avec un ennemi vivant, puis détermine la fin d'une manche :
+ * - multijoueur : le dernier survivant gagne (inchangé) ;
+ * - solo (#199) : le joueur gagne s'il survit et élimine tous les ennemis
+ *   chargés. Une partie sans ennemi (`enemies` vide ou absent) ne peut pas
+ *   être gagnée par cette règle — seulement perdue si le joueur meurt.
+ *
+ * Sans tuer aussi les ennemis touchés, la victoire solo n'est jamais
+ * atteignable en vraie partie (repéré en revue par @LounasBdldso sur #207).
+ */
 export function resolveGameRules(state: GameState): GameState {
   if (state.status !== 'playing') {
     return state;
   }
 
-  let playerDied = false;
+  let changed = false;
+
   const players = state.players.map((player) => {
-    if (
-      !player.alive ||
-      !state.explosions.some((explosion) =>
-        isHitByExplosion(state.map, explosion, player.position),
-      )
-    ) {
+    if (!player.alive) {
       return player;
     }
 
-    playerDied = true;
+    const hitByExplosion = state.explosions.some((explosion) =>
+      isHitByExplosion(state.map, explosion, player.position),
+    );
+    const touchedByEnemy = (state.enemies ?? []).some(
+      (enemy) => enemy.alive && samePosition(enemy.position, player.position),
+    );
+
+    if (!hitByExplosion && !touchedByEnemy) {
+      return player;
+    }
+
+    changed = true;
     return { ...player, alive: false };
   });
 
+  const enemies = state.enemies?.map((enemy) => {
+    if (
+      !enemy.alive ||
+      !state.explosions.some((explosion) => isHitByExplosion(state.map, explosion, enemy.position))
+    ) {
+      return enemy;
+    }
+
+    changed = true;
+    return { ...enemy, alive: false };
+  });
+
   const survivors = players.filter((player) => player.alive).length;
+  const enemyList = enemies ?? [];
+  const soloVictory =
+    state.players.length === 1 &&
+    survivors === 1 &&
+    enemyList.length > 0 &&
+    enemyList.every((enemy) => !enemy.alive);
+
   const status: GameStatus =
     state.players.length === 0 ? 'playing' :
     survivors === 0 ? 'lost' :
-    state.players.length > 1 && survivors === 1 ? 'won' : 'playing';
+    state.players.length > 1 && survivors === 1 ? 'won' :
+    soloVictory ? 'won' : 'playing';
 
-  if (!playerDied && status === state.status) {
+  if (!changed && status === state.status) {
     return state;
   }
 
-  return { ...state, players, status };
+  return { ...state, players, enemies, status };
 }
