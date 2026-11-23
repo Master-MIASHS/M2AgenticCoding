@@ -61,13 +61,12 @@ describe('ennemis enregistrés', () => {
 })
 
 describe('ennemis pas encore branchés', () => {
-  it('couvre les 4 ennemis restants, avec une raison', () => {
-    expect(Object.keys(BOTS_NOT_WIRED).sort()).toEqual([
-      'bomber',
-      'gardien',
-      'slime',
-      'sprinter',
-    ])
+  it('ne liste plus que le Gardien et le Slime, avec une raison', () => {
+    // Le Bomber et le Sprinter en sont sortis : leurs dépendances sont
+    // implémentées (src/bots/deps.ts) et le pilote les joue par sa voie
+    // orchestrée. Il ne reste que les deux ennemis dont l'état propre
+    // (bouclier, direction en vecteur) manque à BotEntity.
+    expect(Object.keys(BOTS_NOT_WIRED).sort()).toEqual(['gardien', 'slime'])
     for (const reason of Object.values(BOTS_NOT_WIRED)) {
       expect(reason.length).toBeGreaterThan(10)
     }
@@ -80,9 +79,9 @@ describe('ennemis pas encore branchés', () => {
   })
 
   it('explique pourquoi plutôt que d’échouer sèchement', () => {
-    expect(() => strategyFor('bomber')).toThrow(/pas encore branch/)
-    expect(() => strategyFor('bomber')).toThrow(/BomberDeps/)
-    expect(() => spawnBot('gardien', 'g1', { x: 1, y: 1 })).toThrow(/bouclier/)
+    expect(() => strategyFor('gardien')).toThrow(/pas encore branch/)
+    expect(() => strategyFor('gardien')).toThrow(/bouclier/)
+    expect(() => spawnBot('slime', 's1', { x: 1, y: 1 })).toThrow(/vecteur/)
   })
 
   it('distingue un ennemi non branché d’un type inconnu', () => {

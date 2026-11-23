@@ -46,6 +46,13 @@ import type { Direction } from '../../types/Direction'
 import type { GameState } from '../../types/GameState'
 import { movePlayer } from '../core/actions'
 import { botDefinitionFor, strategyFor } from './registry'
+import {
+  createDepsContext,
+  createOrchestratedStore,
+  isOrchestratedType,
+  stepOrchestratedEnemy,
+} from './deps'
+import type { OrchestratedStore } from './deps'
 
 /**
  * Capacités que les fiches d'ennemis annoncent mais que le Core
@@ -135,6 +142,23 @@ function estUnDeplacement(action: BotAction): action is BotAction & { direction:
   return action.direction !== 'none'
 }
 
+/**
+ * Mémoire du pilote entre deux ticks.
+ *
+ * Le Bomber et le Sprinter gardent un mode ('hunting', 'charging',
+ * 'stunned') que `BotEntity` ne porte pas. L'appelant conserve donc ce
+ * magasin d'un tick au suivant — sans lui, ces deux ennemis repartiraient
+ * de zéro à chaque tour et leur machine à états ne servirait à rien.
+ */
+export interface EnemyMemory {
+  readonly orchestrated: OrchestratedStore
+}
+
+/** Crée la mémoire à passer à `stepEnemies` tout au long d'une partie. */
+export function createEnemyMemory(): EnemyMemory {
+  return { orchestrated: createOrchestratedStore() }
+}
+
 export interface StepEnemiesOptions {
   /** Numéro du tick courant, transmis aux stratégies. */
   readonly tick?: number
@@ -144,6 +168,14 @@ export interface StepEnemiesOptions {
    * parce qu'un ennemi n'a pas encore sa stratégie branchée.
    */
   readonly onUnknownType?: 'ignore' | 'throw'
+  /**
+   * Mémoire conservée entre les ticks, pour les ennemis orchestrés.
+   * Omise, elle est recréée à chaque appel et leur machine à états
+   * repart de zéro.
+   */
+  readonly memory?: EnemyMemory
+  /** Durée du tick en ms, transmise aux orchestrations. */
+  readonly dt?: number
 }
 
 /**
@@ -163,19 +195,32 @@ export function stepEnemies(
 ): GameState {
   if (state.status !== 'playing') return state
 
+  const memoire = options.memory ?? createEnemyMemory()
   let courant = state
 
   for (const enemy of enemies) {
     const joueur = courant.players.find((p) => p.id === enemy.id)
     if (!joueur || !joueur.alive) continue
 
+    const vue = toBotGameState(courant, enemies, options.tick ?? 0)
+
+    // Voie ORCHESTRÉE : le Bomber et le Sprinter appliquent eux-mêmes
+    // leurs déplacements via leurs dépendances, au lieu de renvoyer une
+    // intention. Ils ne respectent donc pas `BotStrategy`.
+    if (isOrchestratedType(enemy.type)) {
+      const ctx = createDepsContext(courant)
+      stepOrchestratedEnemy(ctx, memoire.orchestrated, { id: enemy.id, type: enemy.type }, vue, options.dt ?? 16)
+      courant = ctx.state
+      continue
+    }
+
+    // Voie CONTRAT : l'ennemi renvoie une BotAction, le pilote l'applique.
     const definition = botDefinitionFor(enemy.type)
     if (!definition) {
       if (options.onUnknownType === 'throw') strategyFor(enemy.type)
       continue
     }
 
-    const vue = toBotGameState(courant, enemies, options.tick ?? 0)
     const action = definition.strategy.decide(vue, enemy.id)
 
     if (estUnDeplacement(action)) {

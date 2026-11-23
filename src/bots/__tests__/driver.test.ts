@@ -16,6 +16,7 @@ import { tick } from '../../core/actions'
 import { createInitialState } from '../../core/state'
 import {
   CAPACITES_NON_HONOREES_PAR_LE_CORE,
+  createEnemyMemory,
   enemiesFromState,
   stepEnemies,
   toBotGameState,
@@ -127,28 +128,61 @@ describe('stepEnemies — garde-fous', () => {
     expect(stepEnemies(state, ennemis)).toBe(state)
   })
 
-  it('ignore par défaut un type non enregistré, sans faire tomber le tick', () => {
+  it('ignore par défaut un type inconnu, sans faire tomber le tick', () => {
     const state = createInitialState(carte(9, 5), [
-      joueur('enemy-bomber-1', 1, 1),
+      joueur('enemy-gardien-1', 1, 1),
       joueur('humain', 7, 3),
     ])
 
-    // 'bomber' n'est pas encore branché (BOTS_NOT_WIRED) : le pilote
+    // Le Gardien n'est pas encore branché (BOTS_NOT_WIRED) : le pilote
     // continue au lieu d'interrompre la partie.
-    expect(() => stepEnemies(state, [{ id: 'enemy-bomber-1', type: 'bomber' }])).not.toThrow()
+    expect(() => stepEnemies(state, [{ id: 'enemy-gardien-1', type: 'gardien' }])).not.toThrow()
   })
 
-  it('signale un type non enregistré si on le demande explicitement', () => {
+  it('signale un type non branché si on le demande explicitement', () => {
     const state = createInitialState(carte(9, 5), [
-      joueur('enemy-bomber-1', 1, 1),
+      joueur('enemy-gardien-1', 1, 1),
       joueur('humain', 7, 3),
     ])
 
     expect(() =>
-      stepEnemies(state, [{ id: 'enemy-bomber-1', type: 'bomber' }], {
+      stepEnemies(state, [{ id: 'enemy-gardien-1', type: 'gardien' }], {
         onUnknownType: 'throw',
       }),
     ).toThrow(/pas encore branch/)
+  })
+
+  it('fait jouer le Bomber et le Sprinter par la voie orchestrée', () => {
+    // Ces deux-là ne respectent pas `BotStrategy` : leur orchestration
+    // applique ses déplacements via les dépendances de src/bots/deps.ts.
+    for (const type of ['bomber', 'sprinter']) {
+      const id = `enemy-${type}-1`
+      const memory = createEnemyMemory()
+      let state = createInitialState(carte(11, 9), [joueur(id, 1, 1), joueur('humain', 9, 7)])
+
+      for (let t = 0; t < 10; t += 1) {
+        state = tick(stepEnemies(state, [{ id, type }], { tick: t, memory }))
+      }
+
+      const self = state.players.find((p) => p.id === id)!
+      expect(self.position, `${type} doit avoir bougé`).not.toEqual({ x: 1, y: 1 })
+    }
+  })
+
+  it('conserve le mode des ennemis orchestrés entre deux ticks', () => {
+    // Sans mémoire partagée, leur machine à états repartirait de zéro à
+    // chaque tour et le mode ('hunting', 'charging', 'stunned') ne
+    // servirait à rien.
+    const id = 'enemy-sprinter-1'
+    const memory = createEnemyMemory()
+    let avecMemoire = createInitialState(carte(11, 9), [joueur(id, 1, 1), joueur('humain', 9, 1)])
+
+    for (let t = 0; t < 6; t += 1) {
+      avecMemoire = tick(stepEnemies(avecMemoire, [{ id, type: 'sprinter' }], { tick: t, memory }))
+    }
+
+    const self = avecMemoire.players.find((p) => p.id === id)!
+    expect(self.position).not.toEqual({ x: 1, y: 1 })
   })
 
   it('ne mute pas l’état reçu', () => {

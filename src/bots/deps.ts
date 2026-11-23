@@ -1,0 +1,409 @@
+/**
+ * ============================================================
+ * Dépendances du Bomber et du Sprinter
+ * ------------------------------------------------------------
+ * `bomberBot.ts` et `sprinterBot.ts` ne contiennent que
+ * l'orchestration : tout leur comportement arrive par `BomberDeps`
+ * et `SprinterDeps`, qu'aucun module n'implémentait. C'est la seule
+ * raison pour laquelle ces deux ennemis figuraient dans
+ * `BOTS_NOT_WIRED` et ne pouvaient rien décider.
+ *
+ * Ce fichier les implémente, DEPUIS LE PÉRIMÈTRE BOTS :
+ *   - les règles de jeu viennent du Core, en lecture
+ *     (`canMoveTo`, `isHitByExplosion`) ou via son API publique
+ *     (`movePlayer`, `placeBomb`) ;
+ *   - la géométrie et le BFS viennent de `./shared`, jamais
+ *     réécrits.
+ *
+ * ── Le pont entre deux styles ─────────────────────────────────
+ *
+ * Les deux interfaces sont MUTANTES (`moveTowards` déplace
+ * l'entité, `placeBomb` ne renvoie rien) alors que le Core est
+ * IMMUABLE (chaque action renvoie un nouvel état). D'où le
+ * contexte ci-dessous : il porte l'état courant, que chaque
+ * dépendance remplace, et synchronise la position de l'entité
+ * après coup. Les stratégies n'ont pas à le savoir.
+ * ============================================================
+ */
+
+import type { BotGameState, BotPlayerRef } from '../../types/BotStrategy'
+import type { Direction } from '../../types/Direction'
+import type { GameState } from '../../types/GameState'
+import type { Position } from '../../types/Position'
+import { movePlayer, placeBomb as corePlaceBomb } from '../core/actions'
+import { isHitByExplosion } from '../core/rules'
+import { BOMBER_STATS, updateBomber } from './strategies/bomberBot'
+import type { Bomber, BomberDeps } from './strategies/bomberBot'
+import { SPRINTER_STATS, updateSprinter } from './strategies/sprinterBot'
+import type { Sprinter, SprinterDeps } from './strategies/sprinterBot'
+import {
+  DIRECTION_OFFSETS,
+  canEnterTile,
+  findNearestPlayer,
+  firstStepTowards,
+  manhattan,
+  neighbour,
+  tileAt,
+  walkableDirections,
+} from './shared'
+import { TileType } from '../../types/Map'
+
+/**
+ * État partagé entre les dépendances d'un même tick.
+ *
+ * `state` est remplacé à chaque action du Core — c'est lui qui fait le
+ * pont entre les interfaces mutantes des stratégies et l'immuabilité du
+ * Core. `stunTimers` garde les temps de récupération des Sprinters, que
+ * `Sprinter` ne porte pas (il n'a qu'un `mode`).
+ */
+export interface DepsContext {
+  state: GameState
+  readonly stunTimers: Map<string, number>
+}
+
+/** Crée un contexte pour un tick donné. */
+export function createDepsContext(state: GameState): DepsContext {
+  return { state, stunTimers: new Map() }
+}
+
+/** Durée de récupération après un choc contre un mur, en ms. */
+const STUN_MS = 600
+
+/* ============================================================
+ * Outils communs
+ * ============================================================ */
+
+/** Vue bots de l'état courant, pour les dépendances qui en consomment une. */
+function vue(ctx: DepsContext): BotGameState {
+  return { map: ctx.state.map, players: [], monsters: [], tick: 0 }
+}
+
+/**
+ * Déplace l'entité via le Core, puis recopie sa position réelle.
+ *
+ * Si le Core refuse (mur, bombe, autre joueur), la position ne change
+ * pas — et l'entité le reflète, au lieu de croire qu'elle a bougé.
+ */
+function deplacer(
+  ctx: DepsContext,
+  entite: { id: string; position: Position; direction: Direction },
+  direction: Direction,
+): boolean {
+  const avant = entite.position
+  ctx.state = movePlayer(ctx.state, entite.id, direction)
+
+  const apres = ctx.state.players.find((p) => p.id === entite.id)?.position
+  if (!apres) return false
+
+  entite.position = { ...apres }
+  entite.direction = direction
+
+  return apres.x !== avant.x || apres.y !== avant.y
+}
+
+/** Les cases couvertes par une bombe donnée atteignent-elles `cell` ? */
+function souffleAtteint(ctx: DepsContext, bombe: { id: string; position: Position; range: number }, cell: Position): boolean {
+  return isHitByExplosion(
+    ctx.state.map,
+    { id: bombe.id, position: bombe.position, range: bombe.range },
+    cell,
+  )
+}
+
+/** Première direction menant à une case hors de tout souffle actif. */
+function fuirLeDanger(ctx: DepsContext, from: Position, id: string): Direction | null {
+  const options = walkableDirections({ ...vue(ctx), map: ctx.state.map }, from)
+  const sures = options.filter((direction) => {
+    const cible = neighbour(from, direction)
+    return !ctx.state.bombs.some((b) => souffleAtteint(ctx, b, cible))
+  })
+  if (sures.length > 0) return sures[0]
+
+  // Aucune case sûre : on s'écarte le plus possible de la bombe la plus
+  // proche plutôt que d'attendre sur place.
+  let meilleure: Direction | null = null
+  let meilleureDistance = -1
+  for (const direction of options) {
+    const cible = neighbour(from, direction)
+    const d = Math.min(...ctx.state.bombs.map((b) => manhattan(cible, b.position)))
+    if (d > meilleureDistance) {
+      meilleure = direction
+      meilleureDistance = d
+    }
+  }
+
+  void id
+  return meilleure
+}
+
+/** Patrouille : garder le cap si possible, sinon première issue. */
+function patrouiller(
+  ctx: DepsContext,
+  entite: { id: string; position: Position; direction: Direction },
+): void {
+  const options = walkableDirections({ ...vue(ctx), map: ctx.state.map }, entite.position)
+  if (options.length === 0) return
+
+  const cap = options.includes(entite.direction) ? entite.direction : options[0]
+  deplacer(ctx, entite, cap)
+}
+
+/* ============================================================
+ * Bomber
+ * ============================================================ */
+
+/**
+ * Implémente `BomberDeps` sur les règles du Core.
+ *
+ * ⚠️ `placeBomb` ignore les arguments `position` et `range` : le
+ * `placeBomb` du Core pose toujours sur la case du poseur, avec sa
+ * constante `BOMB_RANGE`. La portée annoncée par la fiche du Bomber
+ * (2) n'est donc pas respectée — c'est le Core qui décide, et le
+ * corriger sortirait du périmètre Bots.
+ */
+export function createBomberDeps(ctx: DepsContext): BomberDeps {
+  return {
+    findNearestPlayer(state: BotGameState, from: Position): BotPlayerRef | null {
+      return findNearestPlayer(state, from)
+    },
+
+    isInBlastRange(_state, from: Position, target: Position, range: number): boolean {
+      // Bombe hypothétique posée en `from` : la cible serait-elle touchée ?
+      return souffleAtteint(ctx, { id: 'hypothetique', position: from, range }, target)
+    },
+
+    canPlaceBombNow(_state, bomber: Bomber): boolean {
+      if (!bomber.canPlaceBomb) return false
+      return !ctx.state.bombs.some(
+        (b) => b.position.x === bomber.position.x && b.position.y === bomber.position.y,
+      )
+    },
+
+    placeBomb(_state, ownerId: string): void {
+      ctx.state = corePlaceBomb(ctx.state, ownerId)
+    },
+
+    isNearOwnBombs(_state, bomber: Bomber): boolean {
+      return ctx.state.bombs
+        .filter((b) => b.ownerId === bomber.id)
+        .some((b) => souffleAtteint(ctx, b, bomber.position))
+    },
+
+    avoidOwnBombs(bomber: Bomber): void {
+      const fuite = fuirLeDanger(ctx, bomber.position, bomber.id)
+      if (fuite) deplacer(ctx, bomber, fuite)
+    },
+
+    moveTowards(bomber: Bomber, _state, target: Position): void {
+      const pas = firstStepTowards(ctx.state.map, bomber.position, target)
+      if (pas && pas !== 'none') deplacer(ctx, bomber, pas)
+    },
+
+    patrol(bomber: Bomber): void {
+      patrouiller(ctx, bomber)
+    },
+  }
+}
+
+/* ============================================================
+ * Sprinter
+ * ============================================================ */
+
+/**
+ * Implémente `SprinterDeps` sur les règles du Core.
+ *
+ * ⚠️ `isDestructibleBlock` renvoie toujours `false` et `destroyBlock`
+ * ne fait rien : la capacité `can_destroy_blocks` n'est pas modélisée
+ * par le Core, et rien dans son API publique ne permet de modifier la
+ * carte. Prétendre le contraire collerait le Sprinter contre un bloc
+ * qu'il croirait pouvoir détruire — le même piège que le Ghost devant
+ * un mur destructible (voir `CAPACITES_NON_HONOREES_PAR_LE_CORE`).
+ */
+export function createSprinterDeps(ctx: DepsContext): SprinterDeps {
+  return {
+    findNearestPlayer(state: BotGameState, from: Position): BotPlayerRef | null {
+      return findNearestPlayer(state, from)
+    },
+
+    isAligned(a: Position, b: Position): boolean {
+      return a.x === b.x || a.y === b.y
+    },
+
+    hasLineOfSight(_state, a: Position, b: Position, ignoreDestructible: boolean): boolean {
+      if (a.x !== b.x && a.y !== b.y) return false
+
+      const pasX = Math.sign(b.x - a.x)
+      const pasY = Math.sign(b.y - a.y)
+      const distance = manhattan(a, b)
+
+      for (let i = 1; i < distance; i += 1) {
+        const cell = { x: a.x + pasX * i, y: a.y + pasY * i }
+        const tuile = tileAt(ctx.state.map, cell)
+        if (tuile === TileType.WALL) return false
+        if (tuile === TileType.WALL_DESTRUCTIBLE && !ignoreDestructible) return false
+        // Une bombe posée coupe aussi la charge.
+        if (ctx.state.bombs.some((bo) => bo.position.x === cell.x && bo.position.y === cell.y)) {
+          return false
+        }
+      }
+
+      return true
+    },
+
+    directionTowards(from: Position, to: Position): Direction {
+      if (to.y < from.y) return 'up'
+      if (to.y > from.y) return 'down'
+      if (to.x > from.x) return 'right'
+      return 'left'
+    },
+
+    nextCell(from: Position, direction: Direction): Position {
+      return neighbour(from, direction)
+    },
+
+    isDestructibleBlock(): boolean {
+      // Capacité non modélisée par le Core : on ne la promet pas.
+      return false
+    },
+
+    destroyBlock(): void {
+      // Aucune API publique du Core ne modifie la carte. Hors périmètre.
+    },
+
+    isBlocked(_state, cell: Position): boolean {
+      if (!canEnterTile(ctx.state.map, cell)) return true
+      if (ctx.state.bombs.some((b) => b.position.x === cell.x && b.position.y === cell.y)) {
+        return true
+      }
+      return ctx.state.players.some(
+        (p) => p.alive && p.position.x === cell.x && p.position.y === cell.y,
+      )
+    },
+
+    chargeStraightLine(sprinter: Sprinter): void {
+      // La direction est verrouillée pendant la charge : on avance tout droit.
+      deplacer(ctx, sprinter, sprinter.direction)
+    },
+
+    stopOnWallCollision(sprinter: Sprinter): void {
+      ctx.stunTimers.set(sprinter.id, STUN_MS)
+    },
+
+    updateStun(sprinter: Sprinter, dt: number): boolean {
+      const restant = (ctx.stunTimers.get(sprinter.id) ?? 0) - dt
+      if (restant <= 0) {
+        ctx.stunTimers.delete(sprinter.id)
+        return true
+      }
+      ctx.stunTimers.set(sprinter.id, restant)
+      return false
+    },
+
+    patrol(sprinter: Sprinter): void {
+      patrouiller(ctx, sprinter)
+    },
+  }
+}
+
+/** Les 4 directions, réexportées pour les appelants qui en ont besoin. */
+export const DIRECTIONS: readonly Direction[] = DIRECTION_OFFSETS.map((o) => o.dir)
+
+/* ============================================================
+ * Ennemis orchestrés — le pont avec le pilote
+ * ============================================================ */
+
+/**
+ * Le Bomber et le Sprinter ne respectent pas `BotStrategy` : leur
+ * orchestration APPLIQUE ses déplacements via les dépendances, au lieu de
+ * RENVOYER une intention. Les forcer dans le contrat `decide` demanderait
+ * de réécrire leurs algorithmes, ce qui n'est pas le sujet.
+ *
+ * On expose donc une seconde voie, que le pilote emprunte pour ces deux
+ * types. Leur entité vit dans une table annexe : `BotEntity` ne porte ni
+ * `mode`, ni `hp`, ni les drapeaux de capacité dont ils ont besoin.
+ */
+export type OrchestratedType = 'bomber' | 'sprinter'
+
+/** Entités orchestrées, conservées entre les ticks, par identifiant. */
+export interface OrchestratedStore {
+  readonly bombers: Map<string, Bomber>
+  readonly sprinters: Map<string, Sprinter>
+}
+
+export function createOrchestratedStore(): OrchestratedStore {
+  return { bombers: new Map(), sprinters: new Map() }
+}
+
+/** Les deux types que cette voie prend en charge. */
+export const ORCHESTRATED_TYPES: readonly OrchestratedType[] = ['bomber', 'sprinter']
+
+export function isOrchestratedType(type: string): type is OrchestratedType {
+  return (ORCHESTRATED_TYPES as readonly string[]).includes(type)
+}
+
+/** Fabrique un Bomber à partir de sa fiche. */
+function nouveauBomber(id: string, position: Position): Bomber {
+  return {
+    id,
+    position: { ...position },
+    direction: 'right',
+    speed: BOMBER_STATS.speed,
+    hp: BOMBER_STATS.hp,
+    alive: true,
+    range: BOMBER_STATS.range,
+    canPlaceBomb: BOMBER_STATS.canPlaceBomb,
+    isImmuneToOwnExplosion: BOMBER_STATS.isImmuneToOwnExplosion,
+    mode: 'hunting',
+  }
+}
+
+/** Fabrique un Sprinter à partir de sa fiche. */
+function nouveauSprinter(id: string, position: Position): Sprinter {
+  return {
+    id,
+    position: { ...position },
+    direction: 'right',
+    speed: SPRINTER_STATS.speed,
+    hp: SPRINTER_STATS.hp,
+    alive: true,
+    canDestroyBlocks: SPRINTER_STATS.canDestroyBlocks,
+    mode: 'patrol',
+  }
+}
+
+/**
+ * Fait jouer un tour à un ennemi orchestré. L'état du Core avance dans
+ * `ctx.state`, et l'entité conserve son mode d'un tick au suivant.
+ */
+export function stepOrchestratedEnemy(
+  ctx: DepsContext,
+  store: OrchestratedStore,
+  enemy: { id: string; type: OrchestratedType },
+  botState: BotGameState,
+  dt: number,
+): void {
+  const joueur = ctx.state.players.find((p) => p.id === enemy.id)
+  if (!joueur || !joueur.alive) return
+
+  if (enemy.type === 'bomber') {
+    let bomber = store.bombers.get(enemy.id)
+    if (!bomber) {
+      bomber = nouveauBomber(enemy.id, joueur.position)
+      store.bombers.set(enemy.id, bomber)
+    }
+    // On resynchronise depuis l'état réel : le Core a pu le déplacer ou le tuer.
+    bomber.position = { ...joueur.position }
+    bomber.alive = joueur.alive
+    updateBomber(bomber, botState, dt, createBomberDeps(ctx))
+    return
+  }
+
+  let sprinter = store.sprinters.get(enemy.id)
+  if (!sprinter) {
+    sprinter = nouveauSprinter(enemy.id, joueur.position)
+    store.sprinters.set(enemy.id, sprinter)
+  }
+  sprinter.position = { ...joueur.position }
+  sprinter.alive = joueur.alive
+  updateSprinter(sprinter, botState, dt, createSprinterDeps(ctx))
+}

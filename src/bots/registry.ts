@@ -51,11 +51,21 @@ export const BOT_REGISTRY: Readonly<Record<string, BotDefinition>> = {
  * soit lisible par le code et pas seulement par un commentaire.
  */
 export const BOTS_NOT_WIRED: Readonly<Record<string, string>> = {
-  bomber: "orchestration à dépendances (BomberDeps) non implémentées",
-  sprinter: "orchestration à dépendances (SprinterDeps) non implémentées",
   gardien: 'état propre (bouclier, cooldown) absent de BotEntity',
   slime: 'état propre (direction en vecteur) absent de BotEntity',
 }
+
+/**
+ * Ennemis jouables par la voie ORCHESTRÉE du pilote (src/bots/driver.ts),
+ * et non par le contrat `BotStrategy`.
+ *
+ * Le Bomber et le Sprinter ne renvoient pas d'intention : leur
+ * orchestration applique ses déplacements via `BomberDeps` /
+ * `SprinterDeps`, désormais implémentées dans src/bots/deps.ts. Ils ne
+ * figurent donc plus dans `BOTS_NOT_WIRED`, mais ils ne sont pas non plus
+ * dans `BOT_REGISTRY` : ils n'ont pas la même forme.
+ */
+export const ORCHESTRATED_BOT_TYPES: readonly string[] = ['bomber', 'sprinter']
 
 /** Types d'ennemis enregistrés, triés. */
 export function registeredBotTypes(): string[] {
