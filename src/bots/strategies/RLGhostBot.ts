@@ -58,9 +58,13 @@ export const RL_GHOST_REWARDS = {
   kill: BASE_REWARDS.kill,
   /** Atteindre le corps à corps : son seul moyen d'agir sur le joueur. */
   contact: 40,
-  /** Poursuite patiente plutôt que fulgurante : progression peu payée. */
+  /**
+   * Poursuite patiente plutôt que fulgurante : progression peu payée, mais
+   * `closer` reste au niveau de `|farther|` pour qu'un contournement ne soit
+   * jamais pénalisant (voir le test sur cette propriété).
+   */
   closer: 1,
-  farther: -1.5,
+  farther: -1,
   inDanger: BASE_REWARDS.inDanger,
   /** Un Ghost qui attend n'est pas menaçant, mais la fiche le dit lent. */
   idle: -0.3,

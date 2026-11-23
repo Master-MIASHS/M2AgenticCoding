@@ -44,11 +44,18 @@ export const RL_TRACKER_REWARDS = {
   death: BASE_REWARDS.death,
   kill: BASE_REWARDS.kill,
   contact: 50,
-  /** Progression au loin. */
-  closer: 1.5,
+  /**
+   * Progression au loin.
+   *
+   * `closer` doit DOMINER `|farther|`, sinon contourner un obstacle est net
+   * négatif (−2 puis +1,5) et l'agent préfère rester collé au mur plutôt
+   * que de faire le tour — le piège glouton que le BFS corrige côté mode
+   * normal. Un test verrouille cette propriété.
+   */
+  closer: 2,
   /** Progression dans la zone de boost : ce qui rend le Tracker pressant. */
-  closerBoosted: 3,
-  farther: -2,
+  closerBoosted: 4,
+  farther: -1,
   inDanger: BASE_REWARDS.inDanger,
   /** Un traqueur n'attend pas. */
   idle: -1,

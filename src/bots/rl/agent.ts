@@ -28,6 +28,40 @@ import { canMoveTo } from '../../core/rules'
 import type { RLAction, RLBotStrategy, RLPolicy } from './types'
 
 /**
+ * Actions qui CHANGENT quelque chose dans l'état courant.
+ *
+ * Sans ce filtre, l'argmax peut élire une action sans effet — typiquement
+ * un déplacement vers un mur. Et c'est un piège sans retour : se cogner
+ * ne coûte rien (la distance à la cible ne change pas, donc récompense
+ * nulle) alors que s'éloigner coûte vraiment. Une politique figée élit
+ * donc le mur, reste sur place, retrouve le même état, et s'y bloque
+ * indéfiniment. C'est ce qui figeait le Bomber.
+ *
+ * On ne garde donc que :
+ *   - les directions où le Core accepterait le déplacement ;
+ *   - 'bomb' si la case est libre, donc si la pose aboutirait ;
+ *   - 'wait', qui est un no-op assumé et non un effet de bord.
+ */
+export function effectiveActions(
+  state: GameState,
+  selfId: string,
+  allowed: readonly RLAction[],
+): RLAction[] {
+  const self = state.players.find((p) => p.id === selfId)
+  if (!self) return []
+
+  return allowed.filter((action) => {
+    if (action === 'wait') return true
+    if (action === 'bomb') {
+      return !state.bombs.some(
+        (bomb) => bomb.position.x === self.position.x && bomb.position.y === self.position.y,
+      )
+    }
+    return canMoveTo(state, selfId, neighbour(self.position, action))
+  })
+}
+
+/**
  * Repli quand la politique ne connaît pas l'état : survivre d'abord,
  * approcher ensuite. Volontairement simple — son rôle est d'éviter
  * l'absurde, pas de concurrencer la politique apprise.
@@ -118,7 +152,12 @@ export function createRLBot(
       // toujours) : il n'y a alors de toute façon aucune action à jouer.
       if (observation === null) return 'wait'
 
-      return table.greedy(observation, allowed) ?? fallbackAction(state, selfId, allowed)
+      // L'argmax ne porte que sur les actions praticables : une politique
+      // figée élirait sinon un déplacement vers un mur et s'y bloquerait.
+      const possibles = effectiveActions(state, selfId, allowed)
+      if (possibles.length === 0) return 'wait'
+
+      return table.greedy(observation, possibles) ?? fallbackAction(state, selfId, allowed)
     },
   }
 }
