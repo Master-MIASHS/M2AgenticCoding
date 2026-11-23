@@ -14,10 +14,11 @@ import {
   type ItemRendererOptions,
 } from './ItemRenderer'
 
-// Les tests fixent eux-mêmes le délai de disparition de la configuration centrale
-// (undefined : les bonus restent au sol), pour ne pas dépendre d'un réglage de
-// gameplay changé par Bombs/Objects.
-const config = vi.hoisted(() => ({ ITEM_DESPAWN_TICKS: undefined as number | undefined }))
+// Les tests fixent eux-mêmes le délai de disparition de la configuration centrale,
+// pour ne pas dépendre d'un réglage de gameplay changé par Bombs/Objects. Il
+// diffère du vrai (undefined), pour prouver que le renderer lit la configuration.
+const SIMULATED_DESPAWN_TICKS = 8
+const config = vi.hoisted(() => ({ ITEM_DESPAWN_TICKS: 8 as number | undefined }))
 vi.mock('../../objects/config', () => config)
 
 const SHEET_COLUMNS = 4
@@ -319,16 +320,18 @@ describe('ItemRenderer', () => {
       return alphas
     }
 
-    // Durée de vie inconnue : pas de clignotement, même avec un despawnTimer.
-    expect(alphasWith()).toEqual(new Set([1]))
-    // 3 ticks restants sur 10 : 70 % de la durée de vie écoulés, le bonus clignote.
-    expect(alphasWith({ despawnDuration: 10 })).toEqual(new Set([1, 0.35]))
+    // 3 ticks restants sur les 8 de la configuration simulée : 62,5 % de la durée
+    // de vie écoulés, le bonus clignote.
+    expect(alphasWith()).toEqual(new Set([1, 0.35]))
+    // 3 ticks restants sur 4 : seulement 25 % écoulés, l'option l'emporte.
+    expect(alphasWith({ despawnDuration: 4 })).toEqual(new Set([1]))
 
-    config.ITEM_DESPAWN_TICKS = 10
+    config.ITEM_DESPAWN_TICKS = undefined
     try {
-      expect(alphasWith()).toEqual(new Set([1, 0.35]))
+      // Durée de vie inconnue : pas de clignotement, même avec un despawnTimer.
+      expect(alphasWith()).toEqual(new Set([1]))
     } finally {
-      config.ITEM_DESPAWN_TICKS = undefined
+      config.ITEM_DESPAWN_TICKS = SIMULATED_DESPAWN_TICKS
     }
   })
 

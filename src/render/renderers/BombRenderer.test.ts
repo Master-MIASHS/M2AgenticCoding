@@ -11,8 +11,9 @@ import {
 } from './BombRenderer'
 
 // Les tests fixent eux-mêmes la durée de mèche de la configuration centrale : un
-// réglage de gameplay changé par Bombs/Objects ne doit pas les faire échouer.
-vi.mock('../../objects/config', () => ({ BOMB_FUSION_TICKS: 3 }))
+// réglage de gameplay changé par Bombs/Objects ne doit pas les faire échouer. Elle
+// diffère de la vraie (3 ticks), pour prouver que le renderer lit la configuration.
+vi.mock('../../objects/config', () => ({ BOMB_FUSION_TICKS: 4 }))
 
 /** Première frame de la ligne du corps chauffé (voir src/render/sprites/bomb.mjs). */
 const HOT_FIRST_FRAME = 9
@@ -103,7 +104,8 @@ function bomb(overrides: Partial<Bomb> = {}): Bomb {
     ownerId: 'player-1',
     position: { x: 2, y: 3 },
     range: 2,
-    timer: 3,
+    // Bombe qui vient d'être posée, avec la mèche simulée de 4 ticks.
+    timer: 4,
     ...overrides,
   }
 }
@@ -184,7 +186,7 @@ describe('BombRenderer', () => {
   it('shortens the fuse as the timer runs down', () => {
     const { scene, sceneMock, sprites } = createSceneMock()
     const renderer = new BombRenderer(scene)
-    const frames = [3, 2, 1, 0].map((timer) => {
+    const frames = [4, 3, 2, 1].map((timer) => {
       renderAt(renderer, sceneMock, 0, bomb({ timer }))
       return sprites[0].frame
     })
@@ -219,21 +221,21 @@ describe('BombRenderer', () => {
       return changes
     }
 
-    renderAt(renderer, sceneMock, now, bomb({ timer: 3 }))
-    // Un tiers de la mèche consumé : pas encore de clignotement.
-    expect(blinksDuringOneSecond(2)).toBe(0)
+    renderAt(renderer, sceneMock, now, bomb())
+    // Un quart de la mèche consumé : pas encore de clignotement.
+    expect(blinksDuringOneSecond(3)).toBe(0)
 
-    const secondHalf = blinksDuringOneSecond(1)
+    const halfway = blinksDuringOneSecond(2)
     const lastTick = blinksDuringOneSecond(0)
-    expect(secondHalf).toBeGreaterThanOrEqual(4)
-    expect(lastTick).toBeGreaterThan(2 * secondHalf)
+    expect(halfway).toBeGreaterThanOrEqual(4)
+    expect(lastTick).toBeGreaterThan(2 * halfway)
   })
 
   it('takes the fuse duration from the central configuration, unless fuseDuration is given', () => {
     const configured = createSceneMock()
     renderAt(new BombRenderer(configured.scene), configured.sceneMock, 0, bomb({ timer: 1 }))
-    // BOMB_FUSION_TICKS vaut 3 ici : avec 1 tick restant, les deux tiers de la mèche sont consumés.
-    expect(configured.sprites[0].frame).toBe(5)
+    // BOMB_FUSION_TICKS vaut 4 ici : avec 1 tick restant, les trois quarts de la mèche sont consumés.
+    expect(configured.sprites[0].frame).toBe(7)
 
     const overridden = createSceneMock()
     const renderer = new BombRenderer(overridden.scene, { fuseDuration: 1 })
