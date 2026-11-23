@@ -74,8 +74,8 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
   // Moyen — bouclier frontal cassé après 2 coups, régénéré après 5-8 s
   gardien: {
     enemyType: 'gardien',
-    speed: 0.5,
-    health: 3,
+    speed: 0.75,
+    health: 2,
     damage: 1,
     abilities: {},
     shield: { hp: 2, regenSeconds: [5, 8] },

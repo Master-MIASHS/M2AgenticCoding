@@ -47,6 +47,12 @@ describe('ENEMY_CONFIGS', () => {
     expect(tracker.bombCapacity).toBeUndefined();
   });
 
+  it('aligne le Gardien sur la table de design #15 (vitesse 0.75, PV 2)', () => {
+    const { gardien } = ENEMY_CONFIGS;
+    expect(gardien.speed).toBe(0.75);
+    expect(gardien.health).toBe(2);
+  });
+
   it("n'utilise plus les champs supprimés (attackRange, size, canSummonSlimes)", () => {
     for (const cfg of Object.values(ENEMY_CONFIGS)) {
       expect(cfg).not.toHaveProperty('attackRange');
