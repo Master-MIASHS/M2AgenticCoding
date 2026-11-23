@@ -1,1 +1,148 @@
-// TODO: Core/Rules — movePlayer(), placeBomb(), tick(), resolveExplosion()
+import type { Bomb } from '../../types/Bomb';
+import type { Direction } from '../../types/Direction';
+import type { Explosion } from '../../types/Explosion';
+import type { GameState } from '../../types/GameState';
+import type { GameMap } from '../../types/Map';
+import { TileType } from '../../types/Map';
+import type { Player } from '../../types/Player';
+import type { Position } from '../../types/Position';
+import { resolveChainReaction } from '../objects/explosion';
+import { canMoveTo, resolveGameRules } from './rules';
+
+/** Portée par défaut d'une bombe (cases de chaque côté du centre). */
+const BOMB_RANGE = 3;
+/** Nombre de ticks avant qu'une bombe posée n'explose. */
+const BOMB_FUSION = 3;
+
+/** Décalage de case pour chaque direction. */
+const OFFSETS: Record<Direction, Position> = {
+  up: { x: 0, y: -1 },
+  right: { x: 1, y: 0 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+};
+
+/**
+ * Déplace un joueur d'une case dans la direction donnée.
+ * Retourne l'état inchangé si le joueur n'existe pas, est mort,
+ * si la partie est finie ou si la case cible est bloquée. Les collisions
+ * sont définies dans rules.ts.
+ */
+export function movePlayer(state: GameState, playerId: string, direction: Direction): GameState {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player || !player.alive || state.status !== 'playing') {
+    return state;
+  }
+  const offset = OFFSETS[direction];
+  const next: Position = {
+    x: player.position.x + offset.x,
+    y: player.position.y + offset.y,
+  };
+  if (!canMoveTo(state, playerId, next)) {
+    return state;
+  }
+  const players: Player[] = state.players.map((p) =>
+    p.id === playerId ? { ...p, position: next, direction } : p,
+  );
+  return resolveGameRules({ ...state, players });
+}
+
+/**
+ * Pose une bombe sur la case du joueur (si cette case n'a pas déjà
+ * une bombe). La bombe explose au bout de BOMB_FUSION ticks.
+ */
+export function placeBomb(state: GameState, playerId: string): GameState {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player || !player.alive || state.status !== 'playing') {
+    return state;
+  }
+  const occupied = state.bombs.some(
+    (b) => b.position.x === player.position.x && b.position.y === player.position.y,
+  );
+  if (occupied) {
+    return state;
+  }
+  const bomb: Bomb = {
+    id: crypto.randomUUID(),
+    ownerId: playerId,
+    position: { x: player.position.x, y: player.position.y },
+    range: BOMB_RANGE,
+    timer: BOMB_FUSION,
+  };
+  return { ...state, bombs: [...state.bombs, bomb] };
+}
+
+/**
+ * Détruit les murs mous listés (`destructibleHit` de `computeBlastZone`) :
+ * remplace chaque case par `FLOOR`. `destroyBlock` (#91) n'existe pas
+ * encore côté Bombs/Objects ; cette fonction tient sa place en attendant,
+ * sans rien exposer de plus que ce que fera cette future fonction.
+ */
+function destroyWalls(map: GameMap, positions: Position[]): GameMap {
+  const tiles = map.tiles.map((row) => [...row]);
+
+  for (const position of positions) {
+    if (tiles[position.y]?.[position.x] === TileType.WALL_DESTRUCTIBLE) {
+      tiles[position.y][position.x] = TileType.FLOOR;
+    }
+  }
+
+  return { ...map, tiles };
+}
+
+/**
+ * Fait exploser une ou plusieurs bombes et toute la réaction en chaîne
+ * qu'elles déclenchent, via `resolveChainReaction` (Bombs/Objects, #157) :
+ * la chaîne entière est calculée sur la carte de départ (une bombe ne
+ * profite pas des murs déjà détruits par une autre dans le même tick),
+ * puis tous les murs mous touchés sont détruits d'un coup. Chaque bombe
+ * garde sa portée et ses dégâts propres. Pas de dégâts aux joueurs ici,
+ * c'est `resolveGameRules` qui s'en charge à partir de `state.explosions`.
+ */
+function detonate(state: GameState, triggeredIds: string[]): GameState {
+  const chain = resolveChainReaction(state.map, state.bombs, triggeredIds);
+  if (chain.length === 0) {
+    return state;
+  }
+
+  const explodedIds = new Set(chain.map(({ bomb }) => bomb.id));
+  const destructibleHit = chain.flatMap(({ zone }) => zone.destructibleHit);
+  const explosions: Explosion[] = chain.map(({ bomb, zone }) => ({
+    id: `exp-${bomb.id}`,
+    position: bomb.position,
+    range: bomb.range,
+    cells: zone.cells,
+    damage: bomb.damage,
+  }));
+
+  return {
+    ...state,
+    map: destroyWalls(state.map, destructibleHit),
+    bombs: state.bombs.filter((bomb) => !explodedIds.has(bomb.id)),
+    explosions: [...state.explosions, ...explosions],
+  };
+}
+
+/** Fait exploser une bombe précise (et la réaction en chaîne qu'elle déclenche). */
+export function resolveExplosion(state: GameState, bombId: string): GameState {
+  return detonate(state, [bombId]);
+}
+
+/**
+ * Avance la partie d'un tick : décompte les timers des bombes, puis fait
+ * exploser en une seule réaction en chaîne toutes celles arrivées à 0.
+ * Les explosions sont transitoires : seules celles du tick courant
+ * figurent dans l'état retourné.
+ */
+export function tick(state: GameState): GameState {
+  if (state.status !== 'playing') {
+    return state;
+  }
+
+  const bombs = state.bombs.map((bomb) => ({ ...bomb, timer: bomb.timer - 1 }));
+  const triggeredIds = bombs.filter((bomb) => bomb.timer <= 0).map((bomb) => bomb.id);
+
+  const next = detonate({ ...state, bombs, explosions: [] }, triggeredIds);
+
+  return resolveGameRules(next);
+}

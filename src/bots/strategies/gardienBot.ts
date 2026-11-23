@@ -11,6 +11,9 @@
  * - Régénère le bouclier après un temps défini (cooldown)
  */
 
+import type { BotRandom } from '../../../types/BotStrategy';
+import { pickVector } from '../shared';
+
 export interface GuardianState {
   position: { x: number; y: number };
   direction: { dx: number; dy: number };
@@ -28,35 +31,16 @@ export interface GuardianAction {
 
 const SHIELD_DAMAGE_PER_HIT = 1;
 const SHIELD_COOLDOWN_MS = 2000; // 2 seconds
-const INITIAL_SHIELD_HEALTH = 2;
+const INITIAL_SHIELD_HEALTH = 2; // fiche Characters : shielder.shield.hp = 2
 
-const DIRECTIONS = [
-  { dx: 0, dy: -1 }, // haut
-  { dx: 0, dy: 1 },  // bas
-  { dx: -1, dy: 0 }, // gauche
-  { dx: 1, dy: 0 },  // droite
-];
 
-function randomDir(): { dx: number; dy: number } {
-  return DIRECTIONS[Math.floor(Math.random() * DIRECTIONS.length)];
-}
+
 
 function vectorDot(
   a: { x?: number; y?: number; dx?: number; dy?: number },
   b: { x?: number; y?: number; dx?: number; dy?: number }
 ): number {
   return (a.x ?? a.dx ?? 0) * (b.x ?? b.dx ?? 0) + (a.y ?? a.dy ?? 0) * (b.y ?? b.dy ?? 0);
-}
-
-function angleBetween(v1: { x: number; y: number }, v2: { x: number; y: number }): number {
-  // Simplified: return difference in angles (0-360)
-  const dot = v1.x * v2.x + v1.y * v2.y;
-  const mag1 = Math.sqrt(v1.x * v1.x + v1.y * v1.y);
-  const mag2 = Math.sqrt(v2.x * v2.x + v2.y * v2.y);
-  if (mag1 === 0 || mag2 === 0) return 0;
-  let cos = dot / (mag1 * mag2);
-  cos = Math.max(-1, Math.min(1, cos));
-  return Math.acos(cos) * 180 / Math.PI;
 }
 
 /**
@@ -86,8 +70,8 @@ export function decideDirection(
 /**
  * Change de direction (appelé par le contrôleur quand Deplacement_valide() = false)
  */
-export function changeDirection(state: GuardianState): { dx: number; dy: number } {
-  const newDir = randomDir();
+export function changeDirection(state: GuardianState, random: BotRandom = Math.random): { dx: number; dy: number } {
+  const newDir = pickVector(random);
   state.direction = newDir;
   return newDir;
 }
@@ -140,8 +124,12 @@ export function isExplosionBlocked(state: GuardianState, pos: { x: number; y: nu
   if (dx === 0 && dy === 0) {
     return true;
   }
-  // Alignement frontal : le vecteur source → gardien est dans le sens de la direction.
-  return vectorDot(state.direction, { x: -dx, y: -dy }) > 0 && (dx === 0 || dy === 0);
+  // Alignement frontal : le vecteur gardien → source doit aller DANS le sens
+  // de la direction. L'ancien code dottait avec { -dx, -dy }, soit le vecteur
+  // source → gardien : le signe était inversé, donc une explosion DEVANT
+  // n'était pas bloquée et une explosion DERRIÈRE l'était, dans les quatre
+  // orientations.
+  return vectorDot(state.direction, { x: dx, y: dy }) > 0 && (dx === 0 || dy === 0);
 }
 
 /**
@@ -152,7 +140,12 @@ export function takeShieldHit(state: GuardianState): void {
   if (state.isDead) return;
 
   state.shieldHealth = Math.max(0, state.shieldHealth - SHIELD_DAMAGE_PER_HIT);
-  if (state.shieldHealth === 0) {
+  // Le cooldown démarre dès le PREMIER coup, pas seulement à la rupture.
+  // Auparavant il restait à 0 tant que le bouclier n'était pas cassé, et
+  // `manageShield` rendait donc le PV perdu au tick suivant : le bouclier
+  // ne pouvait jamais tomber à 0, et la règle « encaisse 2 coups puis se
+  // brise » était inapplicable.
+  if (state.shieldHealth < state.maxShieldHealth) {
     state.shieldCooldown = SHIELD_COOLDOWN_MS;
   }
 }
@@ -167,8 +160,12 @@ export function tickShieldCooldown(state: GuardianState, deltaMs: number): void 
 /**
  * Gère la santé du bouclier.
  * Si le cooldown est écoulé et que le bouclier n'est pas plein, on régénère.
+ *
+ * NOTE : la régénération ne dépend pas encore de la position du joueur.
+ * Le paramètre `player` a donc été retiré (aucun appelant à ce jour) ;
+ * à réintroduire le jour où le bouclier s'orientera vers le joueur.
  */
-export function manageShield(state: GuardianState, player: { x: number; y: number }): void {
+export function manageShield(state: GuardianState): void {
   if (state.isDead) return;
 
   // Si le bouclier est faible, on peut régénérer (si cooldown expiré)
@@ -183,10 +180,10 @@ export function manageShield(state: GuardianState, player: { x: number; y: numbe
  * @param x Position X initiale
  * @param y Position Y initiale
  */
-export function createGuardian(x: number, y: number): GuardianState {
+export function createGuardian(x: number, y: number, random: BotRandom = Math.random): GuardianState {
   return {
     position: { x, y },
-    direction: randomDir(),
+    direction: pickVector(random),
     shieldHealth: INITIAL_SHIELD_HEALTH,
     maxShieldHealth: INITIAL_SHIELD_HEALTH,
     shieldCooldown: 0, // ms avant qu'on puisse régénérer le bouclier

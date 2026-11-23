@@ -10,6 +10,9 @@
  * L'avance, la validation et la gestion de mort sont gérés par le core/rules.
  */
 
+import type { BotRandom } from '../../../types/BotStrategy';
+import { pickVector } from '../shared';
+
 export interface SlimeState {
   position: { x: number; y: number };
   direction?: { dx: number; dy: number };
@@ -21,23 +24,15 @@ export interface SlimeAction {
   direction?: { dx: number; dy: number };
 }
 
-const DIRECTIONS = [
-  { dx: 0, dy: -1 }, // haut
-  { dx: 0, dy: 1 },  // bas
-  { dx: -1, dy: 0 }, // gauche
-  { dx: 1, dy: 0 },  // droite
-];
 
-function randomDir(): { dx: number; dy: number } {
-  return DIRECTIONS[Math.floor(Math.random() * DIRECTIONS.length)];
-}
+
 
 /**
  * Décide la direction du slime pour ce tick.
  * Tant que le déplacement est valide (Deplacement_valide() = true),
  * on conserve la même direction. On ne change que si le mur est atteint.
  */
-export function decideDirection(state: SlimeState): { dx: number; dy: number } {
+export function decideDirection(state: SlimeState, random: BotRandom = Math.random): { dx: number; dy: number } {
   if (state.is_dead) {
     return { dx: 0, dy: 0 };
   }
@@ -49,14 +44,14 @@ export function decideDirection(state: SlimeState): { dx: number; dy: number } {
   }
 
   // Sinon : nouvelle direction aléatoire au démarrage
-  return randomDir();
+  return pickVector(random);
 }
 
 /**
  * Change de direction (appelé par le contrôleur quand Deplacement_valide() = false)
  */
-export function changeDirection(state: SlimeState): { dx: number; dy: number } {
-  const newDir = randomDir();
+export function changeDirection(state: SlimeState, random: BotRandom = Math.random): { dx: number; dy: number } {
+  const newDir = pickVector(random);
   state.direction = newDir;
   return newDir;
 }
@@ -65,19 +60,19 @@ export function changeDirection(state: SlimeState): { dx: number; dy: number } {
  * Action du slime : décide de la direction.
  * Le contrôleur utilise ensuite avancer() + Deplacement_valide().
  */
-export function decideSlimeAction(state: SlimeState): SlimeAction {
+export function decideSlimeAction(state: SlimeState, random: BotRandom = Math.random): SlimeAction {
   if (state.is_dead) {
     return { type: 'idle' };
   }
 
-  const dir = decideDirection(state);
+  const dir = decideDirection(state, random);
   return { type: 'move', direction: dir };
 }
 
-export function createSlime(x: number, y: number): SlimeState {
+export function createSlime(x: number, y: number, random: BotRandom = Math.random): SlimeState {
   return {
     position: { x, y },
-    direction: randomDir(),
+    direction: pickVector(random),
     is_dead: false,
   };
 }
