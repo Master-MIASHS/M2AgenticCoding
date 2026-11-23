@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Effect } from '../../../types/Effect';
+import { EFFECT_DURATIONS } from '../config';
 import {
   BOOST_EFFECTS,
   createBoostItem,
@@ -52,12 +53,12 @@ describe('catalogue de boosts', () => {
     });
   });
 
-  it('speed_up est temporaire et dure 15 ticks (aligné sur EFFECT_DURATIONS, #160)', () => {
-    expect(BOOST_EFFECTS.speed_up.duration).toBe(15);
+  it('speed_up est temporaire : sa durée est lue dans EFFECT_DURATIONS (#160)', () => {
+    expect(BOOST_EFFECTS.speed_up.duration).toBe(EFFECT_DURATIONS.speed);
   });
 
-  it('shield dure 15 ticks (aligné sur EFFECT_DURATIONS, #160)', () => {
-    expect(BOOST_EFFECTS.shield.duration).toBe(15);
+  it('shield est temporaire : sa durée est lue dans EFFECT_DURATIONS (#160)', () => {
+    expect(BOOST_EFFECTS.shield.duration).toBe(EFFECT_DURATIONS.shield);
   });
 
   it('bomb_up et range_up sont permanents (pas de duration)', () => {
@@ -69,9 +70,9 @@ describe('catalogue de boosts', () => {
     const first = createBoostItem('item-1', { x: 0, y: 0 }, 'shield');
     first.effect.value = 99;
     first.effect.duration = 1;
-    expect(BOOST_EFFECTS.shield).toEqual({ stat: 'shield', value: 2, duration: 15 });
+    expect(BOOST_EFFECTS.shield).toEqual({ stat: 'shield', value: 2, duration: EFFECT_DURATIONS.shield });
     const second = createBoostItem('item-2', { x: 1, y: 0 }, 'shield');
-    expect(second.effect).toEqual({ stat: 'shield', value: 2, duration: 15 });
+    expect(second.effect).toEqual({ stat: 'shield', value: 2, duration: EFFECT_DURATIONS.shield });
     expect(second.effect).not.toBe(first.effect);
   });
 

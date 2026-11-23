@@ -5,32 +5,26 @@
 // Characters) est injecté par l'appelant pour rester découplé de
 // `characterModel.ts` (cf. discussion #6 et PR #153).
 //
-// NOTE : les durées des effets temporaires viendront de `EFFECT_DURATIONS`
-// dans la config centrale `objects/config.ts` (PR #160, pas encore mergée).
-// En attendant, les constantes locales ci-dessous reprennent les mêmes
-// valeurs (speed: 15, shield: 15 ticks) ; bombCapacity et bombRange sont
-// permanents (décision d'équipe, revue de #160).
+// Les durées des effets temporaires sont lues dans la config centrale
+// `objects/config.ts` (#160) : `EFFECT_DURATIONS` (speed et shield, en
+// ticks). bombCapacity et bombRange sont permanents (décision d'équipe,
+// revue de #160).
 
 import type { Effect } from '../../types/Effect';
 import type { Item } from '../../types/Item';
 import type { Position } from '../../types/Position';
+import { EFFECT_DURATIONS } from './config';
 import { samePosition } from '../shared/position';
 
 /** Boosts retenus pour la V1 (cf. discussion #6) — kick/wall-pass/détonateur à distance reportés. */
 export type BoostType = 'bomb_up' | 'range_up' | 'speed_up' | 'shield';
 
-/** TODO(#160): remplacer par `EFFECT_DURATIONS.shield` une fois la config centrale mergée. */
-export const DEFAULT_SHIELD_DURATION = 15;
-
-/** TODO(#160): remplacer par `EFFECT_DURATIONS.speed` une fois la config centrale mergée. */
-export const DEFAULT_SPEED_DURATION = 15;
-
 /** Catalogue des boosts ramassables : quel `Effect` chacun applique au personnage. */
 export const BOOST_EFFECTS: Readonly<Record<BoostType, Readonly<Effect>>> = {
   bomb_up: { stat: 'bombCapacity', value: 1 },
   range_up: { stat: 'bombRange', value: 1 },
-  speed_up: { stat: 'speed', value: 0.5, duration: DEFAULT_SPEED_DURATION },
-  shield: { stat: 'shield', value: 2, duration: DEFAULT_SHIELD_DURATION },
+  speed_up: { stat: 'speed', value: 0.5, duration: EFFECT_DURATIONS.speed },
+  shield: { stat: 'shield', value: 2, duration: EFFECT_DURATIONS.shield },
 };
 
 /**
