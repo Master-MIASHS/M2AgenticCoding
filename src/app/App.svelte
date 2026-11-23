@@ -1,4 +1,9 @@
 <!-- Svelte/Application — bascule Home / Lobby / BomberGame / GameOver -->
+<script lang="ts" module>
+  /** Laisse voir l'explosion finale et la mort du joueur avant l'écran de fin. */
+  export const GAME_OVER_DELAY_MS = 1200
+</script>
+
 <script lang="ts">
   import Home from './Home.svelte'
   import Lobby from './Lobby.svelte'
@@ -10,6 +15,7 @@
   import { recordGame } from './historyStore.svelte'
   import type { GameMap } from '../../types/Map'
   import type { Player } from '../../types/Player'
+  import { onDestroy } from 'svelte'
 
   // Forme de l'objet émis par <Lobby onStart={...} /> : la changer implique de modifier Lobby.svelte.
   interface GameConfig {
@@ -25,16 +31,27 @@
   // raw : la carte et les joueurs partent tels quels au GameController, sans proxy Svelte.
   let game = $state.raw<{ map: GameMap; players: Player[] } | null>(null)
   let gameStartedAt = 0
+  let pendingGameOver: ReturnType<typeof setTimeout> | undefined
+
+  function cancelPendingGameOver(): void {
+    clearTimeout(pendingGameOver)
+    pendingGameOver = undefined
+  }
+
+  onDestroy(cancelPendingGameOver)
 
   function goHome(): void {
+    cancelPendingGameOver()
     screen = 'home'
   }
 
   function goToLobby(): void {
+    cancelPendingGameOver()
     screen = 'lobby'
   }
 
   function startGame(config: GameConfig): void {
+    cancelPendingGameOver()
     gameConfig = config
     const map = createMapForLevel(config.levelId)
     game = { map, players: createPlayers(map, config.playerCount) }
@@ -54,7 +71,12 @@
         durationMs: Date.now() - gameStartedAt,
       })
     }
-    screen = 'gameover'
+    // La partie reste affichée un instant (le Core l'a déjà terminée, plus rien ne bouge).
+    cancelPendingGameOver()
+    pendingGameOver = setTimeout(() => {
+      pendingGameOver = undefined
+      screen = 'gameover'
+    }, GAME_OVER_DELAY_MS)
   }
 
   function replay(): void {
