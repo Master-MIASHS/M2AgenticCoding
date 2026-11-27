@@ -20,7 +20,7 @@ export interface GenerateMapOptions {
 
 /** Seed fixe par niveau : même niveau → même labyrinthe à chaque partie. */
 const LEVEL_SEEDS: Record<string, number> = {
-  Facile: 1,
+  Facile: 42,
   Moyen: 2,
 };
 
