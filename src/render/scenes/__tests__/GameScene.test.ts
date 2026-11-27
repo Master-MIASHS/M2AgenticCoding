@@ -48,7 +48,9 @@ const phaser = vi.hoisted(() => {
       exists: vi.fn(() => false),
       get: vi.fn(() => ({ setFilter: vi.fn() })),
     }
-    readonly load = { image: vi.fn(), spritesheet: vi.fn() }
+    // preload() charge aussi les sons (preloadAudio, #197), qui lisent le cache audio.
+    readonly cache = { audio: { exists: vi.fn(() => false) } }
+    readonly load = { image: vi.fn(), spritesheet: vi.fn(), audio: vi.fn() }
     readonly events = {
       once: vi.fn((event: string, listener: () => void, context: unknown) => {
         this.listeners.set(event, () => listener.call(context))
