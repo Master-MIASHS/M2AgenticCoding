@@ -90,13 +90,23 @@ export function applyEffect(character: Character, effect: Effect): Character {
         throw new Error(`applyEffect: valeur invalide pour "ability" (${String(effect.value)})`);
       }
       const abilities = { ...character.abilities, [effect.value]: true };
-      // Capacité permanente (pas de durée valide) : pas de timer.
+      // Capacité permanente (pas de durée valide) : pas de timer — et le
+      // timer d'une application temporaire précédente de la même capacité
+      // est SUPPRIMÉ, sinon `tick()` (Core) l'expirerait et désactiverait la
+      // capacité devenue permanente.
       if (
         typeof effect.duration !== 'number' ||
         !Number.isFinite(effect.duration) ||
         effect.duration <= 0
       ) {
-        return { ...character, abilities };
+        if (!character.abilityTimers || !(effect.value in character.abilityTimers)) {
+          return { ...character, abilities };
+        }
+        const abilityTimers = { ...character.abilityTimers };
+        delete abilityTimers[effect.value];
+        // Comme dans `tickAbilityTimers` (Core) : table vide omise.
+        const remaining = Object.keys(abilityTimers).length > 0 ? abilityTimers : undefined;
+        return { ...character, abilities, abilityTimers: remaining };
       }
       // Capacité temporaire : le timer est posé, et rafraîchi à chaque
       // re-application (re-ramassage du boost, discussion #6). `tick()`

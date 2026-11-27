@@ -183,6 +183,33 @@ describe('applyEffect — capacités temporaires (abilityTimers)', () => {
     },
   );
 
+  it("supprime le timer d'une application temporaire quand la capacité redevient permanente", () => {
+    // Temporaire (10 ticks) → presque expirée (2 restants) → re-appliquée
+    // SANS durée : permanente. Le timer résiduel doit disparaître, sinon
+    // `tickAbilityTimers` (Core) l'expirerait et désactiverait la capacité.
+    const first = applyEffect(createCharacter(player, 1), {
+      stat: 'ability',
+      value: 'canPassDestructible',
+      duration: 10,
+    });
+    const mid = { ...first, abilityTimers: { canPassDestructible: 2 } };
+    const permanent = applyEffect(mid, { stat: 'ability', value: 'canPassDestructible' });
+    expect(permanent.abilities).toEqual({ canPassDestructible: true });
+    expect(permanent.abilityTimers).toBeUndefined();
+  });
+
+  it('ne supprime que le timer de la capacité concernée au passage à permanent', () => {
+    const first = applyEffect(createCharacter(player, 1), {
+      stat: 'ability',
+      value: 'canKickBombs',
+      duration: 4,
+    });
+    const mid = applyEffect(first, { stat: 'ability', value: 'canPassDestructible', duration: 10 });
+    const permanent = applyEffect(mid, { stat: 'ability', value: 'canKickBombs' });
+    expect(permanent.abilities).toEqual({ canKickBombs: true, canPassDestructible: true });
+    expect(permanent.abilityTimers).toEqual({ canPassDestructible: 10 });
+  });
+
   it("rafraîchit le timer à la durée pleine lors d'une re-application (re-ramassage)", () => {
     const first = applyEffect(createCharacter(player, 1), {
       stat: 'ability',

@@ -2,9 +2,15 @@ import { describe, it, expect } from 'vitest';
 import type { Position } from '../../../types/Position';
 import { ITEM_DROP_CHANCE } from '../config';
 import { maybeDropItem, rollItemDrop, pickBoostType, rollItemType } from '../itemDrop';
+import { BOOST_EFFECTS } from '../items';
 import { createRng } from '../../generation/rng';
 
 const pos: Position = { x: 3, y: 4 };
+
+// Dérivées du catalogue partagé (source de vérité) : un nouveau bonus ajouté
+// à BOOST_EFFECTS ne doit pas casser ces assertions.
+const BOOST_TYPES = Object.keys(BOOST_EFFECTS);
+const BOOST_STATS = Object.values(BOOST_EFFECTS).map((effect) => effect.stat);
 
 describe("rollItemDrop", () => {
   it("retourne false quand rng >= ITEM_DROP_CHANCE", () => {
@@ -46,7 +52,7 @@ describe("pickBoostType", () => {
     const rng = createRng(42);
     for (let i = 0; i < 100; i++) {
       const type = pickBoostType(rng);
-      expect(['bomb_up', 'range_up', 'speed_up', 'shield']).toContain(type);
+      expect(BOOST_TYPES).toContain(type);
     }
   });
 
@@ -109,7 +115,7 @@ describe("maybeDropItem", () => {
       const item = maybeDropItem('id', pos, createRng(seed));
       if (item && item.itemType === 'boost') {
         found = true;
-        expect(['bombCapacity', 'bombRange', 'speed', 'shield']).toContain(item.effect.stat);
+        expect(BOOST_STATS).toContain(item.effect.stat);
         break;
       }
     }
