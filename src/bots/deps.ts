@@ -30,8 +30,7 @@ import type { BotGameState, BotPlayerRef } from '../../types/BotStrategy'
 import type { Direction } from '../../types/Direction'
 import type { GameState } from '../../types/GameState'
 import type { Position } from '../../types/Position'
-import { placeBomb as corePlaceBomb } from '../core/actions'
-import { applyEnemyMove } from './driver'
+import { applyEnemyBomb, applyEnemyMove } from './driver'
 import { isHitByExplosion } from '../core/rules'
 import { BOMBER_STATS, updateBomber } from './strategies/bomberBot'
 import type { Bomber, BomberDeps } from './strategies/bomberBot'
@@ -196,7 +195,9 @@ export function createBomberDeps(ctx: DepsContext): BomberDeps {
     },
 
     placeBomb(_state, ownerId: string): void {
-      ctx.state = corePlaceBomb(ctx.state, ownerId)
+      // Le `placeBomb` du Core ne regarde que `state.players` : pour un
+      // ennemi il ne faisait rien. Voir `applyEnemyBomb`.
+      ctx.state = applyEnemyBomb(ctx.state, ownerId)
     },
 
     isNearOwnBombs(_state, bomber: Bomber): boolean {
