@@ -21,6 +21,17 @@ describe('gameSetup (adaptateur provisoire Lobby → partie)', () => {
     }
   })
 
+  it('utilise Prim pour le niveau Moyen', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(7)
+    try {
+      expect(createMapForLevel('abandoned-factory')).toEqual(
+        generateMap({ width: 13, height: 11, difficulty: 'prim', seed: 7 }),
+      )
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('donne une taille de carte par niveau, et une taille par défaut sinon', () => {
     expect(createMapForLevel('training-ground')).toMatchObject({ width: 11, height: 9 })
     expect(createMapForLevel('volcanic-labyrinth')).toMatchObject({ width: 15, height: 13 })

@@ -10,8 +10,9 @@ import { LEVELS, findLevel } from './levels'
 
 // Level.difficulty est un libellé d'affichage ('Facile', 'Moyen', 'Difficile'), pas une
 // valeur du type Difficulty de generateMap.ts : la correspondance est faite ici.
-// Difficile → labyrinthe DFS ; les autres niveaux → 'random' en attendant leurs algorithmes.
+// Moyen → Prim, Difficile → labyrinthe DFS ; Facile → 'random' en attendant l'automate cellulaire.
 const LEVEL_GENERATORS: Record<string, Difficulty> = {
+  'abandoned-factory': 'prim',
   'volcanic-labyrinth': 'dfs',
 }
 
