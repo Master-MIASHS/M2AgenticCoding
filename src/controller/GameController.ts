@@ -12,6 +12,14 @@ export type StateListener = (state: GameState) => void;
 export type GameOverListener = (winnerId: string | null, state: GameState) => void;
 
 export interface GameControllerOptions {
+  /**
+   * Délai minimal, en millisecondes, entre deux pas acceptés d'un même joueur.
+   * Un pas demandé trop tôt n'est pas perdu : le dernier est appliqué dès la fin du
+   * délai, et remplace ceux demandés avant lui. 0 (défaut) : aucun délai.
+   */
+  moveDelayMs?: number;
+  /** Horloge en millisecondes (`Date.now` par défaut), injectable pour les tests. */
+  now?: () => number;
   tickMs?: number;
 }
 
@@ -29,6 +37,12 @@ export interface GameControllerOptions {
 export class GameController {
   private state: GameState;
   private readonly tickMs: number;
+  private readonly moveDelayMs: number;
+  private readonly now: () => number;
+  private readonly lastMoveAt = new Map<string, number>();
+  // Dernier pas demandé trop tôt, par joueur, et la minuterie qui l'appliquera.
+  private readonly pendingMoves = new Map<string, Direction>();
+  private readonly pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private readonly stateListeners = new Set<StateListener>();
   private readonly gameOverListeners = new Set<GameOverListener>();
@@ -37,6 +51,8 @@ export class GameController {
   constructor(map: GameMap, players: Player[], options: GameControllerOptions = {}) {
     this.state = createInitialState(map, players);
     this.tickMs = options.tickMs ?? DEFAULT_TICK_MS;
+    this.moveDelayMs = options.moveDelayMs ?? 0;
+    this.now = options.now ?? Date.now;
   }
 
   getState(): GameState {
@@ -81,6 +97,9 @@ export class GameController {
   /** Arrête la boucle et libère tous les abonnés (démontage de <BomberGame/>). */
   destroy(): void {
     this.stop();
+    for (const playerId of [...this.pendingTimers.keys()]) {
+      this.cancelPendingMove(playerId);
+    }
     this.stateListeners.clear();
     this.gameOverListeners.clear();
   }
@@ -93,7 +112,66 @@ export class GameController {
   // --- Intentions (Phaser input, bots) ---
 
   movePlayer(playerId: string, direction: Direction): void {
+    const waitMs = this.moveWaitMs(playerId);
+    if (waitMs > 0 || this.pendingMoves.has(playerId)) {
+      // Trop tôt : on ne retient que la dernière direction demandée, qui remplace la
+      // précédente. Le personnage s'arrête donc au plus un pas après les dernières touches.
+      this.pendingMoves.set(playerId, direction);
+      this.schedulePendingMove(playerId, waitMs);
+      return;
+    }
+
+    this.tryMove(playerId, direction);
+  }
+
+  /** Temps restant avant que le joueur puisse refaire un pas (0 ou moins : tout de suite). */
+  private moveWaitMs(playerId: string): number {
+    const lastMoveAt = this.lastMoveAt.get(playerId);
+    return lastMoveAt === undefined ? 0 : this.moveDelayMs - (this.now() - lastMoveAt);
+  }
+
+  /** Demande le pas au Core ; seul un pas accepté relance le délai (un mur n'en coûte pas). */
+  private tryMove(playerId: string, direction: Direction): void {
+    const now = this.now();
+    const before = this.state;
     this.apply(movePlayer(this.state, playerId, direction));
+    if (this.state !== before) {
+      this.lastMoveAt.set(playerId, now);
+    }
+  }
+
+  private schedulePendingMove(playerId: string, waitMs: number): void {
+    if (this.pendingTimers.has(playerId)) {
+      return;
+    }
+    this.pendingTimers.set(
+      playerId,
+      setTimeout(() => this.applyPendingMove(playerId), Math.max(0, Math.ceil(waitMs))),
+    );
+  }
+
+  private applyPendingMove(playerId: string): void {
+    this.pendingTimers.delete(playerId);
+    const direction = this.pendingMoves.get(playerId);
+    if (direction === undefined) {
+      return;
+    }
+
+    const waitMs = this.moveWaitMs(playerId);
+    if (waitMs > 0) {
+      // La minuterie s'est déclenchée un peu trop tôt : on attend le reste du délai.
+      this.schedulePendingMove(playerId, waitMs);
+      return;
+    }
+
+    this.pendingMoves.delete(playerId);
+    this.tryMove(playerId, direction);
+  }
+
+  private cancelPendingMove(playerId: string): void {
+    clearTimeout(this.pendingTimers.get(playerId));
+    this.pendingTimers.delete(playerId);
+    this.pendingMoves.delete(playerId);
   }
 
   placeBomb(playerId: string): void {

@@ -1,58 +1,30 @@
 import type Phaser from 'phaser'
 import type { GameState } from '../../../types/GameState'
-import { TileType, type Tile } from '../../../types/Map'
 import type { Position } from '../../../types/Position'
-
-interface TileStyle {
-  readonly fillColor: number
-  readonly fillAlpha: number
-  readonly strokeColor: number
-  readonly strokeWidth: number
-}
-
-export const MAP_TILE_STYLES: Readonly<Record<TileType, TileStyle>> = {
-  [TileType.FLOOR]: {
-    fillColor: 0x73a942,
-    fillAlpha: 1,
-    strokeColor: 0x5b8a35,
-    strokeWidth: 1,
-  },
-  [TileType.WALL]: {
-    fillColor: 0x384454,
-    fillAlpha: 1,
-    strokeColor: 0x202938,
-    strokeWidth: 2,
-  },
-  [TileType.WALL_DESTRUCTIBLE]: {
-    fillColor: 0x8c4d22,
-    fillAlpha: 1,
-    strokeColor: 0x542b14,
-    strokeWidth: 2,
-  },
-  [TileType.SPAWN]: {
-    fillColor: 0x669b3b,
-    fillAlpha: 1,
-    strokeColor: 0x4c7d2c,
-    strokeWidth: 1,
-  },
-}
+import { MAP_TILES_TEXTURE_KEY, mapTileFrame } from './mapTiles'
+import { usePixelArtFiltering } from './pixelArt'
 
 export interface MapRendererOptions {
   readonly tileSize?: number
   readonly depth?: number
+  /** Planche des cases, chargée par preloadMapTiles(). */
+  readonly textureKey?: string
 }
 
 interface RenderedTile {
-  readonly rectangle: Phaser.GameObjects.Rectangle
-  readonly position: Position
-  details: Phaser.GameObjects.Rectangle[]
-  tile: Tile
+  readonly image: Phaser.GameObjects.Image
+  frame: number
 }
 
+/**
+ * Affiche chaque case de GameState.map avec sa frame de la planche tiles.png,
+ * choisie par mapTileFrame() : herbe, mur en pierre, caisse ou point d'apparition.
+ */
 export class MapRenderer {
   private readonly renderedTiles = new Map<string, RenderedTile>()
   private readonly tileSize: number
   private readonly depth: number
+  private readonly textureKey: string
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -60,6 +32,7 @@ export class MapRenderer {
   ) {
     this.tileSize = options.tileSize ?? 64
     this.depth = options.depth ?? 0
+    this.textureKey = options.textureKey ?? MAP_TILES_TEXTURE_KEY
   }
 
   render(state: GameState): void {
@@ -68,22 +41,24 @@ export class MapRenderer {
 
     for (let y = 0; y < map.height; y += 1) {
       for (let x = 0; x < map.width; x += 1) {
-        const tile = map.tiles[y]?.[x]
-
-        if (tile === undefined) {
+        if (map.tiles[y]?.[x] === undefined) {
           continue
         }
 
         const position = { x, y }
         const key = this.tileKey(position)
+        // Recalculée pour chaque case : l'ombre du sol dépend de la case du
+        // dessus, qui peut changer sans que la case elle-même change.
+        const frame = mapTileFrame(map, position)
         const renderedTile = this.renderedTiles.get(key)
 
         visibleTileKeys.add(key)
 
-        if (renderedTile) {
-          this.updateTile(renderedTile, tile)
-        } else {
-          this.createTile(position, tile)
+        if (!renderedTile) {
+          this.createTile(key, position, frame)
+        } else if (renderedTile.frame !== frame) {
+          renderedTile.image.setFrame(frame)
+          renderedTile.frame = frame
         }
       }
     }
@@ -93,46 +68,32 @@ export class MapRenderer {
 
   destroy(): void {
     for (const renderedTile of this.renderedTiles.values()) {
-      this.destroyTile(renderedTile)
+      renderedTile.image.destroy()
     }
 
     this.renderedTiles.clear()
   }
 
-  private createTile(position: Position, tile: Tile): void {
-    const style = MAP_TILE_STYLES[tile]
-    const rectangle = this.scene.add.rectangle(
-      this.gridToWorld(position.x),
-      this.gridToWorld(position.y),
-      this.tileSize,
-      this.tileSize,
-      style.fillColor,
-      style.fillAlpha,
-    )
-
-    rectangle.setStrokeStyle(style.strokeWidth, style.strokeColor, 1)
-    rectangle.setDepth(this.depth)
-
-    this.renderedTiles.set(this.tileKey(position), {
-      rectangle,
-      position,
-      details: this.createTileDetails(position, tile),
-      tile,
-    })
-  }
-
-  private updateTile(renderedTile: RenderedTile, tile: Tile): void {
-    if (renderedTile.tile === tile) {
-      return
+  private createTile(key: string, position: Position, frame: number): void {
+    if (this.renderedTiles.size === 0) {
+      // La planche reste nette une fois agrandie de 32 à 64 px. Réglé au premier
+      // dessin plutôt que dans le constructeur, pour que créer le renderer ne
+      // demande rien à la scène (les doublures de scène des tests de GameScene
+      // n'ont pas de cache de textures).
+      usePixelArtFiltering(this.scene, this.textureKey)
     }
 
-    const style = MAP_TILE_STYLES[tile]
+    const image = this.scene.add.image(
+      this.gridToWorld(position.x),
+      this.gridToWorld(position.y),
+      this.textureKey,
+      frame,
+    )
 
-    renderedTile.rectangle.setFillStyle(style.fillColor, style.fillAlpha)
-    renderedTile.rectangle.setStrokeStyle(style.strokeWidth, style.strokeColor, 1)
-    this.destroyDetails(renderedTile)
-    renderedTile.details = this.createTileDetails(renderedTile.position, tile)
-    renderedTile.tile = tile
+    image.setDisplaySize(this.tileSize, this.tileSize)
+    image.setDepth(this.depth)
+
+    this.renderedTiles.set(key, { image, frame })
   }
 
   private removeMissingTiles(visibleTileKeys: ReadonlySet<string>): void {
@@ -141,150 +102,9 @@ export class MapRenderer {
         continue
       }
 
-      this.destroyTile(renderedTile)
+      renderedTile.image.destroy()
       this.renderedTiles.delete(key)
     }
-  }
-
-  private createTileDetails(
-    position: Position,
-    tile: Tile,
-  ): Phaser.GameObjects.Rectangle[] {
-    const centerX = this.gridToWorld(position.x)
-    const centerY = this.gridToWorld(position.y)
-    const size = this.tileSize
-
-    switch (tile) {
-      case TileType.FLOOR: {
-        const variation = (position.x + position.y * 3) % 2
-        const leftColor = variation === 0 ? 0x4f7f2d : 0x5c9135
-        const rightColor = variation === 0 ? 0x91bd5a : 0x84b34e
-
-        return [
-          this.createDetail(
-            centerX - size * 0.22,
-            centerY - size * 0.16,
-            size * 0.18,
-            Math.max(2, size * 0.04),
-            leftColor,
-          ),
-          this.createDetail(
-            centerX + size * 0.21,
-            centerY + size * 0.18,
-            Math.max(2, size * 0.04),
-            size * 0.16,
-            rightColor,
-          ),
-        ]
-      }
-
-      case TileType.WALL:
-        return [
-          this.createDetail(
-            centerX,
-            centerY,
-            size - 8,
-            size - 8,
-            0x657181,
-          ),
-          this.createDetail(
-            centerX,
-            centerY - size * 0.28,
-            size - 12,
-            Math.max(3, size * 0.08),
-            0x8591a0,
-          ),
-          this.createDetail(
-            centerX,
-            centerY + size * 0.06,
-            size - 8,
-            Math.max(2, size * 0.04),
-            0x424c59,
-          ),
-        ]
-
-      case TileType.WALL_DESTRUCTIBLE:
-        return [
-          this.createDetail(
-            centerX,
-            centerY,
-            size - 8,
-            size - 8,
-            0xc97936,
-          ),
-          this.createDetail(
-            centerX,
-            centerY,
-            size - 8,
-            Math.max(5, size * 0.12),
-            0x7a3f1e,
-          ),
-          this.createDetail(
-            centerX,
-            centerY,
-            Math.max(5, size * 0.12),
-            size - 8,
-            0x7a3f1e,
-          ),
-          this.createDetail(
-            centerX,
-            centerY,
-            Math.max(4, size * 0.09),
-            Math.max(4, size * 0.09),
-            0xf0b35f,
-          ),
-        ]
-
-      case TileType.SPAWN:
-        return [
-          this.createDetail(
-            centerX,
-            centerY,
-            size * 0.76,
-            size * 0.76,
-            0x2879a9,
-          ),
-          this.createDetail(
-            centerX,
-            centerY,
-            size * 0.56,
-            size * 0.56,
-            0x62b8d9,
-          ),
-          this.createDetail(
-            centerX,
-            centerY,
-            size * 0.26,
-            size * 0.26,
-            0xbdebf4,
-          ),
-        ]
-    }
-  }
-
-  private createDetail(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    fillColor: number,
-  ): Phaser.GameObjects.Rectangle {
-    const detail = this.scene.add.rectangle(x, y, width, height, fillColor, 1)
-
-    detail.setDepth(this.depth + 0.1)
-
-    return detail
-  }
-
-  private destroyDetails(renderedTile: RenderedTile): void {
-    for (const detail of renderedTile.details) {
-      detail.destroy()
-    }
-  }
-
-  private destroyTile(renderedTile: RenderedTile): void {
-    renderedTile.rectangle.destroy()
-    this.destroyDetails(renderedTile)
   }
 
   private tileKey(position: Position): string {

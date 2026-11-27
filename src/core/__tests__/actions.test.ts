@@ -130,4 +130,12 @@ describe('tick with chain reactions', () => {
     expect(next.bombs).toHaveLength(0);
     expect(next.explosions).toHaveLength(1);
   });
+
+  it('advances the tick counter from an undefined or existing value', () => {
+    const fromUndefined = tick(createState());
+    expect(fromUndefined.tick).toBe(1);
+
+    const fromExisting = tick({ ...createState(), tick: 4 });
+    expect(fromExisting.tick).toBe(5);
+  });
 });

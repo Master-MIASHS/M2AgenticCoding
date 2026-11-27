@@ -1,6 +1,6 @@
-# Sprites de la bombe, de l'explosion et des bonus
+# Sprites de la bombe, de l'explosion, des bonus, des ennemis et de la carte
 
-`public/assets/bomb.png`, `public/assets/explosion.png` et `public/assets/items.png` sont **générés par les scripts de ce dossier**. Pour les changer, on modifie le code puis on les régénère : une retouche faite à la main dans les PNG serait écrasée à la génération suivante.
+`public/assets/bomb.png`, `public/assets/explosion.png`, `public/assets/items.png`, `public/assets/enemies.png` et `public/assets/tiles.png` sont **générés par les scripts de ce dossier**. Pour les changer, on modifie le code puis on les régénère : une retouche faite à la main dans les PNG serait écrasée à la génération suivante.
 
 ## Régénérer
 
@@ -22,6 +22,8 @@ La génération est déterministe : sans modification du code, les PNG régéné
 | `bomb.mjs` | frames de la bombe |
 | `explosion.mjs` | frames de l'explosion |
 | `items.mjs` | jetons des bonus, dessinés en texte, et éclat de disparition |
+| `enemies.mjs` | ennemis (attente, déplacement, action) et nuage de disparition |
+| `tiles.mjs` | cases de la carte : sol, murs, caisses et leur bris, points d'apparition |
 | `palette.mjs` | couleurs communes aux planches |
 | `draw.mjs` | primitives de dessin : pixels, motifs en texte, contour, superposition, assemblage, aperçu |
 | `png.mjs` | encodeur PNG minimal, fondé sur le zlib de Node |
@@ -60,11 +62,36 @@ Ligne 7 : éclat de disparition, en 4 étapes (colonnes 0 à 3).
 
 Les icônes sont écrites en texte dans `items.mjs`, un caractère par pixel, avec une légende de couleurs ; le contour noir est ajouté automatiquement. Pour ajouter un bonus, ajouter une icône à la liste et la ligne correspondante dans `ITEM_ICON_ROWS` (`ItemRenderer.ts`).
 
+### `enemies.png` : 8 colonnes × 8 lignes
+
+Lignes 0 à 6 : un ennemi par ligne, dans l'ordre slime, ghost, tracker, bomber, sprinter, gardien, type inconnu (« ? »). Ils sont dessinés tournés vers la droite ; le renderer les retourne quand ils vont vers la gauche.
+
+| Colonnes | Contenu |
+| --- | --- |
+| 0-1 | attente : l'ennemi respire |
+| 2-5 | déplacement : un cycle complet par case parcourue |
+| 6-7 | action propre au type : le slime s'étale, le ghost se dissout dans un mur, le tracker s'alarme, le bomber lance sa bombe, le sprinter fonce ; la garde du gardien attend que l'état expose son bouclier (#193) |
+
+Ligne 7 : nuage de disparition, commun à tous les ennemis, en 5 étapes (colonnes 0 à 4).
+
+Chaque ennemi est dessiné par une fonction de `enemies.mjs`, à partir d'ellipses ombrées comme la bombe. Pour ajouter un type, ajouter sa fonction et son nom à `ENEMY_ORDER`, juste avant `unknown`, puis la ligne correspondante dans `ENEMY_ROWS` (`EnemyRenderer.ts`).
+
+### `tiles.png` : 5 colonnes × 4 lignes
+
+| Ligne | Contenu |
+| --- | --- |
+| 0 | sol en herbe, 4 variantes (colonnes 0 à 3) ; colonne 4 : le même sol, assombri par l'ombre d'un bloc posé sur la case du dessus |
+| 1 | mur indestructible, bloc de pierre bleue vu de trois quarts, 3 variantes |
+| 2 | caisse destructible posée sur l'herbe (colonne 0), puis 4 étapes de bris (colonnes 1 à 4) sur fond transparent, à afficher par-dessus le sol qui la remplace |
+| 3 | point d'apparition, plateforme lumineuse en 2 frames à alterner |
+
+Toutes les cases sont opaques, sauf les étapes de bris. `src/render/renderers/mapTiles.ts` donne les numéros de frame (`MAP_TILE_FRAMES`), le préchargement (`preloadMapTiles`) et la frame d'une case de la carte (`mapTileFrame`), avec les variantes et l'ombre sous les blocs. `MapRenderer.ts` affiche chaque case avec cette frame.
+
 ## Modifier les sprites
 
 - Couleurs : `palette.mjs`.
-- Formes : constantes en tête de `bomb.mjs` et de `explosion.mjs`, motifs en texte de `items.mjs`.
-- Si la disposition d'une planche change (nombre ou ordre des frames), mettre à jour les constantes correspondantes dans `src/render/renderers/BombRenderer.ts`, `ExplosionRenderer.ts` ou `ItemRenderer.ts`.
+- Formes : constantes en tête de `bomb.mjs` et de `explosion.mjs`, motifs en texte de `items.mjs`, une fonction par ennemi dans `enemies.mjs`, une fonction par sorte de case dans `tiles.mjs`.
+- Si la disposition d'une planche change (nombre ou ordre des frames), mettre à jour les constantes correspondantes dans `src/render/renderers/BombRenderer.ts`, `ExplosionRenderer.ts`, `ItemRenderer.ts`, `EnemyRenderer.ts` ou `mapTiles.ts`.
 
 ## Remplacer par des assets externes
 

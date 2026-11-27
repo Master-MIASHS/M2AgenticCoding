@@ -1,6 +1,6 @@
 /**
- * Palette commune aux sprites de la bombe et de l'explosion : contour quasi noir
- * et couleurs saturées, dans l'esprit du sprite du personnage.
+ * Palette commune aux sprites (bombe, explosion, bonus, ennemis) : contour quasi
+ * noir et couleurs saturées, dans l'esprit du sprite du personnage.
  */
 
 export const OUTLINE = '#0d0d14'
@@ -65,3 +65,129 @@ export const KICK_BOOT = { light: '#ffc27a', base: '#d9822b', shadow: '#8a4a14' 
 
 /** Centre bleu du bouclier. */
 export const SHIELD = { light: '#8fb6ff', base: '#3a7bf0' }
+
+/** Yeux et détails sombres des ennemis. */
+export const INK = '#1b1626'
+
+/** Blanc des yeux et reflets des ennemis. */
+export const SPARKLE = '#fffdf5'
+
+/** Slime : gelée bleu-turquoise, qui se détache de l'herbe. */
+export const SLIME = {
+  shadow: '#155c8a',
+  base: '#2b9fd6',
+  light: '#5fd0f2',
+  highlight: '#a6f0ff',
+  shine: '#ffffff',
+}
+
+/** Ghost : drap pâle, légèrement lavande. */
+export const GHOST = {
+  shadow: '#8e93c9',
+  base: '#c9ccf2',
+  light: '#e6e8ff',
+  highlight: '#f7f8ff',
+  shine: '#ffffff',
+  blush: '#f2a7c3',
+}
+
+/** Tracker : chasseur cramoisi à l'œil unique. */
+export const TRACKER = {
+  shadow: '#6b1424',
+  base: '#b52a3a',
+  light: '#e2505a',
+  highlight: '#ff8a86',
+  shine: '#ffd6d0',
+  legs: '#3a1020',
+  iris: '#ffc93a',
+  alert: '#ff3b2e',
+}
+
+/** Bomber : combinaison orange et visière sombre. */
+export const BOMBER = {
+  shadow: '#8f4210',
+  base: '#e07a22',
+  light: '#f7a24a',
+  highlight: '#ffd08a',
+  shine: '#fff0d6',
+  boots: '#3b2418',
+  visor: '#1d2238',
+  visorShine: '#7fd6ff',
+}
+
+/** Sprinter : bolide jaune vif zébré d'un éclair orange. */
+export const SPRINTER = {
+  shadow: '#b9790a',
+  base: '#f2c12e',
+  light: '#ffe066',
+  highlight: '#fff3a6',
+  shine: '#ffffff',
+  bolt: '#ff7a1a',
+  legs: '#6b4a0c',
+  trail: '#fff3a6',
+}
+
+/** Gardien : armure d'acier, regard lumineux, bouclier frontal. */
+export const GARDIEN = {
+  shadow: '#3f475c',
+  base: '#6c7891',
+  light: '#97a3bb',
+  highlight: '#c5cee0',
+  shine: '#eef2fa',
+  boots: '#262b38',
+  eyes: '#6ff7ff',
+}
+
+/** Nuage clair laissé par un ennemi qui disparaît. */
+export const POOF = { light: '#f1eff7', shadow: '#bdb8cc' }
+
+/** Ennemi d'un type encore inconnu du rendu : gris neutre. */
+export const UNKNOWN_ENEMY = {
+  shadow: '#4a4655',
+  base: '#7a7586',
+  light: '#a29dad',
+  highlight: '#c8c4d1',
+  shine: '#f1eff5',
+}
+
+/** Herbe du sol, de la touffe la plus sombre à la pointe éclairée. */
+export const GRASS = {
+  deep: '#4a7a2b',
+  dark: '#5b8a35',
+  base: '#73a942',
+  light: '#86bd4e',
+  tip: '#9fd062',
+  flower: '#fff3b0',
+  flowerCore: '#ffb23f',
+}
+
+/** Mur indestructible : bloc de pierre bleue, vu de trois quarts. */
+export const STONE_WALL = {
+  topLight: '#a9c6ff',
+  top: '#7aa3f2',
+  topShadow: '#5b84d6',
+  frontLight: '#5582d6',
+  front: '#3b6bc4',
+  frontDark: '#28509b',
+  mortar: '#1b3670',
+}
+
+/** Caisse destructible : bois clair, planches et renfort sombres. */
+export const CRATE = {
+  topLight: '#e8b072',
+  top: '#d0904f',
+  frontLight: '#c98647',
+  front: '#b5733a',
+  frontDark: '#8a5223',
+  brace: '#6e3e18',
+  nail: '#f0dcae',
+}
+
+/** Point d'apparition : plateforme circulaire lumineuse. */
+export const SPAWN_PAD = {
+  rim: '#1d6a85',
+  ring: '#2b8fb0',
+  ringLight: '#58c7e8',
+  core: '#c9f5ff',
+  glow: '#ffffff',
+}
