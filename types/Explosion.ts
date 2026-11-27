@@ -22,4 +22,12 @@ export interface Explosion {
    * (ex. le Bomber, `is_immune_to_own_explosion`).
    */
   ownerId?: string;
+  /**
+   * Entités ayant déjà reçu les dégâts de cette explosion, maintenu par
+   * `resolveGameRules`. Une explosion ne blesse une même entité qu'UNE FOIS,
+   * même si les règles se relancent (déplacement, ennemis) pendant que
+   * l'explosion est encore dans l'état — sans ce garde-fou, chaque appel
+   * réappliquerait les dégâts. Transitoire, comme le reste du type.
+   */
+  damagedIds?: string[];
 }

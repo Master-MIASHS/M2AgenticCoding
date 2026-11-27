@@ -342,6 +342,74 @@ describe('explosion damage (#183 point 1)', () => {
     expect(next.players[0].alive).toBe(true);
     expect(next.players[0].health).toBe(1);
   });
+
+  it("n'applique les dégâts d'une même explosion qu'une fois, même si les règles se relancent", () => {
+    const state = createState();
+    state.players = [playerWithHp('p1', 1, 1, 3)];
+    state.explosions = [{ id: 'e1', position: { x: 1, y: 2 }, range: 1 }]; // souffle (1, 1)
+
+    const afterRules = resolveGameRules(state);
+    expect(afterRules.players[0].health).toBe(2);
+
+    // Le joueur se déplace alors que l'explosion est encore dans l'état
+    // (movePlayer rappelle resolveGameRules) : pas de second dégât, même en
+    // restant dans le souffle.
+    const afterMove = movePlayer(afterRules, 'p1', 'down'); // (1, 1) -> (1, 2), centre du souffle
+    expect(afterMove.players[0].position).toEqual({ x: 1, y: 2 });
+    expect(afterMove.players[0].health).toBe(2);
+
+    // Relancer les règles sur l'état inchangé non plus.
+    expect(resolveGameRules(afterRules)).toBe(afterRules);
+  });
+
+  it("blessent une entité qui entre dans le souffle d'une explosion active — une seule fois", () => {
+    const state = createState();
+    state.players = [playerWithHp('p1', 2, 3, 3)]; // hors du souffle
+    // Zone de e1 : (1,2), (0,2), (2,2), (1,1), (1,3).
+    state.explosions = [{ id: 'e1', position: { x: 1, y: 2 }, range: 1 }];
+
+    const before = resolveGameRules(state);
+    expect(before.players[0].health).toBe(3); // hors zone : intact
+
+    const moved = movePlayer(before, 'p1', 'up'); // (2, 3) -> (2, 2) : dans le souffle
+    expect(moved.players[0].position).toEqual({ x: 2, y: 2 });
+    expect(moved.players[0].health).toBe(2); // blessé en entrant (contrat bots)
+
+    const rechecked = resolveGameRules(moved); // toujours dans le souffle
+    expect(rechecked.players[0].health).toBe(2); // pas de second coup
+  });
+
+  it("n'applique pas deux fois les dégâts d'une explosion à un ennemi", () => {
+    const state = createState();
+    state.players = [state.players[0]]; // p1 à (1, 1), hors du souffle
+    state.enemies = [gardienAt(1, 2)];
+    state.explosions = [{ id: 'e1', position: { x: 1, y: 3 }, range: 1 }]; // souffle (1, 2)
+
+    const after = resolveGameRules(state);
+    expect(after.enemies?.[0].alive).toBe(true);
+    expect(after.enemies?.[0].stats.hp).toBe(1);
+
+    const again = resolveGameRules(after);
+    expect(again).toBe(after); // rien ne change : même état retourné
+    expect(again.enemies?.[0].stats.hp).toBe(1);
+  });
+
+  it('conserve les PV entre plusieurs ticks sans nouvelle explosion', () => {
+    const state = createState();
+    state.players = [playerWithHp('p1', 1, 1, 3)];
+    state.bombs = [{ id: 'b1', ownerId: 'p1', position: { x: 1, y: 2 }, range: 1, timer: 3 }];
+
+    const t1 = tick(state); // mèche 2
+    const t2 = tick(t1); // mèche 1
+    expect(t2.players[0].health).toBe(3);
+
+    const t3 = tick(t2); // explosion : 1 dégât
+    expect(t3.players[0].health).toBe(2);
+
+    const t4 = tick(t3); // pas d'explosion : PV conservés
+    expect(t4.players[0].health).toBe(2);
+    expect(t4.players[0].alive).toBe(true);
+  });
 });
 
 describe('moveEnemy (#232)', () => {

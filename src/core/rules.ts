@@ -2,7 +2,6 @@ import type { Explosion } from '../../types/Explosion';
 import type { GameState, GameStatus } from '../../types/GameState';
 import type { GameMap, Tile } from '../../types/Map';
 import { TileType } from '../../types/Map';
-import type { Player } from '../../types/Player';
 import type { Position } from '../../types/Position';
 import { applyDamage, type Character } from '../characters/characterModel';
 import { BOMB_DEFAULT_DAMAGE } from '../objects/config';
@@ -122,8 +121,10 @@ export function isHitByExplosion(map: GameMap, explosion: Explosion, position: P
  * Dégâts d'explosion (#183 point 1), appliqués explosion par explosion
  * (cumul dans le tick) via `applyExplosionDamage` (Bombs/Objects, #153) :
  * - un joueur avec un modèle de vie (`health`/`maxHealth`, #149/#187)
- *   subit de vrais dégâts via `applyDamage` (bouclier d'abord, vie ensuite,
- *   bornée à 0, mort à 0 PV) ;
+ *   subit de vrais dégâts sur `health` via `applyDamage` (bornée à 0,
+ *   mort à 0 PV). NB : `applyDamage` ne consomme PAS `shield` —
+ *   l'absorption par le bouclier n'est pas implémentée dans le mécanisme
+ *   partagé (#149) et reste une décision de jeu à trancher (Characters) ;
  * - un joueur SANS modèle de vie garde le comportement historique :
  *   mort instantanée (aucun changement pour les états existants) ;
  * - un ennemi perd dans son `stats.hp` (table de design, ex. Gardien 2 PV :
@@ -133,6 +134,14 @@ export function isHitByExplosion(map: GameMap, explosion: Explosion, position: P
  * - un ennemi doté de `is_immune_to_own_explosion` (Bomber) ignore les
  *   explosions de sa propre bombe (`explosion.ownerId`) ; un joueur n'a pas
  *   cette immunité (décision de jeu à trancher, voir la PR).
+ *
+ * Une même explosion ne blesse une même entité qu'UNE FOIS : les entités
+ * déjà blessées sont tracées dans `explosion.damagedIds`, mis à jour ici.
+ * Sans ce garde-fou, chaque relance des règles (movePlayer, moveEnemy,
+ * pilote des ennemis) pendant que l'explosion est encore dans l'état
+ * réappliquerait les dégâts. Une entité qui ENTRE dans le souffle d'une
+ * explosion active est blessée (contrat des bots, test driver) — c'est son
+ * premier dégât pour cette explosion, donc il est appliqué.
  *
  * Le contact avec un ennemi vivant tue le joueur sur le coup, inchangé
  * (les dégâts de contact via `stats.damage` sont une décision à venir).
@@ -150,25 +159,42 @@ export function resolveGameRules(state: GameState): GameState {
   const isHit = (explosion: Explosion, position: Position) =>
     isHitByExplosion(state.map, explosion, position);
 
-  /** Dégâts d'une explosion sur un joueur : modèle de vie ou mort legacy. */
-  const damagePlayer = (player: Player, amount: number): Player => {
-    if (!player.alive) {
-      return player;
-    }
-    if (player.health === undefined || player.maxHealth === undefined) {
-      return { ...player, alive: false };
-    }
-    return applyDamage(player as Character, amount);
+  // Explosion id -> entités qui ont déjà reçu ses dégâts (graine :
+  // `damagedIds` de l'état, mises à jour au fil de ce passage).
+  const damagedBy = new Map<string, Set<string>>(
+    state.explosions.map((explosion) => [explosion.id, new Set(explosion.damagedIds ?? [])]),
+  );
+  const alreadyDamaged = (explosionId: string, entityId: string) =>
+    damagedBy.get(explosionId)?.has(entityId) ?? false;
+  const markDamaged = (explosionId: string, entityId: string) => {
+    damagedBy.get(explosionId)?.add(entityId);
   };
 
   let players = state.players;
   for (const explosion of state.explosions) {
     const before = players;
-    const { targets } = applyExplosionDamage(explosion, before, isHit, damagePlayer);
-    players = targets;
-    if (targets.some((player, index) => player !== before[index])) {
-      changed = true;
+    const { targets } = applyExplosionDamage(
+      explosion,
+      before,
+      isHit,
+      (player, amount) => {
+        // Une fois par explosion par entité, et jamais un joueur mort.
+        if (!player.alive || alreadyDamaged(explosion.id, player.id)) {
+          return player;
+        }
+        if (player.health === undefined || player.maxHealth === undefined) {
+          return { ...player, alive: false };
+        }
+        return applyDamage(player as Character, amount);
+      },
+    );
+    for (let index = 0; index < targets.length; index += 1) {
+      if (targets[index] !== before[index]) {
+        markDamaged(explosion.id, targets[index].id);
+        changed = true;
+      }
     }
+    players = targets;
   }
 
   // Contact : un joueur vivant sur la case d'un ennemi vivant meurt sur le
@@ -201,14 +227,24 @@ export function resolveGameRules(state: GameState): GameState {
       if (immuneToOwnExplosion && explosion.ownerId === enemy.id) {
         continue;
       }
+      if (alreadyDamaged(explosion.id, enemy.id)) {
+        continue;
+      }
       const hp = current.stats.hp - (explosion.damage ?? BOMB_DEFAULT_DAMAGE);
       current = { ...current, stats: { ...current.stats, hp }, alive: hp > 0 };
+      markDamaged(explosion.id, enemy.id);
       changed = true;
       if (!current.alive) {
         break;
       }
     }
     return current;
+  });
+
+  // Les explosions repartent dans l'état avec leur garde-fou à jour.
+  const explosions = state.explosions.map((explosion) => {
+    const damaged = damagedBy.get(explosion.id);
+    return damaged ? { ...explosion, damagedIds: [...damaged] } : explosion;
   });
 
   const survivors = playersAfterContact.filter((player) => player.alive).length;
@@ -229,5 +265,5 @@ export function resolveGameRules(state: GameState): GameState {
     return state;
   }
 
-  return { ...state, players: playersAfterContact, enemies, status };
+  return { ...state, players: playersAfterContact, enemies, explosions, status };
 }
