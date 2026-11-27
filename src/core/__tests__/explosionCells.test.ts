@@ -3,7 +3,8 @@ import type { Explosion } from '../../../types/Explosion';
 import type { GameState } from '../../../types/GameState';
 import { TileType } from '../../../types/Map';
 import { createEmptyMap } from '../../generation/grid';
-import { isHitByExplosion, resolveGameRules } from '../rules';
+import { tick } from '../actions';
+import { isHitByExplosion } from '../rules';
 
 describe('explosion cells', () => {
   it('uses the supplied cells even outside the legacy cross and range', () => {
@@ -70,22 +71,24 @@ describe('explosion cells', () => {
     expect(isHitByExplosion(map, explosion, { x: 4, y: 1 })).toBe(false);
   });
 
-  it('eliminates only players in the supplied cells without mutating the state', () => {
+  it('eliminates only players in the computed blast cells, through a real bomb', () => {
+    // Les dégâts d'explosion aux joueurs passent par tick()/detonate()
+    // (#183 point 1), pas par resolveGameRules directement : on vérifie
+    // donc le pipeline réel (computeBlastZone -> applyDamage) plutôt
+    // qu'une Explosion.cells fournie à la main.
     const state: GameState = {
       map: createEmptyMap(5, 5),
       players: [
-        { id: 'hit', position: { x: 3, y: 3 }, direction: 'up', speed: 1, alive: true },
-        { id: 'safe', position: { x: 2, y: 1 }, direction: 'up', speed: 1, alive: true },
+        { id: 'hit', position: { x: 2, y: 1 }, direction: 'up', speed: 1, alive: true },
+        { id: 'safe', position: { x: 4, y: 4 }, direction: 'up', speed: 1, alive: true },
       ],
-      bombs: [],
-      explosions: [{
-        id: 'e1', position: { x: 1, y: 1 }, range: 3, cells: [{ x: 3, y: 3 }],
-      }],
+      bombs: [{ id: 'b1', ownerId: 'hit', position: { x: 1, y: 1 }, range: 1, timer: 0 }],
+      explosions: [],
       status: 'playing',
     };
     const before = structuredClone(state);
 
-    const next = resolveGameRules(state);
+    const next = tick(state);
 
     expect(next.players.map((player) => player.alive)).toEqual([false, true]);
     expect(next.status).toBe('won');

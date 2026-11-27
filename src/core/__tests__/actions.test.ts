@@ -104,6 +104,61 @@ describe('resolveExplosion', () => {
   });
 });
 
+describe('explosion damage to players (#183 point 1)', () => {
+  it('kills a player with no health set, using the default of 1 hit point', () => {
+    const state = createState();
+    state.bombs = [{ id: 'b1', ownerId: 'player-1', position: { x: 1, y: 1 }, range: 0, timer: 0 }];
+
+    const next = resolveExplosion(state, 'b1');
+
+    expect(next.players[0].alive).toBe(false);
+    expect(next.players[0].health).toBe(0);
+  });
+
+  it('reduces health without killing a player who has more than one hit point', () => {
+    const state = createState();
+    state.players[0].health = 3;
+    state.players[0].maxHealth = 3;
+    state.bombs = [{ id: 'b1', ownerId: 'player-1', position: { x: 1, y: 1 }, range: 0, timer: 0 }];
+
+    const next = resolveExplosion(state, 'b1');
+
+    expect(next.players[0].alive).toBe(true);
+    expect(next.players[0].health).toBe(2);
+  });
+
+  it('reads bomb.damage instead of the default amount', () => {
+    const state = createState();
+    state.players[0].health = 3;
+    state.players[0].maxHealth = 3;
+    state.bombs = [
+      { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 1 }, range: 0, timer: 0, damage: 2 },
+    ];
+
+    const next = resolveExplosion(state, 'b1');
+
+    expect(next.players[0].health).toBe(1);
+  });
+
+  it('stacks damage from several bombs hitting the same player in one tick', () => {
+    const state: GameState = {
+      map: createEmptyMap(3, 3),
+      players: [{ id: 'player-1', position: { x: 1, y: 1 }, direction: 'down', speed: 1, alive: true, health: 3, maxHealth: 3 }],
+      bombs: [
+        { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 0 }, range: 1, timer: 0 },
+        { id: 'b2', ownerId: 'player-1', position: { x: 1, y: 2 }, range: 1, timer: 0 },
+      ],
+      explosions: [],
+      status: 'playing',
+    };
+
+    const next = tick(state);
+
+    expect(next.players[0].health).toBe(1); // touché par b1 ET b2, 1 dégât chacune
+    expect(next.players[0].alive).toBe(true);
+  });
+});
+
 describe('tick with chain reactions', () => {
   it('resolves a chain reaction between two bombs within the same tick', () => {
     const state = createState();

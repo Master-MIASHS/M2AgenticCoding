@@ -108,15 +108,21 @@ export function isHitByExplosion(map: GameMap, explosion: Explosion, position: P
 }
 
 /**
- * Applique les dégâts des explosions (joueurs et ennemis) et du contact
- * avec un ennemi vivant, puis détermine la fin d'une manche :
+ * Applique le contact avec un ennemi vivant aux joueurs et les dégâts des
+ * explosions aux ennemis, puis détermine la fin d'une manche :
  * - multijoueur : le dernier survivant gagne (inchangé) ;
  * - solo (#199) : le joueur gagne s'il survit et élimine tous les ennemis
  *   chargés. Une partie sans ennemi (`enemies` vide ou absent) ne peut pas
  *   être gagnée par cette règle — seulement perdue si le joueur meurt.
  *
- * Sans tuer aussi les ennemis touchés, la victoire solo n'est jamais
- * atteignable en vraie partie (repéré en revue par @LounasBdldso sur #207).
+ * Les dégâts d'explosion aux JOUEURS ne sont plus gérés ici (#183 point 1,
+ * @Clemroro) : c'est `detonate()` qui les applique via `applyExplosionDamage`
+ * + `applyDamage`, pendant la résolution de la chaîne où `bomb.ownerId` est
+ * connu. Les garder en plus ici aurait appliqué les dégâts deux fois.
+ *
+ * Sans tuer aussi les ennemis touchés par une explosion, la victoire solo
+ * n'est jamais atteignable en vraie partie (repéré en revue par
+ * @LounasBdldso sur #207).
  */
 export function resolveGameRules(state: GameState): GameState {
   if (state.status !== 'playing') {
@@ -130,14 +136,11 @@ export function resolveGameRules(state: GameState): GameState {
       return player;
     }
 
-    const hitByExplosion = state.explosions.some((explosion) =>
-      isHitByExplosion(state.map, explosion, player.position),
-    );
     const touchedByEnemy = (state.enemies ?? []).some(
       (enemy) => enemy.alive && samePosition(enemy.position, player.position),
     );
 
-    if (!hitByExplosion && !touchedByEnemy) {
+    if (!touchedByEnemy) {
       return player;
     }
 

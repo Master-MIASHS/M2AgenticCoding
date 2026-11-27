@@ -6,13 +6,20 @@ import type { GameMap } from '../../types/Map';
 import { TileType } from '../../types/Map';
 import type { Player } from '../../types/Player';
 import type { Position } from '../../types/Position';
-import { resolveChainReaction } from '../objects/explosion';
+import { applyDamage, type Character } from '../characters/characterModel';
+import { applyExplosionDamage, resolveChainReaction, type ChainedExplosion } from '../objects/explosion';
 import { canMoveTo, resolveGameRules } from './rules';
 
 /** Portée par défaut d'une bombe (cases de chaque côté du centre). */
 const BOMB_RANGE = 3;
 /** Nombre de ticks avant qu'une bombe posée n'explose. */
 const BOMB_FUSION = 3;
+/**
+ * Vie max par défaut pour un joueur qui n'a pas encore de `health`/`maxHealth`
+ * (#187 les rend optionnels). Un seul coup tue par défaut, pour garder le
+ * comportement actuel tant que Characters/Svelte ne les renseignent pas.
+ */
+const DEFAULT_MAX_HEALTH = 1;
 
 /** Décalage de case pour chaque direction. */
 const OFFSETS: Record<Direction, Position> = {
@@ -117,14 +124,48 @@ function destroyWalls(map: GameMap, positions: Position[]): GameMap {
   return { ...map, tiles };
 }
 
+function toCharacter(player: Player): Character {
+  const maxHealth = player.maxHealth ?? DEFAULT_MAX_HEALTH;
+  return { ...player, maxHealth, health: player.health ?? maxHealth };
+}
+
+/**
+ * Applique les dégâts de toute la chaîne d'explosions aux joueurs, via
+ * `applyExplosionDamage` (Bombs/Objects, #153) + `applyDamage` (Characters,
+ * #149) — #183 point 1. Chaque bombe applique ses propres dégâts
+ * (`bomb.damage`, repli sur `BOMB_DEFAULT_DAMAGE`) avec son `ownerId` pour
+ * l'immunité, sur la zone déjà calculée (`zone.cells`, pas de dépendance à
+ * `GameMap`). Remplace le kill instantané qu'on avait mis en attendant
+ * ces briques (#207) : c'est désormais `health` qui descend à 0, pas un
+ * court-circuit `alive: false` à la première explosion touchée.
+ */
+function applyChainDamageToPlayers(players: Player[], chain: ChainedExplosion[]): Player[] {
+  let characters: Character[] = players.map(toCharacter);
+
+  for (const { bomb, zone } of chain) {
+    const explosion: Explosion = { id: `exp-${bomb.id}`, position: bomb.position, range: bomb.range, damage: bomb.damage };
+    const result = applyExplosionDamage(
+      explosion,
+      characters,
+      (_explosion, position) => zone.cells.some((cell) => cell.x === position.x && cell.y === position.y),
+      applyDamage,
+      bomb.ownerId,
+    );
+    characters = result.targets;
+  }
+
+  return characters;
+}
+
 /**
  * Fait exploser une ou plusieurs bombes et toute la réaction en chaîne
  * qu'elles déclenchent, via `resolveChainReaction` (Bombs/Objects, #157) :
  * la chaîne entière est calculée sur la carte de départ (une bombe ne
  * profite pas des murs déjà détruits par une autre dans le même tick),
  * puis tous les murs mous touchés sont détruits d'un coup. Chaque bombe
- * garde sa portée et ses dégâts propres. Pas de dégâts aux joueurs ici,
- * c'est `resolveGameRules` qui s'en charge à partir de `state.explosions`.
+ * garde sa portée et ses dégâts propres, et applique ses dégâts aux
+ * joueurs touchés (#183 point 1). La fin de manche est calculée par
+ * `resolveGameRules`, qui s'exécute après.
  */
 function detonate(state: GameState, triggeredIds: string[]): GameState {
   const chain = resolveChainReaction(state.map, state.bombs, triggeredIds);
@@ -145,6 +186,7 @@ function detonate(state: GameState, triggeredIds: string[]): GameState {
   return {
     ...state,
     map: destroyWalls(state.map, destructibleHit),
+    players: applyChainDamageToPlayers(state.players, chain),
     bombs: state.bombs.filter((bomb) => !explodedIds.has(bomb.id)),
     explosions: [...state.explosions, ...explosions],
   };

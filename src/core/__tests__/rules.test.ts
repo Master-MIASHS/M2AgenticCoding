@@ -84,18 +84,22 @@ describe('victory and defeat', () => {
   });
 
   it('marks a round lost when nobody survives, including a solo game', () => {
+    // Les dégâts d'explosion aux joueurs passent maintenant par tick()/detonate()
+    // (#183 point 1, applyExplosionDamage + applyDamage), plus par resolveGameRules
+    // directement : un vrai bombardement plutôt que des explosions construites à la main.
     const state = createState();
-    state.explosions = [
-      { id: 'e1', position: { x: 1, y: 1 }, range: 1 },
-      { id: 'e2', position: { x: 3, y: 3 }, range: 1 },
+    state.bombs = [
+      { id: 'b1', ownerId: 'p1', position: { x: 1, y: 1 }, range: 0, timer: 0 },
+      { id: 'b2', ownerId: 'p2', position: { x: 3, y: 3 }, range: 0, timer: 0 },
     ];
-    const next = resolveGameRules(state);
+    const next = tick(state);
     expect(next.players.every((player) => !player.alive)).toBe(true);
     expect(next.status).toBe('lost');
 
     const solo = createState();
     solo.players = [solo.players[0]];
-    expect(resolveGameRules({ ...solo, explosions: state.explosions }).status).toBe('lost');
+    solo.bombs = [{ id: 'b1', ownerId: 'p1', position: { x: 1, y: 1 }, range: 0, timer: 0 }];
+    expect(tick(solo).status).toBe('lost');
   });
 
   it('keeps a solo game running while its player is alive', () => {
