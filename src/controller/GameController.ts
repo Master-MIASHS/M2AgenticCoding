@@ -2,8 +2,10 @@ import type { Direction } from '../../types/Direction';
 import type { GameState } from '../../types/GameState';
 import type { GameMap } from '../../types/Map';
 import type { Player } from '../../types/Player';
+import type { BotEntity } from '../../types/BotStrategy';
 import { movePlayer, placeBomb, tick } from '../core/actions';
 import { createInitialState } from '../core/state';
+import { createEnemyMemory, stepEnemies } from '../bots/driver';
 
 /** Durée d'un tick de jeu par défaut, en millisecondes. */
 export const DEFAULT_TICK_MS = 1000;
@@ -21,6 +23,8 @@ export interface GameControllerOptions {
   /** Horloge en millisecondes (`Date.now` par défaut), injectable pour les tests. */
   now?: () => number;
   tickMs?: number;
+  /** Ennemis présents au départ (aucun par défaut). */
+  enemies?: BotEntity[];
 }
 
 /**
@@ -40,6 +44,8 @@ export class GameController {
   private readonly moveDelayMs: number;
   private readonly now: () => number;
   private readonly lastMoveAt = new Map<string, number>();
+  // Mémoire des ennemis (trajectoires, cooldowns), propre à cette partie.
+  private readonly enemyMemory = createEnemyMemory();
   // Dernier pas demandé trop tôt, par joueur, et la minuterie qui l'appliquera.
   private readonly pendingMoves = new Map<string, Direction>();
   private readonly pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -49,7 +55,7 @@ export class GameController {
   private gameOverNotified = false;
 
   constructor(map: GameMap, players: Player[], options: GameControllerOptions = {}) {
-    this.state = createInitialState(map, players);
+    this.state = createInitialState(map, players, options.enemies ?? []);
     this.tickMs = options.tickMs ?? DEFAULT_TICK_MS;
     this.moveDelayMs = options.moveDelayMs ?? 0;
     this.now = options.now ?? Date.now;
@@ -106,7 +112,8 @@ export class GameController {
 
   /** Avance la partie d'un tick. Appelé par la boucle, exposé pour les tests. */
   step(): void {
-    this.apply(tick(this.state));
+    // Le Core avance (bombes, explosions), puis chaque ennemi vivant agit via sa stratégie.
+    this.apply(stepEnemies(tick(this.state), { memory: this.enemyMemory }));
   }
 
   // --- Intentions (Phaser input, bots) ---

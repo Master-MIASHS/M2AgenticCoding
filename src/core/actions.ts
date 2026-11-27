@@ -48,6 +48,33 @@ export function movePlayer(state: GameState, playerId: string, direction: Direct
 }
 
 /**
+ * Déplace un ennemi d'une case dans la direction donnée (#232). Symétrique
+ * à `movePlayer`, à une différence près : un ennemi peut entrer sur la
+ * case d'un joueur vivant pour initier le contact (sans ça, seul le
+ * joueur pouvait attaquer en marchant sur un ennemi), mais ne peut pas en
+ * superposer un autre. Retourne l'état inchangé si l'ennemi n'existe pas,
+ * est mort, si la partie est finie ou si la case cible est bloquée.
+ */
+export function moveEnemy(state: GameState, enemyId: string, direction: Direction): GameState {
+  const enemy = state.enemies?.find((candidate) => candidate.id === enemyId);
+  if (!enemy || !enemy.alive || state.status !== 'playing') {
+    return state;
+  }
+  const offset = OFFSETS[direction];
+  const next: Position = {
+    x: enemy.position.x + offset.x,
+    y: enemy.position.y + offset.y,
+  };
+  if (!canMoveTo(state, enemyId, next, { blockedByPlayers: false, blockedByEnemies: true })) {
+    return state;
+  }
+  const enemies = state.enemies!.map((candidate) =>
+    candidate.id === enemyId ? { ...candidate, position: next } : candidate,
+  );
+  return resolveGameRules({ ...state, enemies });
+}
+
+/**
  * Pose une bombe sur la case du joueur (si cette case n'a pas déjà
  * une bombe). La bombe explose au bout de BOMB_FUSION ticks.
  */

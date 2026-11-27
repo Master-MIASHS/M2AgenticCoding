@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BOOM! — Aperçu Bombs / Objects</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 24px; color: #111827; background: #f9fafb; }
+      h1 { margin: 0 0 4px; font-size: 1.4rem; }
+      p { margin: 0 0 12px; color: #4b5563; }
+      .layout { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+      canvas { border: 2px solid #111827; background: #fff; cursor: crosshair; }
+      .panel { min-width: 280px; max-width: 420px; }
+      .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+      button, select, input { font: inherit; padding: 4px 8px; }
+      ul { margin: 0; padding-left: 18px; font-size: 0.9rem; }
+      .legend { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; margin: 12px 0; font-size: 0.9rem; }
+      .swatch { width: 16px; height: 16px; border: 1px solid #111827; }
+      #status { margin-bottom: 8px; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <h1>Aperçu Bombs / Objects</h1>
+    <p>Outil de vérification : il dessine le <code>GameState</code> avec le vrai Core (<code>tick</code>, <code>computeBlastZone</code>, <code>resolveChainReaction</code>). Il ne fait pas partie du jeu.</p>
+    <div class="layout">
+      <canvas id="board"></canvas>
+      <div class="panel">
+        <div class="controls">
+          <label>Clic :
+            <select id="mode">
+              <option value="bomb">poser une bombe</option>
+              <option value="wall">mur destructible</option>
+              <option value="item">poser un item</option>
+            </select>
+          </label>
+          <label>Portée <input id="range" type="number" min="1" max="8" value="3" style="width: 3.5em" /></label>
+          <label>Timer <input id="timer" type="number" min="1" max="9" value="3" style="width: 3.5em" /></label>
+        </div>
+        <div class="controls">
+          <button id="tick" type="button">Tick suivant</button>
+          <button id="reset" type="button">Réinitialiser</button>
+        </div>
+        <div id="status"></div>
+        <strong>Objets présents</strong>
+        <ul id="objects"></ul>
+        <div class="legend" id="legend"></div>
+      </div>
+    </div>
+    <script type="module" src="./objects-visual.ts"></script>
+  </body>
+</html>
