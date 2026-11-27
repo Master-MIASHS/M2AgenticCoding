@@ -11,6 +11,7 @@ import type { Explosion } from '../../types/Explosion';
 import type { GameMap } from '../../types/Map';
 import { TileType } from '../../types/Map';
 import type { Position } from '../../types/Position';
+import { isInBounds } from '../core/rules';
 import { samePosition } from '../shared/position';
 import { BOMB_DEFAULT_DAMAGE } from './config';
 
@@ -33,10 +34,6 @@ const DIRECTIONS: readonly Position[] = [
   { x: 0, y: 1 },
   { x: -1, y: 0 },
 ];
-
-function isInBounds(map: GameMap, position: Position): boolean {
-  return position.x >= 0 && position.x < map.width && position.y >= 0 && position.y < map.height;
-}
 
 /**
  * Calcule la zone d'une explosion en croix. Fonction pure : ne modifie ni la

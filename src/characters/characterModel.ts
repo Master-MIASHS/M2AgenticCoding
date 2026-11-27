@@ -10,8 +10,6 @@ import type { Player } from '../../types/Player';
 export interface Character extends Player {
   health: number;
   maxHealth: number;
-  bombCapacity?: number;
-  bombRange?: number;
   shield?: number;
   abilities?: Record<string, boolean>;
 }

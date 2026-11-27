@@ -73,6 +73,7 @@ vi.mock('phaser', () => ({
 vi.mock('../../render/scenes/GameScene', () => ({ GameScene: phaser.FakeScene }))
 
 const { default: BomberGame } = await import('../BomberGame.svelte')
+const { spawnBot } = await import('../../bots/registry')
 const { sound, setVolume, toggleMuted } = await import('../soundSettings.svelte')
 
 const map: GameMap = {
@@ -156,6 +157,22 @@ describe('BomberGame', () => {
     expect(scene.setGameState).toHaveBeenCalledTimes(1)
   })
 
+  it('transmet les ennemis au GameController : ils sont dans l’état envoyé à la scène', () => {
+    const ghost = spawnBot('ghost', 'g1', { x: 2, y: 0 })
+    render(BomberGame, { props: { map, players: makePlayers(), enemies: [ghost] } })
+    lastGame().boot()
+
+    const firstState = lastScene().setGameState.mock.calls[0][0]
+    expect(firstState.enemies.map((e: { id: string }) => e.id)).toEqual(['g1'])
+  })
+
+  it('sans ennemis passés, l’état n’en contient aucun', () => {
+    render(BomberGame, { props: { map, players: makePlayers() } })
+    lastGame().boot()
+
+    expect(lastScene().setGameState.mock.calls[0][0].enemies).toEqual([])
+  })
+
   it('affiche les joueurs dans le HUD depuis le GameState', () => {
     render(BomberGame, { props: { map, players: makePlayers() } })
     expect(screen.getByText('p1').closest('li')?.classList.contains('hud__player--dead')).toBe(false)
@@ -177,6 +194,37 @@ describe('BomberGame', () => {
     expect(onGameOver).toHaveBeenCalledTimes(1)
     expect(onGameOver).toHaveBeenCalledWith('p1')
     expect(screen.getByText('p2').closest('li')?.classList.contains('hud__player--dead')).toBe(true)
+  })
+
+  it('fait avancer le chrono du HUD avec le temps de jeu du Core', async () => {
+    render(BomberGame, { props: { map, players: makePlayers() } })
+    const timer = () => screen.getByRole('timer', { name: 'Temps écoulé' }).textContent?.trim()
+    expect(timer()).toBe('0:00')
+
+    // Le chrono ne part qu'avec la boucle de jeu, une fois la scène prête.
+    vi.advanceTimersByTime(3000)
+    await flush()
+    expect(timer()).toBe('0:00')
+
+    lastGame().boot()
+    vi.advanceTimersByTime(65_000)
+    await flush()
+    expect(timer()).toBe('1:05')
+  })
+
+  it('arrête le chrono du HUD à la fin de la partie', async () => {
+    const players = makePlayers()
+    // p2 est déjà mort : le Core termine la partie au premier tick.
+    players[1].alive = false
+    render(BomberGame, { props: { map, players } })
+    lastGame().boot()
+
+    vi.advanceTimersByTime(1000)
+    await flush()
+    vi.advanceTimersByTime(10_000)
+    await flush()
+
+    expect(screen.getByRole('timer', { name: 'Temps écoulé' }).textContent?.trim()).toBe('0:01')
   })
 
   it('arrête le controller et détruit le jeu Phaser au démontage', () => {

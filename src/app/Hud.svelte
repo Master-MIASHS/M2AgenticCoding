@@ -11,7 +11,8 @@
 
   interface Props {
     players?: MockPlayer[]
-    timeLeft?: number
+    /** Temps de jeu écoulé, en secondes (le Core n'impose pas de limite de temps). */
+    elapsedSeconds?: number
   }
 
   const mockPlayers: MockPlayer[] = [
@@ -21,10 +22,12 @@
     { id: 'p4', name: 'Bot Beta', lives: 1, alive: true },
   ]
 
-  let { players = mockPlayers, timeLeft = 120 }: Props = $props()
+  let { players = mockPlayers, elapsedSeconds = 0 }: Props = $props()
 
-  const minutes = $derived(Math.floor(timeLeft / 60))
-  const seconds = $derived(timeLeft % 60)
+  // Secondes entières et jamais négatives, quelle que soit la valeur reçue.
+  const total = $derived(Math.max(0, Math.floor(elapsedSeconds)))
+  const minutes = $derived(Math.floor(total / 60))
+  const seconds = $derived(total % 60)
 </script>
 
 <div class="hud">
@@ -36,7 +39,7 @@
       </li>
     {/each}
   </ul>
-  <div class="hud__timer">
+  <div class="hud__timer" role="timer" aria-label="Temps écoulé">
     {minutes}:{seconds.toString().padStart(2, '0')}
   </div>
 </div>
