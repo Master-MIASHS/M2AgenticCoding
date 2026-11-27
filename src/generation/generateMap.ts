@@ -3,13 +3,14 @@ import type { Rng } from './rng';
 import { createRng } from './rng';
 import { isMapFullyAccessible, scatterDestructibleWalls } from './grid';
 import { generateRandomMap } from './algorithms/random';
+import { generatePrimMap } from './algorithms/prim';
 
 /**
  * Difficultés réellement disponibles aujourd'hui dans generateMap().
  *
  * Le projet en prévoit 4 au total : Facile (automate cellulaire), Moyen
- * (Prim), Difficile (DFS), Aléatoire (random, ce fichier). Mais seule
- * "random" est câblée sur cette branche pour l'instant — les trois autres
+ * (Prim), Difficile (DFS), Aléatoire (random, ce fichier). Seules
+ * "random" et "prim" sont câblées pour l'instant — les deux autres
  * algorithmes sont encore en cours d'intégration. Exposer un type plus
  * large que ce qui est réellement branché donnerait un faux contrat public
  * aux équipes qui consomment generateMap().
@@ -18,7 +19,7 @@ import { generateRandomMap } from './algorithms/random';
  * d'une valeur et dispatch() gagne un cas de plus — un changement ciblé à
  * chaque fois, pas une réécriture.
  */
-export type Difficulty = 'random';
+export type Difficulty = 'random' | 'prim';
 
 export interface GenerateMapOptions {
   width: number;
@@ -102,11 +103,11 @@ export function generateMap({ width, height, difficulty, seed }: GenerateMapOpti
  * seulement si cet algo gère vraiment ses propres murs cassables (sinon le
  * laisser au passage commun).
  */
-const DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS = new Set<Difficulty>(['random']);
+const DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS = new Set<Difficulty>(['random', 'prim']);
 
 /**
  * Filet de sécurité à l'exécution : même si le type Difficulty n'autorise
- * que "random" aujourd'hui côté TypeScript, cette fonction reste défensive
+ * que "random" et "prim" aujourd'hui côté TypeScript, cette fonction reste défensive
  * si une valeur invalide arrive quand même au runtime (JS non typé côté
  * appelant, JSON, etc.) — elle échoue alors avec un message explicite
  * plutôt que de laisser passer un comportement silencieusement incorrect.
@@ -115,6 +116,9 @@ function dispatch(difficulty: Difficulty, opts: { width: number; height: number;
   switch (difficulty) {
     case 'random':
       return generateRandomMap(opts);
+
+    case 'prim':
+      return generatePrimMap(opts);
 
     default:
       throw new Error(
