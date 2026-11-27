@@ -11,7 +11,15 @@ import {
   ItemRenderer,
   itemIcon,
   preloadItemTexture,
+  type ItemRendererOptions,
 } from './ItemRenderer'
+
+// Les tests fixent eux-mêmes le délai de disparition de la configuration centrale,
+// pour ne pas dépendre d'un réglage de gameplay changé par Bombs/Objects. Il
+// diffère du vrai (undefined), pour prouver que le renderer lit la configuration.
+const SIMULATED_DESPAWN_TICKS = 8
+const config = vi.hoisted(() => ({ ITEM_DESPAWN_TICKS: 8 as number | undefined }))
+vi.mock('../../objects/config', () => config)
 
 const SHEET_COLUMNS = 4
 const VANISH_FIRST_FRAME = 7 * SHEET_COLUMNS
@@ -275,7 +283,7 @@ describe('ItemRenderer', () => {
 
   it('blinks faster and faster once 60 % of the despawn timer has elapsed', () => {
     const { scene, sceneMock, sprites } = createSceneMock()
-    const renderer = new ItemRenderer(scene)
+    const renderer = new ItemRenderer(scene, { despawnDuration: 10 })
     const alphasWithTimer = (despawnTimer: number, from: number) => {
       const alphas = new Set<number>()
       for (let now = from; now < from + 1000; now += 10) {
@@ -300,18 +308,31 @@ describe('ItemRenderer', () => {
     }
   })
 
-  it('uses the despawnDuration option instead of the observed timer when provided', () => {
-    const { scene, sceneMock, sprites } = createSceneMock()
-    const renderer = new ItemRenderer(scene, { despawnDuration: 10 })
-    const alphas = new Set<number>()
-
-    // Vu pour la première fois avec 3 ticks restants sur 10 : déjà 70 % de vie écoulés.
-    for (let now = 0; now < 1000; now += 10) {
-      renderAt(renderer, sceneMock, now, state(item({ despawnTimer: 3 })))
-      alphas.add(sprites[0].alpha)
+  it('takes the lifetime from the central configuration, unless despawnDuration is given', () => {
+    const alphasWith = (options?: ItemRendererOptions) => {
+      const { scene, sceneMock, sprites } = createSceneMock()
+      const renderer = new ItemRenderer(scene, options)
+      const alphas = new Set<number>()
+      for (let now = 0; now < 1000; now += 10) {
+        renderAt(renderer, sceneMock, now, state(item({ despawnTimer: 3 })))
+        alphas.add(sprites[0].alpha)
+      }
+      return alphas
     }
 
-    expect(alphas).toEqual(new Set([1, 0.35]))
+    // 3 ticks restants sur les 8 de la configuration simulée : 62,5 % de la durée
+    // de vie écoulés, le bonus clignote.
+    expect(alphasWith()).toEqual(new Set([1, 0.35]))
+    // 3 ticks restants sur 4 : seulement 25 % écoulés, l'option l'emporte.
+    expect(alphasWith({ despawnDuration: 4 })).toEqual(new Set([1]))
+
+    config.ITEM_DESPAWN_TICKS = undefined
+    try {
+      // Durée de vie inconnue : pas de clignotement, même avec un despawnTimer.
+      expect(alphasWith()).toEqual(new Set([1]))
+    } finally {
+      config.ITEM_DESPAWN_TICKS = SIMULATED_DESPAWN_TICKS
+    }
   })
 
   it('replaces a disappearing item by a short burst on its tile, then removes it', () => {
