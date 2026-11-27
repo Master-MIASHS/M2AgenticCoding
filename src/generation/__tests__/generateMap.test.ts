@@ -13,8 +13,21 @@ vi.mock('../rng', async (importOriginal) => {
   };
 });
 
+// Même principe pour generateRandomMap : on garde le vrai algorithme comme
+// comportement par défaut, mais on peut le faire échouer ponctuellement sur
+// un appel précis pour vérifier que generateMap() retente réellement avec
+// une nouvelle seed plutôt que de laisser remonter l'exception.
+vi.mock('../algorithms/random', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../algorithms/random')>();
+  return {
+    ...actual,
+    generateRandomMap: vi.fn(actual.generateRandomMap),
+  };
+});
+
 import { generateMap, type Difficulty } from '../generateMap';
 import { createRng } from '../rng';
+import { generateRandomMap } from '../algorithms/random';
 import { isMapFullyAccessible } from '../grid';
 
 describe('generateMap — difficulty "random"', () => {
@@ -62,6 +75,47 @@ describe('generateMap — respecte réellement la seed fournie', () => {
 
     expect(firstArg).toBe(1);
     expect(secondArg).toBe(2);
+  });
+});
+
+describe("generateMap — relance réellement après un échec de l'algorithme", () => {
+  // Un algorithme peut lever une exception après avoir épuisé ses propres
+  // tentatives internes (ex: generateRandomMap après ses 50 essais, voir
+  // algorithms/random.ts). Ces tests vérifient que generateMap() ne se
+  // contente pas de laisser remonter cette exception : il doit retenter
+  // avec une seed différente, et ne renoncer qu'après MAX_RETRIES échecs.
+  const mockedGenerateRandomMap = vi.mocked(generateRandomMap);
+
+  it("retente avec une nouvelle seed après un premier échec, et renvoie la carte obtenue au deuxième essai", () => {
+    mockedGenerateRandomMap.mockClear();
+    // Un seul échec simulé : l'appel suivant retombe sur le vrai algorithme
+    // (comportement par défaut du mock, voir vi.mock ci-dessus).
+    mockedGenerateRandomMap.mockImplementationOnce(() => {
+      throw new Error('échec simulé du premier essai');
+    });
+
+    const map = generateMap({ width: 15, height: 13, difficulty: 'random', seed: 42 });
+
+    expect(mockedGenerateRandomMap).toHaveBeenCalledTimes(2);
+    expect(map.spawnPoints).toHaveLength(4);
+    expect(isMapFullyAccessible(map.tiles, map.spawnPoints)).toBe(true);
+  });
+
+  it("abandonne avec un message explicite après MAX_RETRIES échecs consécutifs de l'algorithme", () => {
+    mockedGenerateRandomMap.mockClear();
+    // 20 échecs simulés d'affilée = MAX_RETRIES dans generateMap.ts. Si la
+    // reprise après exception était supprimée, la toute première exception
+    // remonterait immédiatement et ce test échouerait sur le nombre d'appels.
+    for (let i = 0; i < 20; i++) {
+      mockedGenerateRandomMap.mockImplementationOnce(() => {
+        throw new Error('échec simulé permanent');
+      });
+    }
+
+    expect(() => generateMap({ width: 15, height: 13, difficulty: 'random', seed: 42 })).toThrow(
+      /impossible de générer une carte/
+    );
+    expect(mockedGenerateRandomMap).toHaveBeenCalledTimes(20);
   });
 });
 
