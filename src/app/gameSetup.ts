@@ -6,10 +6,9 @@ import type { Player } from '../../types/Player'
 import { generateMap } from '../generation/generateMap'
 import { LEVELS, findLevel } from './levels'
 
-// generateMap n'a pas encore de paramètre de difficulté : le niveau ne joue que
-// sur la taille. Un niveau inconnu retombe sur le premier.
 export function createMapForLevel(levelId: string): GameMap {
-  return generateMap((findLevel(levelId) ?? LEVELS[0]).size)
+  const level = findLevel(levelId) ?? LEVELS[0]
+  return generateMap({ ...level.size, difficulty: level.difficulty })
 }
 
 export function createPlayers(map: GameMap, playerCount: number): Player[] {
