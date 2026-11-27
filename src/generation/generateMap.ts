@@ -104,11 +104,12 @@ export function generateMap({ width, height, difficulty, seed }: GenerateMapOpti
  * seulement si cet algo gère vraiment ses propres murs cassables (sinon le
  * laisser au passage commun).
  */
+// 'dfs' n'y est pas : le labyrinthe d'Akil n'en pose aucun, le passage commun les ajoute.
 const DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS = new Set<Difficulty>(['random', 'prim']);
 
 /**
  * Filet de sécurité à l'exécution : même si le type Difficulty n'autorise
- * que "random" et "prim" aujourd'hui côté TypeScript, cette fonction reste défensive
+ * que "random", "prim" et "dfs" aujourd'hui côté TypeScript, cette fonction reste défensive
  * si une valeur invalide arrive quand même au runtime (JS non typé côté
  * appelant, JSON, etc.) — elle échoue alors avec un message explicite
  * plutôt que de laisser passer un comportement silencieusement incorrect.

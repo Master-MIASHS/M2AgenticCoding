@@ -29,6 +29,7 @@ import { generateMap, type Difficulty } from '../generateMap';
 import { createRng } from '../rng';
 import { generateRandomMap } from '../algorithms/random';
 import { isMapFullyAccessible } from '../grid';
+import { TileType } from '../../../types/Map';
 
 describe('generateMap — difficulty "random"', () => {
   it('respecte les dimensions demandées et place 4 spawns accessibles', () => {
@@ -119,9 +120,31 @@ describe("generateMap — relance réellement après un échec de l'algorithme",
   });
 });
 
+describe('generateMap — difficulty "dfs" (Difficile)', () => {
+  it('ajoute des murs cassables au labyrinthe (passage commun) en gardant les spawns accessibles', () => {
+    // Dans un labyrinthe à chemin unique, peu de cases peuvent être bouchées sans couper un spawn :
+    // certaines graines n'en reçoivent aucune. On vérifie donc sur un ensemble de graines.
+    let total = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const map = generateMap({ width: 15, height: 13, difficulty: 'dfs', seed });
+      total += map.tiles.flat().filter((t) => t === TileType.WALL_DESTRUCTIBLE).length;
+
+      expect(map.spawnPoints).toHaveLength(4);
+      expect(isMapFullyAccessible(map.tiles, map.spawnPoints), `seed ${seed}`).toBe(true);
+    }
+    expect(total).toBeGreaterThan(0);
+  });
+
+  it('est déterministe : même seed, même carte', () => {
+    expect(generateMap({ width: 15, height: 13, difficulty: 'dfs', seed: 7 })).toEqual(
+      generateMap({ width: 15, height: 13, difficulty: 'dfs', seed: 7 }),
+    );
+  });
+});
+
 describe('generateMap — difficultés pas encore câblées', () => {
   it('échoue avec un message explicite plutôt que de générer une carte incorrecte', () => {
-    // Le type Difficulty n'autorise que "random" aujourd'hui (voir le
+    // Le type Difficulty n'autorise que "random", "prim" et "dfs" (voir le
     // commentaire dans generateMap.ts) ; on force une valeur invalide pour
     // vérifier le filet de sécurité à l'exécution, utile si une valeur non
     // typée arrive quand même jusqu'ici (JSON, appelant JS, etc.).
