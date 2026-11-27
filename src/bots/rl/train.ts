@@ -22,7 +22,7 @@
 
 import type { GameState } from '../../../types/GameState'
 import { tick } from '../../core/actions'
-import { applyEnemyBomb, applyEnemyMove } from '../driver'
+import { applyEnemyBomb, applyEnemyMove, toBotGameState } from '../driver'
 import { encodeObservation } from './observation'
 import { QTable } from './qtable'
 import { RL_ACTIONS } from './types'
@@ -109,7 +109,7 @@ export function trainPolicy(config: TrainConfig): TrainResult {
     let episodeReturn = 0
 
     for (let step = 0; step < maxTicks; step += 1) {
-      const observation = encodeObservation(state, selfId)
+      const observation = encodeObservation(toBotGameState(state), selfId)
       if (observation === null || state.status !== 'playing') break
 
       // Tourniquet au début, politique ensuite.
@@ -120,10 +120,10 @@ export function trainPolicy(config: TrainConfig): TrainResult {
 
       const before = state
       const after = tick(opponents(applyAction(before, selfId, action), selfId))
-      const reward = config.reward(before, after, selfId, action)
+      const reward = config.reward(toBotGameState(before), toBotGameState(after), selfId, action)
       episodeReturn += reward
 
-      const nextObservation = encodeObservation(after, selfId)
+      const nextObservation = encodeObservation(toBotGameState(after), selfId)
       const terminal = nextObservation === null || after.status !== 'playing'
       const bootstrap = terminal ? 0 : gamma * table.maxValue(nextObservation)
 

@@ -90,7 +90,7 @@ export const rlBomberReward: RLRewardFn = (before, after, selfId, action) => {
   if (action === 'bomb') {
     // On cherche la bombe réellement posée par l'agent sur sa case : comparer
     // le nombre de bombes ne dirait rien, le tick ayant pu en faire exploser.
-    const ownBomb = after.bombs.find(
+    const ownBomb = (after.bombs ?? []).find(
       (bomb) =>
         bomb.ownerId === selfId &&
         bomb.position.x === selfBefore.position.x &&

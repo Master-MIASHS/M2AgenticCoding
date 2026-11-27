@@ -38,11 +38,22 @@ import type { BotDefinition, BotEntity, BotStrategy } from '../../types/BotStrat
 import type { Position } from '../../types/Position'
 import { GHOST_DEFINITION } from './strategies/GhostBot'
 import { TRACKER_DEFINITION } from './strategies/trackerBot'
+import { RL_DEFINITIONS } from './rl/definitions'
 
 /** Ennemis pilotables dès aujourd'hui, indexés par type. */
 export const BOT_REGISTRY: Readonly<Record<string, BotDefinition>> = {
+  // Mode normal : clés nues.
   [GHOST_DEFINITION.type]: GHOST_DEFINITION,
   [TRACKER_DEFINITION.type]: TRACKER_DEFINITION,
+  // Mode RL : clés préfixées `rl-`.
+  //
+  // Le registre n'a qu'une case par type, et le projet a désormais
+  // plusieurs comportements pour un même `ghost` — base, adaptatif
+  // (#198), RL. Remplacer la case ferait gagner le dernier fusionné et
+  // rendrait les autres inatteignables : les clés préfixées évitent ça
+  // sans toucher aux entrées des autres équipes, et traduisent enfin
+  // dans le code les modes de jeu décrits en #154 et #155.
+  ...Object.fromEntries(RL_DEFINITIONS.map((d) => [d.type, d])),
 }
 
 /**

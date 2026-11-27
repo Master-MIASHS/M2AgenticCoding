@@ -25,10 +25,11 @@
  */
 
 import type { Direction } from '../../../types/Direction'
-import type { GameState } from '../../../types/GameState'
-import type { Player } from '../../../types/Player'
+import type { BotGameState } from '../../../types/BotStrategy'
+import type { BotPlayerRef } from '../../../types/BotStrategy'
 import type { Position } from '../../../types/Position'
-import { canMoveTo, isHitByExplosion } from '../../core/rules'
+import { isHitByExplosion } from '../../core/rules'
+import { canEnterTile } from '../shared'
 import type { RLStateKey } from './types'
 
 /** Les 4 directions, dans l'ordre canonique de `RL_ACTIONS`. */
@@ -55,12 +56,12 @@ export function neighbour(from: Position, direction: Direction): Position {
  * lui-même. En cas d'égalité de distance, le premier dans l'ordre
  * de `state.players` — déterministe, donc reproductible.
  */
-export function findTarget(state: GameState, selfId: string): Player | null {
-  let best: Player | null = null
+export function findTarget(state: BotGameState, selfId: string): BotPlayerRef | null {
+  let best: BotPlayerRef | null = null
   let bestDistance = Number.POSITIVE_INFINITY
 
   // L'agent est un ennemi (`state.enemies`), sa cible un joueur.
-  const self = (state.enemies ?? []).find((e) => e.id === selfId)
+  const self = state.monsters.find((e) => e.id === selfId)
   if (!self) return null
 
   for (const candidate of state.players) {
@@ -81,8 +82,8 @@ export function findTarget(state: GameState, selfId: string): Player | null {
  * l'explosion qu'elle produira : c'est ce qui permet à l'agent
  * d'anticiper plutôt que de mourir en découvrant le souffle.
  */
-export function isInBlastRange(state: GameState, cell: Position): boolean {
-  return state.bombs.some((bomb) =>
+export function isInBlastRange(state: BotGameState, cell: Position): boolean {
+  return (state.bombs ?? []).some((bomb) =>
     isHitByExplosion(state.map, { id: bomb.id, position: bomb.position, range: bomb.range }, cell),
   )
 }
@@ -105,8 +106,8 @@ function bits(flags: readonly boolean[]): number {
  * Renvoie `null` si l'agent n'est pas dans l'état ou n'est plus en
  * vie : il n'y a alors aucune décision à prendre.
  */
-export function encodeObservation(state: GameState, selfId: string): RLStateKey | null {
-  const self = (state.enemies ?? []).find((e) => e.id === selfId)
+export function encodeObservation(state: BotGameState, selfId: string): RLStateKey | null {
+  const self = state.monsters.find((e) => e.id === selfId)
   if (!self || !self.alive) return null
 
   const target = findTarget(state, selfId)
@@ -118,7 +119,7 @@ export function encodeObservation(state: GameState, selfId: string): RLStateKey 
   const bucket = target ? distanceBucket(manhattan(self.position, target.position)) : 2
 
   const walkable = bits(
-    DIRECTIONS.map((direction) => canMoveTo(state, selfId, neighbour(self.position, direction))),
+    DIRECTIONS.map((direction) => canEnterTile(state.map, neighbour(self.position, direction))),
   )
   const dangerAround = bits(
     DIRECTIONS.map((direction) => isInBlastRange(state, neighbour(self.position, direction))),

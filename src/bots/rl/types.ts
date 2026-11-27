@@ -25,7 +25,7 @@
  */
 
 import type { Direction } from '../../../types/Direction'
-import type { GameState } from '../../../types/GameState'
+import type { BotGameState } from '../../../types/BotStrategy'
 
 /**
  * Actions possibles à chaque tick. Les 4 directions sont appliquées
@@ -75,8 +75,8 @@ export interface RLPolicy {
  * @param action action choisie
  */
 export type RLRewardFn = (
-  before: GameState,
-  after: GameState,
+  before: BotGameState,
+  after: BotGameState,
   selfId: string,
   action: RLAction,
 ) => number
@@ -91,7 +91,7 @@ export interface RLBotStrategy {
   /** Politique figée utilisée par `decide`. */
   readonly policy: RLPolicy
   /** Action choisie pour l'entité `selfId` dans l'état courant. */
-  decide(state: GameState, selfId: string): RLAction
+  decide(state: BotGameState, selfId: string): RLAction
 }
 
 /** Définition complète d'un ennemi RL, côté registre de mode. */

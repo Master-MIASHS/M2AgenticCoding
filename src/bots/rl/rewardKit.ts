@@ -24,9 +24,9 @@
  * ============================================================
  */
 
-import type { GameState } from '../../../types/GameState'
-import type { BotEntity } from '../../../types/BotStrategy'
-import type { Player } from '../../../types/Player'
+import type { BotGameState } from '../../../types/BotStrategy'
+import type { BotEntity, BotPlayerRef } from '../../../types/BotStrategy'
+
 import type { Position } from '../../../types/Position'
 import { findTarget, isInBlastRange, manhattan } from './observation'
 import type { RLAction } from './types'
@@ -40,7 +40,7 @@ export const BASE_REWARDS = {
 } as const
 
 /** Un joueur de l'état, par identifiant. Sert à retrouver la CIBLE. */
-export function playerById(state: GameState, id: string): Player | undefined {
+export function playerById(state: BotGameState, id: string): BotPlayerRef | undefined {
   return state.players.find((p) => p.id === id)
 }
 
@@ -52,12 +52,12 @@ export function playerById(state: GameState, id: string): Player | undefined {
  * total du mode RL : l'agent ne se trouvait plus, l'observation renvoyait
  * `null`, et les six répondaient `wait` indéfiniment.
  */
-export function selfById(state: GameState, id: string): BotEntity | undefined {
-  return (state.enemies ?? []).find((e) => e.id === id)
+export function selfById(state: BotGameState, id: string): BotEntity | undefined {
+  return state.monsters.find((e) => e.id === id)
 }
 
 /** Centre géométrique de la carte — repère de garde du Gardien. */
-export function mapCentre(state: GameState): Position {
+export function mapCentre(state: BotGameState): Position {
   return {
     x: Math.floor(state.map.width / 2),
     y: Math.floor(state.map.height / 2),
@@ -70,8 +70,8 @@ export function mapCentre(state: GameState): Position {
  * sa propre récompense.
  */
 export function terminalReward(
-  before: GameState,
-  after: GameState,
+  before: BotGameState,
+  after: BotGameState,
   selfId: string,
   rewards: { death: number; kill: number } = BASE_REWARDS,
 ): number | null {
@@ -92,7 +92,7 @@ export function terminalReward(
 
 /** Pénalité si l'agent termine le tick dans un souffle actif. */
 export function dangerPenalty(
-  after: GameState,
+  after: BotGameState,
   selfId: string,
   penalty: number = BASE_REWARDS.inDanger,
 ): number {
@@ -134,8 +134,8 @@ export const SHAPING_GAMMA = 0.9
  * potentiel par une constante reste un potentiel, donc la propriété tient.
  */
 export function potentialShaping(
-  before: GameState,
-  after: GameState,
+  before: BotGameState,
+  after: BotGameState,
   selfId: string,
   weight: number,
 ): number {
@@ -164,8 +164,8 @@ export function potentialShaping(
  * produirait un signal incohérent.
  */
 export function pursuitReward(
-  before: GameState,
-  after: GameState,
+  before: BotGameState,
+  after: BotGameState,
   selfId: string,
   closer: number,
   farther: number,
@@ -198,8 +198,8 @@ export function pursuitReward(
  * marcher dessus : la distance 1 est le plus près qu'on puisse être.
  */
 export function contactReward(
-  before: GameState,
-  after: GameState,
+  before: BotGameState,
+  after: BotGameState,
   selfId: string,
   bonus: number,
 ): number {

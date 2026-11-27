@@ -118,7 +118,15 @@ export function toBotGameState(state: GameState, tick?: number): BotGameState {
     ),
   }))
 
-  return { map: state.map, players, monsters, tick: tick ?? state.tick ?? 0 }
+  return {
+    map: state.map,
+    players,
+    monsters,
+    tick: tick ?? state.tick ?? 0,
+    // Sans les bombes, une stratégie ne peut pas voir le danger.
+    bombs: state.bombs,
+    explosions: state.explosions,
+  }
 }
 
 /**
@@ -299,6 +307,10 @@ export function stepEnemies(state: GameState, options: StepEnemiesOptions = {}):
     }
 
     const action = definition.strategy.decide(vue, enemy.id)
+
+    if (action.bomb) {
+      courant = applyEnemyBomb(courant, enemy.id)
+    }
     if (action.direction !== 'none') {
       courant = applyEnemyMove(courant, enemy.id, action.direction)
     }

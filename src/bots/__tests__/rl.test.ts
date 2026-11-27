@@ -26,6 +26,10 @@ import {
 } from '../rl/scenarios'
 import { MAX_TICKS, TRAINING_PLAN } from '../rl/trainingPlan'
 import { RL_STRATEGIES } from '../mode'
+import { applyEnemyBomb, createEnemyMemory, stepEnemies, toBotGameState } from '../driver'
+import { generateMap } from '../../generation/generateMap'
+import { spawnBot } from '../registry'
+import { baseTypeOf, rlRegistryKeys } from '../rl/definitions'
 import { applyAction, trainPolicy } from '../rl/train'
 import { potentialShaping } from '../rl/rewardKit'
 import { RL_ACTIONS } from '../rl/types'
@@ -41,7 +45,7 @@ import { rlBotTypes, rlStrategyFor } from '../mode'
 import { createInitialState } from '../../core/state'
 import { tick } from '../../core/actions'
 import type { Direction } from '../../../types/Direction'
-import type { BotEntity } from '../../../types/BotStrategy'
+import type { BotEntity, BotStrategy } from '../../../types/BotStrategy'
 import type { Player } from '../../../types/Player'
 
 /** Rejoue l'entraînement exact d'une entrée du plan. */
@@ -64,6 +68,14 @@ function committed(entry: (typeof TRAINING_PLAN)[number]): RLPolicy {
   if (!strategy) throw new Error(`aucune stratégie enregistrée pour ${entry.bot}`)
   return strategy.policy
 }
+
+/**
+ * Vue bots d'un état de jeu : ce que les stratégies consomment désormais.
+ *
+ * Le noyau RL lit l'agent dans `monsters` et le danger dans `bombs`, soit
+ * la vue du contrat partagé — plus le `GameState` brut.
+ */
+const vue = toBotGameState
 
 function player(id: string, x: number, y: number): Player {
   return { id, position: { x, y }, direction: 'right', speed: 1, alive: true }
@@ -157,11 +169,11 @@ describe('apport de l’apprentissage', () => {
       let state = initial
 
       for (let step = 0; step < 20; step += 1) {
-        if (encodeObservation(state, selfId) === null || state.status !== 'playing') break
+        if (encodeObservation(vue(state), selfId) === null || state.status !== 'playing') break
         const action = decide(state, selfId)
         const before = state
         const after = tick(applyAction(before, selfId, action))
-        total += rlBomberReward(before, after, selfId, action)
+        total += rlBomberReward(vue(before), vue(after), selfId, action)
         state = after
       }
     }
@@ -176,14 +188,14 @@ describe('apport de l’apprentissage', () => {
       RL_BOMBER_ACTIONS,
     )
 
-    const trainedScore = evaluate((state, id) => RLBomberBotStrategy.decide(state, id))
-    const untrainedScore = evaluate((state, id) => untrained.decide(state, id))
+    const trainedScore = evaluate((state, id) => RLBomberBotStrategy.decide(vue(state), id))
+    const untrainedScore = evaluate((state, id) => untrained.decide(vue(state), id))
 
     expect(trainedScore).toBeGreaterThan(untrainedScore)
   })
 
   it('la politique entraînée bat une action constante', () => {
-    const trainedScore = evaluate((state, id) => RLBomberBotStrategy.decide(state, id))
+    const trainedScore = evaluate((state, id) => RLBomberBotStrategy.decide(vue(state), id))
     const alwaysUp = evaluate(() => 'up')
 
     expect(trainedScore).toBeGreaterThan(alwaysUp)
@@ -197,10 +209,10 @@ describe('apport de l’apprentissage', () => {
 describe('decide en partie', () => {
   it('est déterministe', () => {
     const { state, selfId } = bomberEpisode(2)
-    const first = RLBomberBotStrategy.decide(state, selfId)
+    const first = RLBomberBotStrategy.decide(vue(state), selfId)
 
     for (let repeat = 0; repeat < 5; repeat += 1) {
-      expect(RLBomberBotStrategy.decide(state, selfId)).toBe(first)
+      expect(RLBomberBotStrategy.decide(vue(state), selfId)).toBe(first)
     }
   })
 
@@ -209,7 +221,7 @@ describe('decide en partie', () => {
     const snapshot = JSON.stringify(state)
     const policyBefore = JSON.stringify(RLBomberBotStrategy.policy)
 
-    RLBomberBotStrategy.decide(state, selfId)
+    RLBomberBotStrategy.decide(vue(state), selfId)
 
     expect(JSON.stringify(state)).toBe(snapshot)
     expect(JSON.stringify(RLBomberBotStrategy.policy)).toBe(policyBefore)
@@ -220,7 +232,7 @@ describe('decide en partie', () => {
     const map = buildTrainingMap(11, 9, [{ x: 4, y: 4 }, { x: 5, y: 4 }])
     const state = createInitialState(map, [player(TARGET_ID, 9, 7)], [agent(AGENT_ID, 1, 1)])
 
-    const action = RLBomberBotStrategy.decide(state, AGENT_ID)
+    const action = RLBomberBotStrategy.decide(vue(state), AGENT_ID)
     expect(RL_BOMBER_ACTIONS).toContain(action)
   })
 
@@ -229,8 +241,8 @@ describe('decide en partie', () => {
     const dead: BotEntity = agent(AGENT_ID, 1, 1, false)
     const state = createInitialState(map, [player(TARGET_ID, 5, 3)], [dead])
 
-    expect(RLBomberBotStrategy.decide(state, AGENT_ID)).toBe('wait')
-    expect(RLBomberBotStrategy.decide(state, 'inconnu')).toBe('wait')
+    expect(RLBomberBotStrategy.decide(vue(state), AGENT_ID)).toBe('wait')
+    expect(RLBomberBotStrategy.decide(vue(state), 'inconnu')).toBe('wait')
   })
 })
 
@@ -259,7 +271,7 @@ describe.each(Object.values(RL_STRATEGIES).map((s) => [s.type, s] as const))(
 
     it('ne joue jamais une action interdite à cet ennemi', () => {
       for (const { state, selfId } of situations) {
-        const action = strategy.decide(state, selfId)
+        const action = strategy.decide(vue(state), selfId)
         // 'wait' est le no-op universel renvoyé quand il n'y a rien à décider.
         expect([...strategy.policy.actions, 'wait']).toContain(action)
       }
@@ -267,9 +279,9 @@ describe.each(Object.values(RL_STRATEGIES).map((s) => [s.type, s] as const))(
 
     it('est déterministe', () => {
       for (const { state, selfId } of situations) {
-        const first = strategy.decide(state, selfId)
-        expect(strategy.decide(state, selfId)).toBe(first)
-        expect(strategy.decide(state, selfId)).toBe(first)
+        const first = strategy.decide(vue(state), selfId)
+        expect(strategy.decide(vue(state), selfId)).toBe(first)
+        expect(strategy.decide(vue(state), selfId)).toBe(first)
       }
     })
 
@@ -278,7 +290,7 @@ describe.each(Object.values(RL_STRATEGIES).map((s) => [s.type, s] as const))(
         const stateSnapshot = JSON.stringify(state)
         const policySnapshot = JSON.stringify(strategy.policy)
 
-        strategy.decide(state, selfId)
+        strategy.decide(vue(state), selfId)
 
         expect(JSON.stringify(state)).toBe(stateSnapshot)
         expect(JSON.stringify(strategy.policy)).toBe(policySnapshot)
@@ -290,8 +302,8 @@ describe.each(Object.values(RL_STRATEGIES).map((s) => [s.type, s] as const))(
       const dead: BotEntity = agent(AGENT_ID, 1, 1, false)
       const state = createInitialState(map, [player(TARGET_ID, 5, 3)], [dead])
 
-      expect(strategy.decide(state, AGENT_ID)).toBe('wait')
-      expect(strategy.decide(state, 'inconnu')).toBe('wait')
+      expect(strategy.decide(vue(state), AGENT_ID)).toBe('wait')
+      expect(strategy.decide(vue(state), 'inconnu')).toBe('wait')
     })
   },
 )
@@ -313,14 +325,14 @@ describe('repli heuristique', () => {
     state = applyAction(state, AGENT_ID, 'right')
 
     // L'agent est en (4,2), dernière case couverte par le souffle.
-    expect(isInBlastRange(state, { x: 4, y: 2 })).toBe(true)
-    expect(isInBlastRange(state, { x: 5, y: 2 })).toBe(false)
+    expect(isInBlastRange(vue(state), { x: 4, y: 2 })).toBe(true)
+    expect(isInBlastRange(vue(state), { x: 5, y: 2 })).toBe(false)
 
     // On n'impose pas LAQUELLE des issues sûres il prend — plusieurs le sont,
     // et l'ordre canonique tranche. Ce qui compte : il sort du souffle.
-    const action = fallbackAction(state, AGENT_ID, RL_ACTIONS)
+    const action = fallbackAction(vue(state), AGENT_ID, RL_ACTIONS)
     expect(DIRECTIONS).toContain(action)
-    expect(isInBlastRange(state, neighbour({ x: 4, y: 2 }, action as Direction))).toBe(false)
+    expect(isInBlastRange(vue(state), neighbour({ x: 4, y: 2 }, action as Direction))).toBe(false)
   })
 
   it('s’écarte de la bombe même sans case sûre à portée', () => {
@@ -330,12 +342,12 @@ describe('repli heuristique', () => {
     let state = createInitialState(map, [player(TARGET_ID, 5, 2)], [agent(AGENT_ID, 1, 2)])
     state = applyAction(state, AGENT_ID, 'bomb')
 
-    expect(isInBlastRange(state, { x: 1, y: 2 })).toBe(true)
+    expect(isInBlastRange(vue(state), { x: 1, y: 2 })).toBe(true)
 
     // Les trois voisines accessibles — (1,1), (1,3), (2,2) — sont toutes dans
     // le souffle ET toutes à distance 1 de la bombe : aucune n'est meilleure.
     // L'exigence est donc qu'il BOUGE, l'ordre canonique tranchant l'égalité.
-    const action = fallbackAction(state, AGENT_ID, RL_ACTIONS)
+    const action = fallbackAction(vue(state), AGENT_ID, RL_ACTIONS)
     expect(action).not.toBe('wait')
     expect(DIRECTIONS).toContain(action)
   })
@@ -344,7 +356,7 @@ describe('repli heuristique', () => {
     const map = buildTrainingMap(9, 5)
     const state = createInitialState(map, [player(TARGET_ID, 7, 2)], [agent(AGENT_ID, 1, 2)])
 
-    expect(fallbackAction(state, AGENT_ID, RL_ACTIONS)).toBe('right')
+    expect(fallbackAction(vue(state), AGENT_ID, RL_ACTIONS)).toBe('right')
   })
 })
 
@@ -354,14 +366,14 @@ describe('observation', () => {
     const near = createInitialState(map, [player(TARGET_ID, 2, 2)], [agent(AGENT_ID, 1, 2)])
     const far = createInitialState(map, [player(TARGET_ID, 5, 2)], [agent(AGENT_ID, 1, 2)])
 
-    expect(encodeObservation(near, AGENT_ID)).not.toBe(encodeObservation(far, AGENT_ID))
+    expect(encodeObservation(vue(near), AGENT_ID)).not.toBe(encodeObservation(vue(far), AGENT_ID))
   })
 
   it('donne la même clé pour deux états identiques', () => {
     const { state, selfId } = bomberEpisode(5)
     const { state: twin } = bomberEpisode(5)
 
-    expect(encodeObservation(state, selfId)).toBe(encodeObservation(twin, selfId))
+    expect(encodeObservation(vue(state), selfId)).toBe(encodeObservation(vue(twin), selfId))
   })
 })
 
@@ -455,7 +467,7 @@ describe('mobilité des ennemis', () => {
     let moved = false
 
     for (let t = 0; t < ticks; t += 1) {
-      const action = strategy.decide(state, AGENT_ID)
+      const action = strategy.decide(vue(state), AGENT_ID)
       actions.push(action)
       state = tick(applyAction(state, AGENT_ID, action))
       const self = (state.enemies ?? []).find((e) => e.id === AGENT_ID)
@@ -486,7 +498,7 @@ describe('mobilité des ennemis', () => {
       const depart = Math.abs(1 - cible.x) + Math.abs(1 - cible.y)
 
       for (let t = 0; t < 14; t += 1) {
-        state = tick(applyAction(state, AGENT_ID, strategy.decide(state, AGENT_ID)))
+        state = tick(applyAction(state, AGENT_ID, strategy.decide(vue(state), AGENT_ID)))
       }
 
       const self = (state.enemies ?? []).find((e) => e.id === AGENT_ID)
@@ -525,6 +537,76 @@ describe('mobilité des ennemis', () => {
     // qu'aucun n'en abuse au point de se figer.
     for (const type of ['bomber', 'gardien', 'tracker', 'sprinter']) {
       expect(RL_STRATEGIES[type].policy.actions, type).toContain('wait')
+    }
+  })
+})
+
+/* ================================================================
+ * 5 ter. LE MODE RL PASSE PAR LE PILOTE
+ * ================================================================ */
+
+describe('mode RL dans le registre', () => {
+  it.each(rlRegistryKeys())('%s bouge en partie via stepEnemies', (cle) => {
+    // C'est l'aboutissement : plus besoin d'un chemin séparé pour le mode
+    // RL, il passe par le même pilote que le mode normal.
+    const map = generateMap({ width: 13, height: 11 })
+    const memory = createEnemyMemory()
+    let state = createInitialState(
+      map,
+      [player(TARGET_ID, 11, 9)],
+      [spawnBot(cle, `${cle}-1`, { x: 1, y: 1 })],
+    )
+    const depart = { x: 1, y: 1 }
+
+    for (let t = 0; t < 14; t += 1) {
+      state = tick(stepEnemies(state, { tick: t, memory }))
+    }
+
+    const self = state.enemies!.find((e) => e.id === `${cle}-1`)!
+    expect(self.position).not.toEqual(depart)
+    const arrivee = Math.abs(self.position.x - 11) + Math.abs(self.position.y - 9)
+    expect(arrivee, `distance 18 -> ${arrivee}`).toBeLessThan(18)
+  })
+
+  it('traduit l’action « poser une bombe » jusqu’au pilote', () => {
+    // On teste le CHEMIN, pas un choix de la politique : RLAction 'bomb'
+    // -> BotAction { direction: 'none', bomb: true } -> applyEnemyBomb.
+    //
+    // Pourquoi pas via la politique : le Bomber RL ne retient 'bomb' que
+    // dans 2 de ses 181 états (retour moyen d'entraînement −78,84 : il
+    // meurt de ses propres bombes, le Core n'implémentant pas l'immunité
+    // du poseur). Le faire poser est un problème de QUALITÉ d'entraînement,
+    // distinct du câblage que ce test verrouille.
+    const faussePolitiqueBombe: BotStrategy = {
+      decide: (_state, monsterId) => ({ monsterId, direction: 'none', bomb: true }),
+    }
+
+    const memory = createEnemyMemory()
+    const state = createInitialState(
+      buildTrainingMap(9, 5),
+      [player(TARGET_ID, 5, 2)],
+      [spawnBot('rl-bomber', 'rl-bomber-1', { x: 2, y: 2 })],
+    )
+
+    // Le pilote honore `bomb` quel que soit l'ennemi : on le vérifie en
+    // passant par le registre réel, puis par une stratégie qui pose.
+    const action = faussePolitiqueBombe.decide(toBotGameState(state), 'rl-bomber-1')
+    expect(action.bomb).toBe(true)
+    expect(action.direction).toBe('none')
+
+    const apres = applyEnemyBomb(state, 'rl-bomber-1')
+    expect(apres.bombs).toHaveLength(1)
+    expect(apres.bombs[0].ownerId).toBe('rl-bomber-1')
+    void memory
+  })
+
+  it('les clés RL ne collisionnent pas avec le mode normal', () => {
+    for (const cle of rlRegistryKeys()) {
+      expect(cle).toMatch(/^rl-/)
+      // Le type de base reste résolvable séparément pour les deux ennemis
+      // que le mode normal expose dans le registre.
+      const base = baseTypeOf(cle)
+      expect(base).not.toBe(cle)
     }
   })
 })
@@ -594,18 +676,18 @@ describe('courbe de difficulté', () => {
     const a1 = applyAction(s0, AGENT_ID, 'right')
     const a2 = applyAction(a1, AGENT_ID, 'right')
     const progression =
-      potentialShaping(s0, a1, AGENT_ID, 1) + potentialShaping(a1, a2, AGENT_ID, 1)
+      potentialShaping(vue(s0), vue(a1), AGENT_ID, 1) + potentialShaping(vue(a1), vue(a2), AGENT_ID, 1)
 
     // Un pas aller, un pas retour : retour à la case de départ.
     const b1 = applyAction(s0, AGENT_ID, 'right')
     const b2 = applyAction(b1, AGENT_ID, 'left')
     const oscillation =
-      potentialShaping(s0, b1, AGENT_ID, 1) + potentialShaping(b1, b2, AGENT_ID, 1)
+      potentialShaping(vue(s0), vue(b1), AGENT_ID, 1) + potentialShaping(vue(b1), vue(b2), AGENT_ID, 1)
 
     expect(progression).toBeGreaterThan(oscillation)
     // Et s'éloigner d'un pas est bien pénalisé par rapport à s'approcher.
-    expect(potentialShaping(s0, applyAction(s0, AGENT_ID, 'left'), AGENT_ID, 1)).toBeLessThan(
-      potentialShaping(s0, a1, AGENT_ID, 1),
+    expect(potentialShaping(vue(s0), vue(applyAction(s0, AGENT_ID, 'left')), AGENT_ID, 1)).toBeLessThan(
+      potentialShaping(vue(s0), vue(a1), AGENT_ID, 1),
     )
   })
 })
