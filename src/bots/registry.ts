@@ -8,29 +8,24 @@
  * tout appelant à importer un fichier de bot particulier pour
  * résoudre n'importe quel ennemi.
  *
- * ⚠️ ÉTAT RÉEL DE L'INTÉGRATION, à lire avant de s'en servir.
+ * ── État de l'intégration ────────────────────────────────────
  *
- * Seuls Ghost et Tracker sont enregistrés, parce qu'eux seuls
- * respectent le contrat `BotStrategy` (`decide(state, monsterId)`
- * renvoyant une `BotAction`). Les 4 autres ennemis exposent des
- * formes incompatibles, et les adapter n'est PAS un détail :
+ * Les six ennemis sont jouables, par deux voies qui n'ont pas la
+ * même forme :
  *
- *  - `bomberBot` et `sprinterBot` sont des orchestrations qui MUTENT
- *    leur entité et reçoivent tout leur comportement via
- *    `BomberDeps` / `SprinterDeps` — dépendances qu'aucun module
- *    n'implémente à ce jour. Tant que le Core ne les fournit pas,
- *    ces bots ne peuvent pas décider quoi que ce soit.
- *  - `gardienBot` et `slimeBot` travaillent sur leurs propres états
- *    (`GuardianState`, `SlimeState`) qui portent des champs absents
- *    de `BotEntity` : bouclier, cooldown, direction en vecteur. Les
- *    brancher demande que `BotEntity` porte un état par ennemi, ou
- *    que le Core modélise le bouclier.
+ *  - Ghost et Tracker respectent le contrat `BotStrategy`
+ *    (`decide(state, monsterId)` → `BotAction`) et figurent donc
+ *    dans ce registre, aux côtés des six ennemis RL sous leurs
+ *    clés `rl-*`.
+ *  - Bomber, Sprinter, Gardien et Slime passent par la voie
+ *    ORCHESTRÉE du pilote : ils mutent leur entité et reçoivent
+ *    leur comportement par dépendances (src/bots/deps.ts), ou
+ *    travaillent sur un état propre (bouclier, cap en vecteur) que
+ *    `BotEntity` ne porte pas. Voir `ORCHESTRATED_BOT_TYPES`.
  *
- * Autrement dit : l'intégration des 6 ennemis au Game Core ne tient
- * pas à ce fichier, mais à deux décisions qui appartiennent à
- * Core/Rules — modéliser les monstres dans `GameState`, et fournir
- * les dépendances déclarées. Ce registre est prêt à les accueillir
- * dès que ce sera le cas.
+ * Dans les deux cas, l'appelant ne voit qu'un point d'entrée :
+ * `stepEnemies` (src/bots/driver.ts).
+ *
  * ============================================================
  */
 
@@ -39,11 +34,22 @@ import type { Position } from '../../types/Position'
 import { ENEMY_CONFIGS, type EnemyType } from '../characters/enemyConfig'
 import { GHOST_DEFINITION } from './strategies/GhostBot'
 import { TRACKER_DEFINITION } from './strategies/trackerBot'
+import { RL_DEFINITIONS } from './rl/definitions'
 
 /** Ennemis pilotables dès aujourd'hui, indexés par type. */
 export const BOT_REGISTRY: Readonly<Record<string, BotDefinition>> = {
+  // Mode normal : clés nues.
   [GHOST_DEFINITION.type]: GHOST_DEFINITION,
   [TRACKER_DEFINITION.type]: TRACKER_DEFINITION,
+  // Mode RL : clés préfixées `rl-`.
+  //
+  // Le registre n'a qu'une case par type, et le projet a désormais
+  // plusieurs comportements pour un même `ghost` — base, adaptatif
+  // (#198), RL. Remplacer la case ferait gagner le dernier fusionné et
+  // rendrait les autres inatteignables : les clés préfixées évitent ça
+  // sans toucher aux entrées des autres équipes, et traduisent enfin
+  // dans le code les modes de jeu décrits en #154 et #155.
+  ...Object.fromEntries(RL_DEFINITIONS.map((d) => [d.type, d])),
 }
 
 /**

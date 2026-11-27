@@ -6,17 +6,20 @@ import type { Position } from '../../types/Position'
 import type { Player } from '../../types/Player'
 import type { BotEntity } from '../../types/BotStrategy'
 import { spawnBot } from '../bots/registry'
-import { generateMap } from '../generation/generateMap'
+import { generateMap, type Difficulty } from '../generation/generateMap'
 import { LEVELS, findLevel } from './levels'
 
-// Chaque niveau connaît sa taille (voir ./levels.ts), mais Level.difficulty
-// est un libellé d'affichage pour le Lobby ('Facile', 'Moyen', 'Difficile'),
-// pas une valeur du type Difficulty de generateMap.ts. Tant que 'random' est
-// la seule difficulté réellement câblée côté Generation/Maps, tous les
-// niveaux y passent, quelle que soit leur taille ou leur libellé affiché.
+// Level.difficulty est un libellé d'affichage ('Facile', 'Moyen', 'Difficile'), pas une
+// valeur du type Difficulty de generateMap.ts : la correspondance est faite ici.
+// Moyen → Prim, Difficile → labyrinthe DFS ; Facile → 'random' en attendant l'automate cellulaire.
+const LEVEL_GENERATORS: Record<string, Difficulty> = {
+  'abandoned-factory': 'prim',
+  'volcanic-labyrinth': 'dfs',
+}
+
 export function createMapForLevel(levelId: string): GameMap {
   const level = findLevel(levelId) ?? LEVELS[0]
-  return generateMap({ ...level.size, difficulty: 'random' })
+  return generateMap({ ...level.size, difficulty: LEVEL_GENERATORS[level.id] ?? 'random' })
 }
 
 export function createPlayers(map: GameMap, playerCount: number): Player[] {
