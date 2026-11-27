@@ -21,7 +21,8 @@
  */
 
 import type { GameState } from '../../../types/GameState'
-import { movePlayer, placeBomb, tick } from '../../core/actions'
+import { tick } from '../../core/actions'
+import { applyEnemyBomb, applyEnemyMove } from '../driver'
 import { encodeObservation } from './observation'
 import { QTable } from './qtable'
 import { RL_ACTIONS } from './types'
@@ -63,8 +64,12 @@ export interface TrainConfig {
 /** Applique une action de l'agent via les actions du Core. */
 export function applyAction(state: GameState, selfId: string, action: RLAction): GameState {
   if (action === 'wait') return state
-  if (action === 'bomb') return placeBomb(state, selfId)
-  return movePlayer(state, selfId, action)
+  // L'agent est un ENNEMI (`state.enemies`) depuis #207 : `movePlayer` et
+  // `placeBomb` du Core ne le verraient pas. On passe par les équivalents du
+  // pilote, qui valident avec `canMoveTo` et laissent `resolveGameRules`
+  // trancher les conséquences.
+  if (action === 'bomb') return applyEnemyBomb(state, selfId)
+  return applyEnemyMove(state, selfId, action)
 }
 
 /**

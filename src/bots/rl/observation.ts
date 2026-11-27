@@ -59,11 +59,12 @@ export function findTarget(state: GameState, selfId: string): Player | null {
   let best: Player | null = null
   let bestDistance = Number.POSITIVE_INFINITY
 
-  const self = state.players.find((p) => p.id === selfId)
+  // L'agent est un ennemi (`state.enemies`), sa cible un joueur.
+  const self = (state.enemies ?? []).find((e) => e.id === selfId)
   if (!self) return null
 
   for (const candidate of state.players) {
-    if (candidate.id === selfId || !candidate.alive) continue
+    if (!candidate.alive) continue
     const distance = manhattan(self.position, candidate.position)
     if (distance < bestDistance) {
       best = candidate
@@ -105,7 +106,7 @@ function bits(flags: readonly boolean[]): number {
  * vie : il n'y a alors aucune décision à prendre.
  */
 export function encodeObservation(state: GameState, selfId: string): RLStateKey | null {
-  const self = state.players.find((p) => p.id === selfId)
+  const self = (state.enemies ?? []).find((e) => e.id === selfId)
   if (!self || !self.alive) return null
 
   const target = findTarget(state, selfId)
@@ -134,7 +135,7 @@ export function encodeObservation(state: GameState, selfId: string): RLStateKey 
   // oscillait « right left right left » sans jamais approcher sa cible,
   // parce que rien ne distinguait « j'arrive d'ici » de « j'arrive de là ».
   // Avec le cap dans la clé, l'agent peut apprendre à ne pas faire demi-tour.
-  const cap = DIRECTIONS.indexOf(self.direction)
+  const cap = self.direction ? DIRECTIONS.indexOf(self.direction) : -1
 
   return `${hasTarget}|${dirX},${dirY}|${bucket}|${walkable}|${dangerHere}|${dangerAround}|${cap}`
 }

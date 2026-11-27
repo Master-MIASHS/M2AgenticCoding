@@ -5,14 +5,16 @@
  * Bot : rl-sprinter
  * Clés d'état : 233  ·  graine : 20261116  ·  épisodes : 2500
  *
+ * Entraîné sur le modèle du jeu : l'agent est un ENNEMI de
+ * `state.enemies` (#207), sa cible un joueur, et ses actions
+ * passent par applyEnemyMove / applyEnemyBomb.
+ *
  * Produit par un entraînement déterministe décrit dans
  * src/bots/rl/trainingPlan.ts : adversaire scripté MOBILE, vraies
  * cartes du jeu un épisode sur trois, façonnage par potentiel.
- *
- * Le test « les politiques committées sont reproductibles »
- * réentraîne et compare : il échoue si une récompense, la
- * discrétisation, un scénario OU LES RÈGLES DU CORE changent —
- * auquel cas il faut régénérer ce fichier.
+ * Le test de reproductibilité réentraîne et compare : il échoue si
+ * une récompense, la discrétisation, un scénario OU LES RÈGLES DU
+ * CORE changent — auquel cas il faut régénérer ce fichier.
  * ============================================================
  */
 

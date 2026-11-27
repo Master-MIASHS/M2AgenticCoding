@@ -25,7 +25,7 @@ import {
   BASE_REWARDS,
   contactReward,
   dangerPenalty,
-  playerById,
+  selfById,
   potentialShaping,
   terminalReward,
 } from '../rl/rewardKit'
@@ -60,7 +60,7 @@ export const rlTrackerReward: RLRewardFn = (before, after, selfId, action) => {
   const terminal = terminalReward(before, after, selfId, RL_TRACKER_REWARDS)
   if (terminal !== null) return terminal
 
-  const self = playerById(before, selfId)
+  const self = selfById(before, selfId)
   const target = findTarget(before, selfId)
   const inBoostZone =
     self !== undefined &&

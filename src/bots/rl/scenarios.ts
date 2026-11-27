@@ -21,6 +21,7 @@ import type { Bomb } from '../../../types/Bomb'
 import type { GameState } from '../../../types/GameState'
 import type { GameMap, Tile } from '../../../types/Map'
 import { TileType } from '../../../types/Map'
+import type { BotEntity } from '../../../types/BotStrategy'
 import type { Player } from '../../../types/Player'
 import type { Position } from '../../../types/Position'
 import { canMoveTo } from '../../core/rules'
@@ -62,6 +63,26 @@ export function buildTrainingMap(
 
 function player(id: string, position: Position): Player {
   return { id, position, direction: 'right', speed: 1, alive: true }
+}
+
+/**
+ * L'agent entraîné est un ENNEMI, pas un joueur.
+ *
+ * C'est le modèle du jeu depuis #207 : les ennemis vivent dans
+ * `state.enemies`. S'entraîner en tant que joueur produisait des agents
+ * qui, en partie, ne se trouvaient même pas dans l'état.
+ */
+function agentEnnemi(id: string, position: Position, type = 'rl'): BotEntity {
+  return {
+    id,
+    type,
+    difficulty: 'Moyen',
+    position: { ...position },
+    stats: { speed: 1, hp: 1, damage: 1, range: 2 },
+    abilities: ['none'],
+    alive: true,
+    direction: 'right',
+  }
 }
 
 /**
@@ -107,7 +128,7 @@ export function bomberEpisode(index: number): Episode {
   const map = buildTrainingMap(7, 5, destructibles)
 
   return {
-    state: createInitialState(map, [player(AGENT_ID, agentAt), player(TARGET_ID, target)]),
+    state: createInitialState(map, [player(TARGET_ID, target)], [agentEnnemi(AGENT_ID, agentAt)]),
     selfId: AGENT_ID,
   }
 }
@@ -172,7 +193,7 @@ export function pursuitEpisode(index: number): Episode {
       ? generateMap(taillesReelles[index % taillesReelles.length])
       : buildTrainingMap(9, 5, index % 4 === 0 ? [{ x: 4, y: 1 }, { x: 4, y: 3 }] : [])
 
-  const state = createInitialState(map, [player(AGENT_ID, agentAt), player(TARGET_ID, target)])
+  const state = createInitialState(map, [player(TARGET_ID, target)], [agentEnnemi(AGENT_ID, agentAt)])
 
   // Une bombe un épisode sur deux, sur la case voisine de la cible,
   // avec une mèche variable pour que l'agent voie des dangers plus ou
@@ -223,7 +244,7 @@ export function guardianEpisode(index: number): Episode {
   const post = posts[index % posts.length]
   const intruder = intruders[(index * 3 + 1) % intruders.length]
 
-  const state = createInitialState(map, [player(AGENT_ID, post), player(TARGET_ID, intruder)])
+  const state = createInitialState(map, [player(TARGET_ID, intruder)], [agentEnnemi(AGENT_ID, post)])
 
   if (index % 2 === 1) {
     return {
@@ -259,13 +280,13 @@ export function guardianEpisode(index: number): Episode {
  * hasard : l'entraînement reste reproductible au bit près.
  */
 export function scriptedOpponents(state: GameState, selfId: string): GameState {
-  const agent = state.players.find((p) => p.id === selfId)
+  const agent = (state.enemies ?? []).find((e) => e.id === selfId)
   if (!agent || !agent.alive) return state
 
   let courant = state
 
   for (const autre of state.players) {
-    if (autre.id === selfId || !autre.alive) continue
+    if (!autre.alive) continue
 
     const position = courant.players.find((p) => p.id === autre.id)?.position
     if (!position) continue

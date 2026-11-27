@@ -20,6 +20,7 @@ import { createInitialState } from '../../core/state'
 import { ORCHESTRATED_TYPES } from '../deps'
 import {
   CAPACITES_NON_HONOREES_PAR_LE_CORE,
+  applyEnemyBomb,
   applyEnemyMove,
   canEnemyMoveTo,
   createEnemyMemory,
@@ -313,6 +314,67 @@ describe('applyEnemyMove', () => {
     const fini = { ...base, status: 'lost' as const }
 
     expect(applyEnemyMove(fini, 'enemy-ghost-1', 'right')).toBe(fini)
+  })
+})
+
+describe('applyEnemyBomb', () => {
+  it('fait poser une bombe à l’ennemi', () => {
+    // DÉFAUT CORRIGÉ : `placeBomb` du Core ne cherche le poseur que dans
+    // `state.players`. Appelé pour un ennemi, il ne faisait rien — le
+    // Bomber était inoffensif et aucun test ne le voyait.
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 2)], [ennemi('bomber', 2, 2)])
+
+    const apres = applyEnemyBomb(state, 'enemy-bomber-1')
+
+    expect(apres.bombs).toHaveLength(1)
+    expect(apres.bombs[0].ownerId).toBe('enemy-bomber-1')
+    expect(apres.bombs[0].position).toEqual({ x: 2, y: 2 })
+  })
+
+  it('reprend la portée de la fiche de l’ennemi', () => {
+    const avecPortee: BotEntity = {
+      ...ennemi('bomber', 2, 2),
+      stats: { speed: 1, hp: 1, damage: 1, range: 2 },
+    }
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 2)], [avecPortee])
+
+    expect(applyEnemyBomb(state, 'enemy-bomber-1').bombs[0].range).toBe(2)
+  })
+
+  it('refuse une seconde bombe sur la même case', () => {
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 2)], [ennemi('bomber', 2, 2)])
+
+    const une = applyEnemyBomb(state, 'enemy-bomber-1')
+    expect(applyEnemyBomb(une, 'enemy-bomber-1')).toBe(une)
+  })
+
+  it('ne fait rien pour un ennemi mort, absent, ou partie finie', () => {
+    const mort: BotEntity = { ...ennemi('bomber', 2, 2), alive: false }
+    const avecMort = createInitialState(carte(9, 5), [joueur('humain', 7, 2)], [mort])
+    expect(applyEnemyBomb(avecMort, 'enemy-bomber-1')).toBe(avecMort)
+
+    const vide = createInitialState(carte(9, 5), [joueur('humain', 7, 2)])
+    expect(applyEnemyBomb(vide, 'enemy-bomber-1')).toBe(vide)
+
+    const base = createInitialState(carte(9, 5), [joueur('humain', 7, 2)], [ennemi('bomber', 2, 2)])
+    const fini = { ...base, status: 'lost' as const }
+    expect(applyEnemyBomb(fini, 'enemy-bomber-1')).toBe(fini)
+  })
+
+  it('le Bomber pose réellement une bombe en partie, et elle tue', () => {
+    // Bout en bout : c'est ce qui prouve que le Bomber n'est plus inoffensif.
+    const memory = createEnemyMemory()
+    let state = createInitialState(carte(9, 5), [joueur('humain', 3, 2)], [ennemi('bomber', 1, 2)])
+    let posees = 0
+
+    for (let t = 0; t < 20; t += 1) {
+      const avant = state.bombs.length
+      state = tick(stepEnemies(state, { tick: t, memory, dt: 100 }))
+      if (state.bombs.length > avant) posees += state.bombs.length - avant
+    }
+
+    expect(posees, 'le Bomber doit poser au moins une bombe').toBeGreaterThan(0)
+    expect(state.players[0].alive, 'et finir par toucher le joueur').toBe(false)
   })
 })
 

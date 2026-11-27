@@ -31,7 +31,7 @@ import {
   dangerPenalty,
   isAligned,
   isMove,
-  playerById,
+  selfById,
   potentialShaping,
   terminalReward,
 } from '../rl/rewardKit'
@@ -65,7 +65,7 @@ export const rlSprinterReward: RLRewardFn = (before, after, selfId, action) => {
   const terminal = terminalReward(before, after, selfId, RL_SPRINTER_REWARDS)
   if (terminal !== null) return terminal
 
-  const self = playerById(before, selfId)
+  const self = selfById(before, selfId)
   const target = findTarget(before, selfId)
 
   let reward = contactReward(before, after, selfId, RL_SPRINTER_REWARDS.contact)
@@ -76,7 +76,7 @@ export const rlSprinterReward: RLRewardFn = (before, after, selfId, action) => {
   } else if (isMove(action) && self) {
     // L'élan ne compte que si le déplacement a vraiment eu lieu : se
     // cogner dans un mur laisse la position inchangée.
-    const selfAfter = playerById(after, selfId)
+    const selfAfter = selfById(after, selfId)
     const moved =
       selfAfter !== undefined &&
       (selfAfter.position.x !== self.position.x || selfAfter.position.y !== self.position.y)

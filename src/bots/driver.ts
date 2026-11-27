@@ -40,6 +40,11 @@ import type { GameState } from '../../types/GameState'
 import type { Position } from '../../types/Position'
 import { canMoveTo, resolveGameRules } from '../core/rules'
 import {
+  BOMB_DEFAULT_DAMAGE,
+  BOMB_DEFAULT_RANGE,
+  BOMB_FUSION_TICKS,
+} from '../objects/config'
+import {
   createDepsContext,
   createOrchestratedStore,
   isOrchestratedType,
@@ -157,11 +162,56 @@ export function applyEnemyMove(
   const cible = neighbour(enemy.position, direction)
   if (!canEnemyMoveTo(state, enemyId, cible)) return state
 
+  // On met aussi à jour l'orientation, comme `movePlayer` le fait pour un
+  // joueur : c'est la mémoire dont les stratégies se servent pour ne pas
+  // faire demi-tour indéfiniment.
   const enemies = enemiesOf(state).map((e) =>
-    e.id === enemyId ? { ...e, position: cible } : e,
+    e.id === enemyId ? { ...e, position: cible, direction } : e,
   )
 
   return resolveGameRules({ ...state, enemies })
+}
+
+/**
+ * Fait poser une bombe à un ennemi, et renvoie le nouvel état.
+ *
+ * ⚠️ DÉFAUT CORRIGÉ ICI. `placeBomb` du Core ne cherche le poseur que dans
+ * `state.players` : appelé avec l'identifiant d'un ennemi, il ne faisait
+ * RIEN, silencieusement. Le Bomber était donc inoffensif depuis le passage
+ * à `state.enemies` — vérifié, zéro bombe posée en vingt ticks — et aucun
+ * test ne le voyait, faute de tester la pose.
+ *
+ * Les valeurs ne sont pas inventées : mèche et portée par défaut viennent
+ * de `src/objects/config.ts`, la configuration centrale de Bombs/Objects,
+ * qui prévoit explicitement que « les ennemis surchargent ces valeurs par
+ * défaut avec leurs propres stats ». On lit donc la portée et les dégâts de
+ * la fiche de l'ennemi quand elle les précise.
+ *
+ * À remplacer par une action du Core (`placeBombForEnemy`) dès qu'elle
+ * existera — demandé dans #199, comme `moveEnemy`.
+ */
+export function applyEnemyBomb(state: GameState, enemyId: string): GameState {
+  if (state.status !== 'playing') return state
+
+  const enemy = enemiesOf(state).find((e) => e.id === enemyId)
+  if (!enemy || !enemy.alive) return state
+
+  // Une seule bombe par case, comme le fait le Core pour un joueur.
+  const occupee = state.bombs.some(
+    (b) => b.position.x === enemy.position.x && b.position.y === enemy.position.y,
+  )
+  if (occupee) return state
+
+  const bombe = {
+    id: crypto.randomUUID(),
+    ownerId: enemyId,
+    position: { ...enemy.position },
+    range: enemy.stats.range ?? BOMB_DEFAULT_RANGE,
+    timer: BOMB_FUSION_TICKS,
+    damage: enemy.stats.damage ?? BOMB_DEFAULT_DAMAGE,
+  }
+
+  return { ...state, bombs: [...state.bombs, bombe] }
 }
 
 /**

@@ -28,7 +28,7 @@ import { createRLBot } from '../rl/agent'
 import {
   BASE_REWARDS,
   dangerPenalty,
-  playerById,
+  selfById,
   potentialShaping,
   terminalReward,
 } from '../rl/rewardKit'
@@ -59,8 +59,8 @@ export const rlSlimeReward: RLRewardFn = (before, after, selfId) => {
   const terminal = terminalReward(before, after, selfId, RL_SLIME_REWARDS)
   if (terminal !== null) return terminal
 
-  const selfBefore = playerById(before, selfId)
-  const selfAfter = playerById(after, selfId)
+  const selfBefore = selfById(before, selfId)
+  const selfAfter = selfById(after, selfId)
 
   let reward = potentialShaping(before, after, selfId, RL_SLIME_REWARDS.pursuit)
 

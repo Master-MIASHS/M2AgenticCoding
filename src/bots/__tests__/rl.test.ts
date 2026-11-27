@@ -41,6 +41,7 @@ import { rlBotTypes, rlStrategyFor } from '../mode'
 import { createInitialState } from '../../core/state'
 import { tick } from '../../core/actions'
 import type { Direction } from '../../../types/Direction'
+import type { BotEntity } from '../../../types/BotStrategy'
 import type { Player } from '../../../types/Player'
 
 /** Rejoue l'entraînement exact d'une entrée du plan. */
@@ -66,6 +67,26 @@ function committed(entry: (typeof TRAINING_PLAN)[number]): RLPolicy {
 
 function player(id: string, x: number, y: number): Player {
   return { id, position: { x, y }, direction: 'right', speed: 1, alive: true }
+}
+
+/**
+ * L'agent RL est un ENNEMI de `state.enemies` (#207), pas un joueur.
+ * Le placer parmi les joueurs était la cause du blocage total du mode RL.
+ */
+function agent(id: string, x: number, y: number, alive = true): BotEntity {
+  return {
+    id,
+    type: 'rl',
+    difficulty: 'Moyen',
+    position: { x, y },
+    // Portée 3 : celle que `applyEnemyBomb` retient par défaut, alignée sur
+    // BOMB_DEFAULT_RANGE de la config de Bombs/Objects. Les tests de souffle
+    // ci-dessous en dépendent.
+    stats: { speed: 1, hp: 1, damage: 1, range: 3 },
+    abilities: ['none'],
+    alive,
+    direction: 'right',
+  }
 }
 
 /* ================================================================
@@ -197,7 +218,7 @@ describe('decide en partie', () => {
   it('renvoie une action permise, y compris sur un état inconnu', () => {
     // Carte volontairement différente des scénarios d'entraînement.
     const map = buildTrainingMap(11, 9, [{ x: 4, y: 4 }, { x: 5, y: 4 }])
-    const state = createInitialState(map, [player(AGENT_ID, 1, 1), player(TARGET_ID, 9, 7)])
+    const state = createInitialState(map, [player(TARGET_ID, 9, 7)], [agent(AGENT_ID, 1, 1)])
 
     const action = RLBomberBotStrategy.decide(state, AGENT_ID)
     expect(RL_BOMBER_ACTIONS).toContain(action)
@@ -205,8 +226,8 @@ describe('decide en partie', () => {
 
   it('renvoie "wait" si l’agent est mort ou absent', () => {
     const map = buildTrainingMap(7, 5)
-    const dead: Player = { ...player(AGENT_ID, 1, 1), alive: false }
-    const state = createInitialState(map, [dead, player(TARGET_ID, 5, 3)])
+    const dead: BotEntity = agent(AGENT_ID, 1, 1, false)
+    const state = createInitialState(map, [player(TARGET_ID, 5, 3)], [dead])
 
     expect(RLBomberBotStrategy.decide(state, AGENT_ID)).toBe('wait')
     expect(RLBomberBotStrategy.decide(state, 'inconnu')).toBe('wait')
@@ -227,10 +248,11 @@ describe.each(Object.values(RL_STRATEGIES).map((s) => [s.type, s] as const))(
       bomberEpisode(2),
       {
         // Carte plus grande que toutes celles vues à l'entraînement.
-        state: createInitialState(buildTrainingMap(13, 9, [{ x: 6, y: 4 }]), [
-          player(AGENT_ID, 1, 1),
-          player(TARGET_ID, 11, 7),
-        ]),
+        state: createInitialState(
+          buildTrainingMap(13, 9, [{ x: 6, y: 4 }]),
+          [player(TARGET_ID, 11, 7)],
+          [agent(AGENT_ID, 1, 1)],
+        ),
         selfId: AGENT_ID,
       },
     ]
@@ -265,8 +287,8 @@ describe.each(Object.values(RL_STRATEGIES).map((s) => [s.type, s] as const))(
 
     it('renvoie "wait" si l’agent est mort ou absent', () => {
       const map = buildTrainingMap(7, 5)
-      const dead: Player = { ...player(AGENT_ID, 1, 1), alive: false }
-      const state = createInitialState(map, [dead, player(TARGET_ID, 5, 3)])
+      const dead: BotEntity = agent(AGENT_ID, 1, 1, false)
+      const state = createInitialState(map, [player(TARGET_ID, 5, 3)], [dead])
 
       expect(strategy.decide(state, AGENT_ID)).toBe('wait')
       expect(strategy.decide(state, 'inconnu')).toBe('wait')
@@ -284,7 +306,7 @@ describe('repli heuristique', () => {
     // la bombe en (1,2) couvre x=1..4 sur y=2 et y=1..3 sur x=1. En plaçant
     // l'agent en (5,2), sa voisine (6,2) est hors de portée.
     const map = buildTrainingMap(11, 5)
-    let state = createInitialState(map, [player(AGENT_ID, 1, 2), player(TARGET_ID, 9, 2)])
+    let state = createInitialState(map, [player(TARGET_ID, 9, 2)], [agent(AGENT_ID, 1, 2)])
     state = applyAction(state, AGENT_ID, 'bomb')
     state = applyAction(state, AGENT_ID, 'right')
     state = applyAction(state, AGENT_ID, 'right')
@@ -305,7 +327,7 @@ describe('repli heuristique', () => {
     // Carte 7×5 : une bombe de portée 3 en (1,2) couvre toutes les voisines
     // accessibles. Le repli doit quand même s'éloigner, pas attendre.
     const map = buildTrainingMap(7, 5)
-    let state = createInitialState(map, [player(AGENT_ID, 1, 2), player(TARGET_ID, 5, 2)])
+    let state = createInitialState(map, [player(TARGET_ID, 5, 2)], [agent(AGENT_ID, 1, 2)])
     state = applyAction(state, AGENT_ID, 'bomb')
 
     expect(isInBlastRange(state, { x: 1, y: 2 })).toBe(true)
@@ -320,7 +342,7 @@ describe('repli heuristique', () => {
 
   it('se rapproche de la cible quand rien ne menace', () => {
     const map = buildTrainingMap(9, 5)
-    const state = createInitialState(map, [player(AGENT_ID, 1, 2), player(TARGET_ID, 7, 2)])
+    const state = createInitialState(map, [player(TARGET_ID, 7, 2)], [agent(AGENT_ID, 1, 2)])
 
     expect(fallbackAction(state, AGENT_ID, RL_ACTIONS)).toBe('right')
   })
@@ -329,8 +351,8 @@ describe('repli heuristique', () => {
 describe('observation', () => {
   it('distingue deux situations différentes', () => {
     const map = buildTrainingMap(7, 5)
-    const near = createInitialState(map, [player(AGENT_ID, 1, 2), player(TARGET_ID, 2, 2)])
-    const far = createInitialState(map, [player(AGENT_ID, 1, 2), player(TARGET_ID, 5, 2)])
+    const near = createInitialState(map, [player(TARGET_ID, 2, 2)], [agent(AGENT_ID, 1, 2)])
+    const far = createInitialState(map, [player(TARGET_ID, 5, 2)], [agent(AGENT_ID, 1, 2)])
 
     expect(encodeObservation(near, AGENT_ID)).not.toBe(encodeObservation(far, AGENT_ID))
   })
@@ -427,7 +449,7 @@ describe('mobilité des ennemis', () => {
     // Carte 13×11, volontairement plus grande que les cartes d'entraînement,
     // pour sortir des états connus et exercer aussi le repli.
     const map = buildTrainingMap(13, 11, [{ x: 5, y: 5 }, { x: 6, y: 5 }])
-    let state = createInitialState(map, [player(AGENT_ID, 1, 1), player(TARGET_ID, 11, 9)])
+    let state = createInitialState(map, [player(TARGET_ID, 11, 9)], [agent(AGENT_ID, 1, 1)])
     const start = { x: 1, y: 1 }
     const actions: string[] = []
     let moved = false
@@ -436,7 +458,7 @@ describe('mobilité des ennemis', () => {
       const action = strategy.decide(state, AGENT_ID)
       actions.push(action)
       state = tick(applyAction(state, AGENT_ID, action))
-      const self = state.players.find((p) => p.id === AGENT_ID)
+      const self = (state.enemies ?? []).find((e) => e.id === AGENT_ID)
       if (self && (self.position.x !== start.x || self.position.y !== start.y)) moved = true
     }
 
@@ -459,7 +481,7 @@ describe('mobilité des ennemis', () => {
       // case de départ. Il « bougeait » et jouait plusieurs actions
       // distinctes, mais n'allait nulle part. Seule la PROGRESSION compte.
       const map = buildTrainingMap(13, 11, [{ x: 5, y: 5 }, { x: 6, y: 5 }])
-      let state = createInitialState(map, [player(AGENT_ID, 1, 1), player(TARGET_ID, 11, 9)])
+      let state = createInitialState(map, [player(TARGET_ID, 11, 9)], [agent(AGENT_ID, 1, 1)])
       const cible = { x: 11, y: 9 }
       const depart = Math.abs(1 - cible.x) + Math.abs(1 - cible.y)
 
@@ -467,7 +489,7 @@ describe('mobilité des ennemis', () => {
         state = tick(applyAction(state, AGENT_ID, strategy.decide(state, AGENT_ID)))
       }
 
-      const self = state.players.find((p) => p.id === AGENT_ID)
+      const self = (state.enemies ?? []).find((e) => e.id === AGENT_ID)
       expect(self?.alive, 'l’agent doit survivre à ce scénario sans bombe').toBe(true)
       const arrivee =
         Math.abs(self!.position.x - cible.x) + Math.abs(self!.position.y - cible.y)
@@ -566,7 +588,7 @@ describe('courbe de difficulté', () => {
     // Ce qui est garanti, et ce qui suffit, c'est l'ordre : deux pas vers la
     // cible rapportent strictement plus qu'un pas aller et un pas retour.
     const map = buildTrainingMap(13, 11)
-    const s0 = createInitialState(map, [player(AGENT_ID, 1, 2), player(TARGET_ID, 11, 2)])
+    const s0 = createInitialState(map, [player(TARGET_ID, 11, 2)], [agent(AGENT_ID, 1, 2)])
 
     // Deux pas de progression.
     const a1 = applyAction(s0, AGENT_ID, 'right')

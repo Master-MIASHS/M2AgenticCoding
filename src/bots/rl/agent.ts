@@ -49,7 +49,7 @@ export function effectiveActions(
   selfId: string,
   allowed: readonly RLAction[],
 ): RLAction[] {
-  const self = state.players.find((p) => p.id === selfId)
+  const self = (state.enemies ?? []).find((e) => e.id === selfId)
   if (!self) return []
 
   return allowed.filter((action) => {
@@ -73,7 +73,7 @@ export function fallbackAction(
   selfId: string,
   allowed: readonly RLAction[],
 ): RLAction {
-  const self = state.players.find((p) => p.id === selfId)
+  const self = (state.enemies ?? []).find((e) => e.id === selfId)
   if (!self || !self.alive) return 'wait'
 
   const moves = DIRECTIONS.filter(
@@ -170,7 +170,7 @@ function bestActionTowardsTarget(
   const exAequo = possibles.filter((_, i) => max - valeurs[i] <= marge)
   if (exAequo.length === 1) return exAequo[0]
 
-  const self = state.players.find((p) => p.id === selfId)
+  const self = (state.enemies ?? []).find((e) => e.id === selfId)
   const target = self ? findTarget(state, selfId) : null
   if (!self || !target) return exAequo[0]
 

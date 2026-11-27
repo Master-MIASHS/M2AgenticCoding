@@ -33,7 +33,7 @@ import {
   BASE_REWARDS,
   dangerPenalty,
   mapCentre,
-  playerById,
+  selfById,
   terminalReward,
 } from '../rl/rewardKit'
 import { RL_GARDIEN_POLICY } from '../rl/policies/rlGardienPolicy'
@@ -66,7 +66,7 @@ export const rlGardienReward: RLRewardFn = (before, after, selfId, action) => {
   const terminal = terminalReward(before, after, selfId, RL_GARDIEN_REWARDS)
   if (terminal !== null) return terminal
 
-  const self = playerById(after, selfId)
+  const self = selfById(after, selfId)
   if (!self || !self.alive) return 0
 
   const centre = mapCentre(after)

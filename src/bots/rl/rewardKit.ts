@@ -25,6 +25,7 @@
  */
 
 import type { GameState } from '../../../types/GameState'
+import type { BotEntity } from '../../../types/BotStrategy'
 import type { Player } from '../../../types/Player'
 import type { Position } from '../../../types/Position'
 import { findTarget, isInBlastRange, manhattan } from './observation'
@@ -38,8 +39,21 @@ export const BASE_REWARDS = {
   idle: -0.2,
 } as const
 
+/** Un joueur de l'état, par identifiant. Sert à retrouver la CIBLE. */
 export function playerById(state: GameState, id: string): Player | undefined {
   return state.players.find((p) => p.id === id)
+}
+
+/**
+ * L'AGENT lui-même, par identifiant.
+ *
+ * Un ennemi RL vit dans `state.enemies` depuis #207, pas dans
+ * `state.players`. Le confondre avec un joueur était la cause du blocage
+ * total du mode RL : l'agent ne se trouvait plus, l'observation renvoyait
+ * `null`, et les six répondaient `wait` indéfiniment.
+ */
+export function selfById(state: GameState, id: string): BotEntity | undefined {
+  return (state.enemies ?? []).find((e) => e.id === id)
 }
 
 /** Centre géométrique de la carte — repère de garde du Gardien. */
@@ -61,8 +75,8 @@ export function terminalReward(
   selfId: string,
   rewards: { death: number; kill: number } = BASE_REWARDS,
 ): number | null {
-  const selfBefore = playerById(before, selfId)
-  const selfAfter = playerById(after, selfId)
+  const selfBefore = selfById(before, selfId)
+  const selfAfter = selfById(after, selfId)
   if (!selfBefore || !selfAfter) return 0
 
   if (selfBefore.alive && !selfAfter.alive) return rewards.death
@@ -82,7 +96,7 @@ export function dangerPenalty(
   selfId: string,
   penalty: number = BASE_REWARDS.inDanger,
 ): number {
-  const self = playerById(after, selfId)
+  const self = selfById(after, selfId)
   if (!self || !self.alive) return 0
   return isInBlastRange(after, self.position) ? penalty : 0
 }
@@ -125,8 +139,8 @@ export function potentialShaping(
   selfId: string,
   weight: number,
 ): number {
-  const selfBefore = playerById(before, selfId)
-  const selfAfter = playerById(after, selfId)
+  const selfBefore = selfById(before, selfId)
+  const selfAfter = selfById(after, selfId)
   // On garde la cible d'AVANT : comparer deux cibles différentes rendrait le
   // potentiel incohérent et ferait perdre l'invariance.
   const targetBefore = findTarget(before, selfId)
@@ -156,8 +170,8 @@ export function pursuitReward(
   closer: number,
   farther: number,
 ): number {
-  const selfBefore = playerById(before, selfId)
-  const selfAfter = playerById(after, selfId)
+  const selfBefore = selfById(before, selfId)
+  const selfAfter = selfById(after, selfId)
   const targetBefore = findTarget(before, selfId)
   if (!selfBefore || !selfAfter || !targetBefore) return 0
 
@@ -189,8 +203,8 @@ export function contactReward(
   selfId: string,
   bonus: number,
 ): number {
-  const selfBefore = playerById(before, selfId)
-  const selfAfter = playerById(after, selfId)
+  const selfBefore = selfById(before, selfId)
+  const selfAfter = selfById(after, selfId)
   const targetBefore = findTarget(before, selfId)
   if (!selfBefore || !selfAfter || !targetBefore) return 0
 

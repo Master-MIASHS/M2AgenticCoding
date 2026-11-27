@@ -24,13 +24,11 @@
  * ============================================================
  */
 
-import type { GameState } from '../../../types/GameState'
-import type { Player } from '../../../types/Player'
 import { isHitByExplosion } from '../../core/rules'
 import { createRLBot } from '../rl/agent'
 import { findTarget, isInBlastRange } from '../rl/observation'
 import { RL_BOMBER_POLICY } from '../rl/policies/rlBomberPolicy'
-import { potentialShaping } from '../rl/rewardKit'
+import { playerById, potentialShaping, selfById } from '../rl/rewardKit'
 import { RL_ACTIONS } from '../rl/types'
 import type { RLAction, RLBotDefinition, RLRewardFn } from '../rl/types'
 
@@ -62,9 +60,6 @@ export const RL_BOMBER_REWARDS = {
   idle: -0.2,
 } as const
 
-function playerById(state: GameState, id: string): Player | undefined {
-  return state.players.find((p) => p.id === id)
-}
 
 
 /**
@@ -72,8 +67,8 @@ function playerById(state: GameState, id: string): Player | undefined {
  * celui d'après le tick du Core : elle ne suppose rien, elle observe.
  */
 export const rlBomberReward: RLRewardFn = (before, after, selfId, action) => {
-  const selfBefore = playerById(before, selfId)
-  const selfAfter = playerById(after, selfId)
+  const selfBefore = selfById(before, selfId)
+  const selfAfter = selfById(after, selfId)
   if (!selfBefore || !selfAfter) return 0
 
   // Mort de l'agent : terminal, on n'additionne rien d'autre.

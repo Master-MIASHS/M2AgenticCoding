@@ -80,6 +80,17 @@ export interface BotEntity {
   stats: BotStats;
   abilities: BotAbility[];
   alive: boolean;
+  /**
+   * Orientation courante, mise à jour à chaque déplacement accepté — comme
+   * `Player.direction`. Optionnelle et additive : rien ne casse sans elle.
+   *
+   * Deux usages, au-delà de l'affichage de sprites directionnels :
+   * - c'est la seule TRACE DU PASSÉ disponible dans l'état, dont les
+   *   stratégies à politique figée ont besoin pour ne pas osciller entre
+   *   deux cases (un agent sans mémoire ne sait pas d'où il vient) ;
+   * - le Sprinter en a besoin pour savoir s'il garde son cap.
+   */
+  direction?: Direction;
 }
 
 /** Ce qu'une stratégie a besoin de savoir d'un joueur. */
