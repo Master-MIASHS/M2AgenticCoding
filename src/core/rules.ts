@@ -13,8 +13,31 @@ function blocksMovement(tile: Tile | undefined): boolean {
   return tile === TileType.WALL || tile === TileType.WALL_DESTRUCTIBLE;
 }
 
-/** Une bombe posée bloque l'entrée dans sa case, mais pas la sortie de son poseur. */
-export function canMoveTo(state: GameState, playerId: string, position: Position): boolean {
+export interface CanMoveToOptions {
+  /** Bloqué par un joueur vivant sur la case cible (défaut : oui, comportement historique). */
+  blockedByPlayers?: boolean;
+  /** Bloqué par un ennemi vivant sur la case cible (défaut : non, un joueur peut marcher sur un ennemi). */
+  blockedByEnemies?: boolean;
+}
+
+/**
+ * Une bombe posée bloque l'entrée dans sa case, mais pas la sortie de son poseur.
+ *
+ * Par défaut, pensé pour un joueur (`movePlayer`) : bloqué par les autres
+ * joueurs vivants, jamais par les ennemis — un joueur peut marcher sur un
+ * ennemi pour initier le contact. `moveEnemy` inverse les deux options
+ * (#232) : un ennemi doit pouvoir entrer sur la case d'un joueur vivant
+ * pour l'attraper, mais pas superposer un autre ennemi.
+ */
+export function canMoveTo(
+  state: GameState,
+  moverId: string,
+  position: Position,
+  options: CanMoveToOptions = {},
+): boolean {
+  const blockedByPlayers = options.blockedByPlayers ?? true;
+  const blockedByEnemies = options.blockedByEnemies ?? false;
+
   if (!isInBounds(state.map, position)) {
     return false;
   }
@@ -28,9 +51,25 @@ export function canMoveTo(state: GameState, playerId: string, position: Position
     return false;
   }
 
-  return !state.players.some(
-    (player) => player.alive && player.id !== playerId && samePosition(player.position, position),
-  );
+  if (
+    blockedByPlayers &&
+    state.players.some(
+      (player) => player.alive && player.id !== moverId && samePosition(player.position, position),
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    blockedByEnemies &&
+    (state.enemies ?? []).some(
+      (enemy) => enemy.alive && enemy.id !== moverId && samePosition(enemy.position, position),
+    )
+  ) {
+    return false;
+  }
+
+  return true;
 }
 
 /** Utilise les cases calculées si présentes, sinon une croix bloquée par les murs. */
