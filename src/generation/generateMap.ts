@@ -1,48 +1,124 @@
 import type { GameMap } from '../../types/Map';
-import { TileType } from '../../types/Map';
-import { createEmptyMap, setTile, findSpawnPoints } from './grid';
+import type { Rng } from './rng';
+import { createRng } from './rng';
+import { isMapFullyAccessible, scatterDestructibleWalls } from './grid';
+import { generateRandomMap } from './algorithms/random';
+
+/**
+ * Difficultés réellement disponibles aujourd'hui dans generateMap().
+ *
+ * Le projet en prévoit 4 au total : Facile (automate cellulaire), Moyen
+ * (Prim), Difficile (DFS), Aléatoire (random, ce fichier). Mais seule
+ * "random" est câblée sur cette branche pour l'instant — les trois autres
+ * algorithmes sont encore en cours d'intégration. Exposer un type plus
+ * large que ce qui est réellement branché donnerait un faux contrat public
+ * aux équipes qui consomment generateMap().
+ *
+ * Quand un algorithme supplémentaire est mergé sur main, ce type s'élargit
+ * d'une valeur et dispatch() gagne un cas de plus — un changement ciblé à
+ * chaque fois, pas une réécriture.
+ */
+export type Difficulty = 'random';
 
 export interface GenerateMapOptions {
   width: number;
   height: number;
+  difficulty: Difficulty;
+  /** Pour une carte reproductible (mêmes options + même seed → même carte). */
+  seed?: number;
+}
+
+/** Nombre d'essais avant d'abandonner si aucune carte accessible n'est trouvée. */
+const MAX_RETRIES = 20;
+
+/**
+ * Point d'entrée unique de la génération de cartes, celui que les autres
+ * équipes appellent sans jamais savoir quel algorithme tourne derrière.
+ *
+ * generateMap() garantit lui-même l'accessibilité des spawns : même si un
+ * algorithme venait à produire une carte invalide, ou à échouer après avoir
+ * épuisé ses propres tentatives internes, on retire avec une nouvelle seed
+ * (dérivée de façon déterministe) jusqu'à MAX_RETRIES. En pratique, chaque
+ * algorithme (random compris) fait déjà cette vérification en interne — ce
+ * filet est une sécurité en plus, pas la seule garantie.
+ *
+ * generateMap() place aussi des murs cassables sur la carte retournée par
+ * l'algorithme (scatterDestructibleWalls, voir grid.ts), mais seulement
+ * pour les algorithmes qui n'en placent aucun eux-mêmes — voir
+ * DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS ci-dessous. Un algorithme à
+ * couloirs qui place les siens pour ouvrir des raccourcis réfléchis selon
+ * la forme de sa carte n'a pas besoin de ce passage générique en plus.
+ *
+ * scatterDestructibleWalls() vérifie elle-même, mur par mur, que les
+ * spawns restent reliés (voir grid.ts), donc ce passage ne peut pas casser
+ * une carte par ailleurs valide — pas besoin de revérifier juste après.
+ */
+export function generateMap({ width, height, difficulty, seed }: GenerateMapOptions): GameMap {
+  const baseSeed = seed ?? Date.now();
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    // Seed dérivée mais déterministe : même baseSeed → même suite d'essais.
+    const attemptSeed = baseSeed + attempt * 7919; // 7919 = juste un nombre premier pour bien disperser les seeds successives
+    const rng: Rng = createRng(attemptSeed);
+
+    try {
+      const map = dispatch(difficulty, { width, height, rng });
+
+      if (!DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS.has(difficulty)) {
+        scatterDestructibleWalls(map.tiles, width, height, map.spawnPoints, rng);
+      }
+
+      if (isMapFullyAccessible(map.tiles, map.spawnPoints)) {
+        return map;
+      }
+    } catch (error) {
+      // Un algorithme peut lever une erreur après avoir épuisé ses propres
+      // tentatives internes (ex: generateRandomMap après 50 essais) plutôt
+      // que de renvoyer une carte invalide. Sans ce try/catch, cette
+      // exception remontait immédiatement et la boucle de retry ci-dessus
+      // ne servait jamais à rien pour un tel algorithme : on retente ici
+      // avec une seed différente au lieu d'abandonner au premier échec.
+      lastError = error;
+    }
+  }
+
+  const detail = lastError instanceof Error ? ` (dernière erreur : ${lastError.message})` : '';
+  throw new Error(
+    `generateMap: impossible de générer une carte ${width}x${height} (difficulty="${difficulty}") avec des spawns accessibles après ${MAX_RETRIES} essais${detail}`
+  );
 }
 
 /**
- * Construit une carte jouable à partir des outils de grid.ts.
+ * Difficultés dont l'algorithme place déjà ses propres murs cassables, de
+ * façon pensée pour la forme de sa carte (ex: un algorithme à couloirs qui
+ * les pose entre deux passages pour ouvrir des raccourcis optionnels,
+ * jamais nécessaires pour relier les spawns). generateMap() ne déclenche
+ * le passage commun scatterDestructibleWalls() que pour les difficultés
+ * absentes de cet ensemble.
  *
- * Version 1 (statique) : murs indestructibles sur le pourtour, deux murs
- * cassables d'exemple à l'intérieur, et quatre spawns dans les coins
- * intérieurs. La carte est identique à chaque appel.
- *
- * Les algorithmes de génération procédurale (random, dfs, prim, automate
- * cellulaire) viendront remplacer ce placement fixe, pilotés par un
- * paramètre `difficulty`.
+ * À mettre à jour en même temps que dispatch() ci-dessous, au fur et à
+ * mesure que les algorithmes des autres arrivent : ajouter la valeur ici
+ * seulement si cet algo gère vraiment ses propres murs cassables (sinon le
+ * laisser au passage commun).
  */
-export function generateMap({ width, height }: GenerateMapOptions): GameMap {
-  const map = createEmptyMap(width, height);
+const DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS = new Set<Difficulty>(['random']);
 
-  // Murs indestructibles sur tout le pourtour
-  for (let x = 0; x < width; x++) {
-    setTile(map.tiles, { x, y: 0 }, TileType.WALL);
-    setTile(map.tiles, { x, y: height - 1 }, TileType.WALL);
+/**
+ * Filet de sécurité à l'exécution : même si le type Difficulty n'autorise
+ * que "random" aujourd'hui côté TypeScript, cette fonction reste défensive
+ * si une valeur invalide arrive quand même au runtime (JS non typé côté
+ * appelant, JSON, etc.) — elle échoue alors avec un message explicite
+ * plutôt que de laisser passer un comportement silencieusement incorrect.
+ */
+function dispatch(difficulty: Difficulty, opts: { width: number; height: number; rng: Rng }): GameMap {
+  switch (difficulty) {
+    case 'random':
+      return generateRandomMap(opts);
+
+    default:
+      throw new Error(
+        `generateMap: difficulty="${String(difficulty)}" non reconnue ou pas encore branchée (en attente de la PR correspondante)`
+      );
   }
-  for (let y = 0; y < height; y++) {
-    setTile(map.tiles, { x: 0, y }, TileType.WALL);
-    setTile(map.tiles, { x: width - 1, y }, TileType.WALL);
-  }
-
-  // Deux murs cassables d'exemple
-  setTile(map.tiles, { x: Math.floor(width * 0.4), y: 2 }, TileType.WALL_DESTRUCTIBLE);
-  setTile(map.tiles, { x: Math.floor(width * 0.6), y: height - 4 }, TileType.WALL_DESTRUCTIBLE);
-
-  // Spawns dans les quatre coins intérieurs
-  setTile(map.tiles, { x: 1, y: 1 }, TileType.SPAWN);
-  setTile(map.tiles, { x: width - 2, y: 1 }, TileType.SPAWN);
-  setTile(map.tiles, { x: 1, y: height - 2 }, TileType.SPAWN);
-  setTile(map.tiles, { x: width - 2, y: height - 2 }, TileType.SPAWN);
-
-  // spawnPoints déduit de la grille, jamais saisi à la main
-  map.spawnPoints = findSpawnPoints(map.tiles);
-
-  return map;
 }
