@@ -1,49 +1,20 @@
-<!--
-  Composant volontairement autonome : ses choix et ses données restent locaux.
-  L'intégration avec App.svelte sera réalisée dans le lot Accueil + navigation.
--->
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { levels, type GameConfig } from './levels';
   type Props = {
-    onStart?: (config: { levelId: string; playerCount: 1 | 2 }) => void;
+    onStart: (config: GameConfig) => void;
+    onBack: () => void;
+    initialConfig?: GameConfig;
   };
-
-  let { onStart = () => undefined }: Props = $props();
-
-  type Level = {
-    id: string;
-    name: string;
-    difficulty: string;
-    description: string;
-  };
-
-  const levels: Level[] = [
-    {
-      id: 'training-ground',
-      name: "Terrain d'entraînement",
-      difficulty: 'Facile',
-      description: 'Une petite arène ouverte pour prendre en main les commandes.',
-    },
-    {
-      id: 'abandoned-factory',
-      name: 'Usine abandonnée',
-      difficulty: 'Moyen',
-      description: 'Des couloirs serrés et davantage de blocs à détruire.',
-    },
-    {
-      id: 'volcanic-labyrinth',
-      name: 'Labyrinthe volcanique',
-      difficulty: 'Difficile',
-      description: 'Une arène complexe réservée aux bombardiers expérimentés.',
-    },
-  ];
+  let { onStart, onBack, initialConfig }: Props = $props();
 
   const playerCounts = [1, 2] as const;
 
-  let selectedLevel = $state(levels[0].id);
-  let selectedPlayerCount = $state<1 | 2>(1);
+  let selectedLevel = $state<string>(untrack(() => initialConfig?.levelId ?? levels[0].id));
+  let selectedPlayerCount = $state<1 | 2>(untrack(() => initialConfig?.playerCount ?? 1));
   let isReady = $state(false);
 
-  function getSelectedLevel(): Level {
+  function getSelectedLevel() {
     return levels.find((level) => level.id === selectedLevel) ?? levels[0];
   }
 
@@ -57,8 +28,9 @@
   }
 </script>
 
-<section class="lobby" aria-labelledby="lobby-title">
+<main class="lobby" aria-labelledby="lobby-title">
   <header class="lobby__header">
+    <button class="btn btn--secondary" type="button" onclick={onBack}>Retour à l'accueil</button>
     <p class="lobby__eyebrow">Configuration de partie</p>
     <h1 id="lobby-title">Lobby</h1>
     <p>Choisis le niveau et le nombre de joueurs avant de commencer.</p>
@@ -85,7 +57,7 @@
                 />
                 <span class="lobby__level-heading">
                   <strong>{level.name}</strong>
-                  <span>{level.difficulty}</span>
+                  <span>{level.size}</span>
                 </span>
                 <span class="lobby__level-description">{level.description}</span>
               </label>
@@ -130,8 +102,8 @@
           <dd>{getSelectedLevel().name}</dd>
         </div>
         <div>
-          <dt>Difficulté</dt>
-          <dd>{getSelectedLevel().difficulty}</dd>
+          <dt>Taille</dt>
+          <dd>{getSelectedLevel().size}</dd>
         </div>
         <div>
           <dt>Joueurs</dt>
@@ -146,14 +118,14 @@
       {/if}
     </aside>
   </div>
-</section>
+</main>
 
 <style>
   .lobby {
     max-width: 60rem;
     margin: 0 auto;
     padding: 3rem 1.5rem;
-    color: #172033;
+    color: var(--color-text);
   }
 
   .lobby__header {
@@ -164,7 +136,7 @@
     margin: 0;
     font-size: 0.875rem;
     font-weight: 700;
-    color: #57637a;
+    color: var(--color-text-dim);
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
@@ -175,7 +147,7 @@
 
   .lobby__header > p:last-child {
     margin: 0;
-    color: #57637a;
+    color: var(--color-text-dim);
   }
 
   .lobby__content {
@@ -217,6 +189,7 @@
     border: 2px solid #d8dfeb;
     border-radius: 0.75rem;
     background: #fff;
+    color: #172033;
     transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
   }
 

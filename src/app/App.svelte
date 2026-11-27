@@ -2,24 +2,15 @@
 <script lang="ts">
   import Home from './Home.svelte'
 
-  // TEMP: en attente de la Phase 0 (types/). Contrat confirmé avec le lot
-  // `feat/lobby` : forme exacte de l'objet passé à onStart({ levelId, playerCount }).
-  // Ne pas modifier sans repasser par eux — c'est leur composant qui la produit.
-  interface GameConfig {
-    levelId: string
-    playerCount: 1 | 2
-  }
-
-  // TEMP: config par défaut tant que <Lobby> n'est pas branché.
-  const MOCK_CONFIG: GameConfig = {
-    levelId: 'level-1',
-    playerCount: 1,
-  }
+  import Lobby from './Lobby.svelte'
+  import { prepareGame, type GameConfig } from './levels'
 
   type Screen = 'home' | 'lobby' | 'game'
 
   let screen = $state<Screen>('home')
   let gameConfig = $state<GameConfig | null>(null)
+
+  let preparedGame = $state<ReturnType<typeof prepareGame> | null>(null)
 
   function goHome(): void {
     screen = 'home'
@@ -30,6 +21,7 @@
   }
 
   function startGame(config: GameConfig): void {
+    preparedGame = prepareGame(config)
     gameConfig = config
     screen = 'game'
   }
@@ -44,33 +36,20 @@
 {#if screen === 'home'}
   <Home onPlay={goToLobby} />
 {:else if screen === 'lobby'}
-  <!-- TODO(feat/lobby) : remplacer par <Lobby onStart={startGame} />. -->
-  <main class="screen">
-    <span class="dev-badge">Placeholder — feat/lobby</span>
-    <h1 class="dev-title">Lobby</h1>
-    <p class="dev-note">Écran fourni par le lot <code>feat/lobby</code>.</p>
-    <div class="dev-actions">
-      <button class="btn btn--primary" type="button" onclick={() => startGame(MOCK_CONFIG)}>
-        Démarrer la partie
-      </button>
-      <button class="btn btn--secondary" type="button" onclick={goHome}>Retour à l'accueil</button>
-    </div>
-  </main>
+  <Lobby onStart={startGame} onBack={goHome} initialConfig={gameConfig ?? undefined} />
 {:else}
-  <!--
-    TODO(feat/hud-bombergame) : remplacer par
-    <BomberGame map={...} players={...} onGameOver={endGame} />.
-    Contrat réel (retour Lot C) : map: { width, height } et
-    players: { id, name, position, lives, alive }[] sont obligatoires — à
-    dériver de gameConfig.levelId (résolution du niveau → carte) et
-    gameConfig.playerCount (génération des entrées players) une fois les
-    types Player/GameState figés côté Core/Rules.
-  -->
+  <!-- Le rendu Phaser pourra consommer preparedGame.map et preparedGame.players. -->
   <main class="screen">
     <span class="dev-badge">Placeholder — feat/hud-bombergame</span>
     <h1 class="dev-title">Partie en cours</h1>
     <p class="dev-note">Rendu fourni par le lot <code>feat/hud-bombergame</code>.</p>
-    <pre class="panel dev-config">{JSON.stringify(gameConfig, null, 2)}</pre>
+    {#if preparedGame}
+      <section class="panel" aria-label="Configuration de la partie">
+        <h2>{preparedGame.level.name}</h2>
+        <p>Carte : {preparedGame.map.width} × {preparedGame.map.height} cases</p>
+        <p>Joueurs : {preparedGame.players.length}</p>
+      </section>
+    {/if}
     <button class="btn btn--secondary" type="button" onclick={() => endGame()}>Fin de partie</button>
   </main>
 {/if}
@@ -101,17 +80,4 @@
     color: var(--color-accent-2);
   }
 
-  .dev-actions {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.6rem;
-    margin-top: 0.5rem;
-  }
-
-  .dev-config {
-    text-align: left;
-    font-size: 0.85rem;
-    color: var(--color-text-dim);
-  }
 </style>

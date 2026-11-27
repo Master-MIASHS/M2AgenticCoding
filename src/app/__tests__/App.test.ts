@@ -47,3 +47,16 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByRole('heading', { name: 'BOOM!' })).toBeTruthy()
   })
 })
+
+ it('transmet le niveau et les joueurs choisis et les restaure au retour', async () => {
+    render(App)
+    await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    await fireEvent.click(screen.getByRole('radio', { name: /Labyrinthe volcanique/ }))
+    await fireEvent.click(screen.getByRole('radio', { name: '2 joueurs' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    expect(screen.getByText('Carte : 17 × 13 cases')).toBeTruthy()
+    expect(screen.getByText('Joueurs : 2')).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: 'Fin de partie' }))
+    expect((screen.getByRole('radio', { name: /Labyrinthe volcanique/ }) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByRole('radio', { name: '2 joueurs' }) as HTMLInputElement).checked).toBe(true)
+  })
