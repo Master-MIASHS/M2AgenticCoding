@@ -3,6 +3,7 @@ import type { GameState } from '../../../types/GameState';
 import { TileType } from '../../../types/Map';
 import type { Character } from '../../characters/characterModel';
 import { createEmptyMap } from '../../generation/grid';
+import { BOMB_DEFAULT_RANGE, BOMB_MAX_PER_PLAYER } from '../../objects/config';
 import { createBoostItem, createHeartItem } from '../../objects/items';
 import { movePlayer } from '../actions';
 
@@ -30,8 +31,27 @@ describe('movePlayer : ramassage des items', () => {
     const next = movePlayer(state, 'p1', 'right');
 
     expect(next.items).toEqual([]);
-    expect(player(next, 'p1').bombRange).toBe(1);
+    expect(player(next, 'p1').bombRange).toBe(BOMB_DEFAULT_RANGE + 1);
     expect(player(next, 'p1').position).toEqual({ x: 2, y: 1 });
+  });
+
+  it('part des valeurs par défaut : un boost augmente toujours la stat', () => {
+    const state = createState();
+    state.items = [createBoostItem('i1', { x: 2, y: 1 }, 'bomb_up')];
+
+    const next = movePlayer(state, 'p1', 'right');
+
+    expect(player(next, 'p1').bombCapacity).toBe(BOMB_MAX_PER_PLAYER + 1);
+  });
+
+  it('cumule les boosts à partir des stats déjà gagnées', () => {
+    const state = createState();
+    state.players[0] = { ...state.players[0], bombRange: 5 };
+    state.items = [createBoostItem('i1', { x: 2, y: 1 }, 'range_up')];
+
+    const next = movePlayer(state, 'p1', 'right');
+
+    expect(player(next, 'p1').bombRange).toBe(6);
   });
 
   it('ne touche ni aux autres joueurs ni aux items des autres cases', () => {
@@ -65,7 +85,7 @@ describe('movePlayer : ramassage des items', () => {
 
   it('garde les points de vie existants quand un cœur est ramassé', () => {
     const state = createState();
-    state.players[0] = { ...state.players[0], health: 2, maxHealth: 3 } as Character;
+    state.players[0] = { ...state.players[0], health: 2, maxHealth: 3 };
     state.items = [createHeartItem('i1', { x: 2, y: 1 }, 1)];
 
     const next = movePlayer(state, 'p1', 'right');

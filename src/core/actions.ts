@@ -9,6 +9,7 @@ import type { Position } from '../../types/Position';
 import { resolveChainReaction } from '../objects/explosion';
 import { canMoveTo, resolveGameRules } from './rules';
 import { applyEffect, type Character } from '../characters/characterModel';
+import { BOMB_DEFAULT_RANGE, BOMB_MAX_PER_PLAYER } from '../objects/config';
 import { collectItems } from '../objects/items';
 import { samePosition } from '../shared/position';
 
@@ -31,8 +32,9 @@ const DEFAULT_HEALTH = 1;
 /**
  * Fait ramasser au joueur les items de sa case (Bombs/Objects, #158) et les
  * retire de la partie. Les effets sont appliqués par `applyEffect` (Characters,
- * #149), qui a besoin de points de vie : un joueur sans `health` en reçoit
- * `DEFAULT_HEALTH`. La durée des effets temporaires n'est pas encore gérée.
+ * #149) : les stats absentes du joueur sont d'abord remplies avec leurs valeurs
+ * par défaut, sinon « portée +1 » partirait de 0 et réduirait la portée.
+ * La durée des effets temporaires n'est pas encore gérée.
  */
 function collectPlayerItems(state: GameState, playerId: string): GameState {
   const player = state.players.find((p) => p.id === playerId);
@@ -40,8 +42,13 @@ function collectPlayerItems(state: GameState, playerId: string): GameState {
   if (!player || !items.some((item) => samePosition(item.position, player.position))) {
     return state;
   }
-  const { health = DEFAULT_HEALTH, maxHealth = DEFAULT_HEALTH } = player as Partial<Character>;
-  const character: Character = { ...player, health, maxHealth };
+  const character: Character = {
+    ...player,
+    health: player.health ?? DEFAULT_HEALTH,
+    maxHealth: player.maxHealth ?? DEFAULT_HEALTH,
+    bombRange: player.bombRange ?? BOMB_DEFAULT_RANGE,
+    bombCapacity: player.bombCapacity ?? BOMB_MAX_PER_PLAYER,
+  };
   const collected = collectItems(items, character, applyEffect);
   return {
     ...state,
