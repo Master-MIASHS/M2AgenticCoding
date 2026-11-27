@@ -19,4 +19,10 @@ describe('generateCellularAutomataMap', () => {
   it('rejects dimensions smaller than 5', () => {
     expect(() => generateCellularAutomataMap({ width: 4, height: 8 })).toThrow(RangeError);
   });
+
+  it('adds destructible walls without replacing the spawns', () => {
+    const map = generateCellularAutomataMap({ width: 20, height: 18, rng: createRng(1) });
+    expect(map.tiles.flat()).toContain(TileType.WALL_DESTRUCTIBLE);
+    expect(map.spawnPoints.every(({ x, y }) => map.tiles[y][x] === TileType.SPAWN)).toBe(true);
+  });
 });

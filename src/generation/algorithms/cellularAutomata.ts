@@ -1,7 +1,13 @@
 import { TileType, type GameMap, type Tile } from '../../../types/Map';
 import type { Position } from '../../../types/Position';
-import { createEmptyMap, findSpawnPoints, setTile } from '../grid';
-import type { Rng } from '../rng';
+import {
+  addBorderWalls,
+  createEmptyMap,
+  findSpawnPoints,
+  scatterDestructibleWalls,
+  setTile,
+} from '../grid';
+import { createRng, type Rng } from '../rng';
 
 export interface CellularAutomataOptions {
   width: number;
@@ -38,10 +44,6 @@ function assertOptions({ width, height }: CellularAutomataOptions): void {
   }
 }
 
-function isBorder(x: number, y: number, width: number, height: number): boolean {
-  return x === 0 || y === 0 || x === width - 1 || y === height - 1;
-}
-
 function countNeighborWalls(tiles: Tile[][], x: number, y: number): number {
   return NEIGHBORS.reduce((count, offset) => {
     const tile = tiles[y + offset.y]?.[x + offset.x];
@@ -50,14 +52,11 @@ function countNeighborWalls(tiles: Tile[][], x: number, y: number): number {
 }
 
 function smooth(tiles: Tile[][]): Tile[][] {
-  return tiles.map((row, y) =>
-    row.map((_, x) => {
-      if (isBorder(x, y, tiles[0].length, tiles.length)) {
-        return TileType.WALL;
-      }
-      return countNeighborWalls(tiles, x, y) >= 5 ? TileType.WALL : TileType.FLOOR;
-    }),
+  const smoothed = tiles.map((row, y) =>
+    row.map((_, x) => (countNeighborWalls(tiles, x, y) >= 5 ? TileType.WALL : TileType.FLOOR)),
   );
+  addBorderWalls(smoothed, tiles[0].length, tiles.length);
+  return smoothed;
 }
 
 function key({ x, y }: Position): string {
@@ -136,17 +135,16 @@ function chooseSpawnPoints(region: Position[]): Position[] {
 /** Génère une carte organique avec quatre spawns dans une même zone accessible. */
 export function generateCellularAutomataMap(options: CellularAutomataOptions): GameMap {
   assertOptions(options);
-  const { width, height, rng = Math.random } = options;
+  const { width, height, rng = createRng(Date.now()) } = options;
   const map = createEmptyMap(width, height);
 
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const tile = isBorder(x, y, width, height) || rng() < INITIAL_WALL_PROBABILITY
-        ? TileType.WALL
-        : TileType.FLOOR;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const tile = rng() < INITIAL_WALL_PROBABILITY ? TileType.WALL : TileType.FLOOR;
       setTile(map.tiles, { x, y }, tile);
     }
   }
+  addBorderWalls(map.tiles, width, height);
 
   for (let step = 0; step < SMOOTHING_STEPS; step++) {
     map.tiles = smooth(map.tiles);
@@ -157,7 +155,7 @@ export function generateCellularAutomataMap(options: CellularAutomataOptions): G
   const centerY = Math.floor(height / 2);
   for (let y = centerY - 1; y <= centerY + 1; y++) {
     for (let x = centerX - 1; x <= centerX + 1; x++) {
-      if (!isBorder(x, y, width, height)) {
+      if (x > 0 && x < width - 1 && y > 0 && y < height - 1) {
         setTile(map.tiles, { x, y }, TileType.FLOOR);
       }
     }
@@ -168,6 +166,7 @@ export function generateCellularAutomataMap(options: CellularAutomataOptions): G
     setTile(map.tiles, spawn, TileType.SPAWN);
   }
   map.spawnPoints = findSpawnPoints(map.tiles);
+  scatterDestructibleWalls(map.tiles, width, height, map.spawnPoints, rng);
 
   return map;
 }
