@@ -182,6 +182,168 @@ describe('enemies (#199)', () => {
   });
 });
 
+function playerWithHp(id: string, x: number, y: number, hp: number) {
+  return {
+    id,
+    position: { x, y },
+    direction: 'down' as const,
+    speed: 1,
+    alive: true,
+    health: hp,
+    maxHealth: hp,
+  };
+}
+
+function gardienAt(x: number, y: number, hp = 2) {
+  return {
+    id: 'gardien-1',
+    type: 'gardien',
+    difficulty: 'Moyen' as const,
+    position: { x, y },
+    stats: { speed: 0.75, hp, damage: 1 },
+    abilities: [],
+    alive: true,
+  };
+}
+
+function bomberAt(x: number, y: number) {
+  return {
+    id: 'bomber-1',
+    type: 'bomber',
+    difficulty: 'Moyen' as const,
+    position: { x, y },
+    stats: { speed: 1, hp: 1, damage: 0 },
+    abilities: ['is_immune_to_own_explosion' as const],
+    alive: true,
+  };
+}
+
+describe('explosion damage (#183 point 1)', () => {
+  it('wounds a player with a life model instead of killing it', () => {
+    const state = createState();
+    state.players = [playerWithHp('p1', 1, 1, 2)];
+    state.explosions = [{ id: 'e1', position: { x: 1, y: 2 }, range: 1 }]; // souffle (1, 1)
+
+    const next = resolveGameRules(state);
+
+    expect(next.players[0].alive).toBe(true);
+    expect(next.players[0].health).toBe(1);
+    expect(next.players[0].maxHealth).toBe(2);
+    expect(next.status).toBe('playing');
+  });
+
+  it('kills a 1 HP player and loses the solo game', () => {
+    const state = createState();
+    state.players = [playerWithHp('p1', 1, 1, 1)];
+    state.explosions = [{ id: 'e1', position: { x: 1, y: 2 }, range: 1 }];
+
+    const next = resolveGameRules(state);
+
+    expect(next.players[0].alive).toBe(false);
+    expect(next.players[0].health).toBe(0);
+    expect(next.status).toBe('lost');
+  });
+
+  it('still kills a player without a life model instantly (legacy)', () => {
+    const state = createState();
+    state.players = [state.players[0]];
+    state.explosions = [{ id: 'e1', position: { x: 1, y: 2 }, range: 1 }];
+
+    const next = resolveGameRules(state);
+
+    expect(next.players[0].alive).toBe(false);
+    expect(next.status).toBe('lost');
+  });
+
+  it('stacks the damage of every explosion of the tick', () => {
+    const state = createState();
+    state.players = [playerWithHp('p1', 1, 1, 3)];
+    state.explosions = [
+      { id: 'e1', position: { x: 1, y: 2 }, range: 1 }, // souffle (1, 1)
+      { id: 'e2', position: { x: 2, y: 1 }, range: 1 }, // souffle (1, 1) aussi
+    ];
+
+    const next = resolveGameRules(state);
+
+    expect(next.players[0].alive).toBe(true);
+    expect(next.players[0].health).toBe(1);
+  });
+
+  it('lets a 2 HP enemy (Gardien) survive a 1 damage explosion', () => {
+    const state = createState();
+    state.players = [state.players[0]]; // p1 à (1, 1), hors du souffle
+    state.enemies = [gardienAt(1, 2)];
+    state.explosions = [{ id: 'e1', position: { x: 1, y: 3 }, range: 1 }]; // souffle (1, 2)
+
+    const next = resolveGameRules(state);
+
+    expect(next.enemies?.[0].alive).toBe(true);
+    expect(next.enemies?.[0].stats.hp).toBe(1);
+    expect(next.status).toBe('playing');
+  });
+
+  it('kills a 2 HP enemy with a 2 damage explosion and wins the solo game', () => {
+    const state = createState();
+    state.players = [state.players[0]];
+    state.enemies = [gardienAt(1, 2)];
+    state.explosions = [{ id: 'e1', position: { x: 1, y: 3 }, range: 1, damage: 2 }];
+
+    const next = resolveGameRules(state);
+
+    expect(next.enemies?.[0].alive).toBe(false);
+    expect(next.enemies?.[0].stats.hp).toBe(0);
+    expect(next.status).toBe('won');
+  });
+
+  it('keeps a Bomber immune to its own bomb but not to the others’', () => {
+    const state = createState();
+    state.players = [{ ...state.players[0], position: { x: 4, y: 4 } }]; // hors du souffle
+    state.enemies = [bomberAt(1, 2)];
+    state.explosions = [
+      { id: 'e1', position: { x: 1, y: 2 }, range: 1, ownerId: 'bomber-1' }, // sa propre bombe
+    ];
+
+    const afterOwnBomb = resolveGameRules(state);
+
+    expect(afterOwnBomb.enemies?.[0].alive).toBe(true);
+    expect(afterOwnBomb.enemies?.[0].stats.hp).toBe(1);
+
+    const afterOtherBomb = resolveGameRules({
+      ...state,
+      explosions: [{ id: 'e2', position: { x: 1, y: 2 }, range: 1, ownerId: 'p1' }],
+    });
+
+    expect(afterOtherBomb.enemies?.[0].alive).toBe(false);
+    expect(afterOtherBomb.enemies?.[0].stats.hp).toBe(0);
+  });
+
+  it('applies real damage through a full tick, including on the bomb owner’s cell', () => {
+    // Un joueur n'a PAS (encore) l'immunité à sa propre bombe : la décision
+    // de jeu reste à trancher, le test épingle le comportement actuel.
+    const state = createState();
+    state.players = [playerWithHp('p1', 2, 2, 3)];
+    state.bombs = [{ id: 'b1', ownerId: 'p1', position: { x: 2, y: 2 }, range: 1, timer: 0 }];
+
+    const next = tick(state);
+
+    expect(next.explosions[0].ownerId).toBe('p1');
+    expect(next.players[0].alive).toBe(true);
+    expect(next.players[0].health).toBe(2);
+  });
+
+  it('lets an opponent’s bomb wound a player with a life model through tick', () => {
+    const state = createState();
+    state.players = [playerWithHp('p1', 1, 1, 2)];
+    state.bombs = [{ id: 'b1', ownerId: 'p2', position: { x: 1, y: 2 }, range: 1, timer: 0 }];
+
+    const next = tick(state);
+
+    expect(next.explosions[0].ownerId).toBe('p2');
+    expect(next.players[0].alive).toBe(true);
+    expect(next.players[0].health).toBe(1);
+  });
+});
+
 describe('moveEnemy (#232)', () => {
   it('moves a living enemy one cell in the given direction', () => {
     const state = createState();

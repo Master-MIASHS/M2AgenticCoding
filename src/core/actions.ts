@@ -140,6 +140,7 @@ function detonate(state: GameState, triggeredIds: string[]): GameState {
     range: bomb.range,
     cells: zone.cells,
     damage: bomb.damage,
+    ownerId: bomb.ownerId,
   }));
 
   return {

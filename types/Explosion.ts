@@ -16,4 +16,10 @@ export interface Explosion {
   cells?: Position[];
   /** Dégâts infligés à chaque personnage présent dans `cells`. */
   damage?: number;
+  /**
+   * Auteur de la bombe à l'origine de l'explosion, s'il y en a un
+   * (`bomb.ownerId`). Sert aux règles d'immunité à sa propre explosion
+   * (ex. le Bomber, `is_immune_to_own_explosion`).
+   */
+  ownerId?: string;
 }

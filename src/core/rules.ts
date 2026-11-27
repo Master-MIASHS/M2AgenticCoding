@@ -2,7 +2,11 @@ import type { Explosion } from '../../types/Explosion';
 import type { GameState, GameStatus } from '../../types/GameState';
 import type { GameMap, Tile } from '../../types/Map';
 import { TileType } from '../../types/Map';
+import type { Player } from '../../types/Player';
 import type { Position } from '../../types/Position';
+import { applyDamage, type Character } from '../characters/characterModel';
+import { BOMB_DEFAULT_DAMAGE } from '../objects/config';
+import { applyExplosionDamage } from '../objects/explosion';
 import { samePosition } from '../shared/position';
 
 export function isInBounds(map: GameMap, position: Position): boolean {
@@ -115,6 +119,24 @@ export function isHitByExplosion(map: GameMap, explosion: Explosion, position: P
  *   chargés. Une partie sans ennemi (`enemies` vide ou absent) ne peut pas
  *   être gagnée par cette règle — seulement perdue si le joueur meurt.
  *
+ * Dégâts d'explosion (#183 point 1), appliqués explosion par explosion
+ * (cumul dans le tick) via `applyExplosionDamage` (Bombs/Objects, #153) :
+ * - un joueur avec un modèle de vie (`health`/`maxHealth`, #149/#187)
+ *   subit de vrais dégâts via `applyDamage` (bouclier d'abord, vie ensuite,
+ *   bornée à 0, mort à 0 PV) ;
+ * - un joueur SANS modèle de vie garde le comportement historique :
+ *   mort instantanée (aucun changement pour les états existants) ;
+ * - un ennemi perd dans son `stats.hp` (table de design, ex. Gardien 2 PV :
+ *   une bombe de 1 dégât le blesse sans le tuer) et meurt à 0 ; sa vie n'est
+ *   pas dans le modèle `Character` (`health`), donc `applyDamage` ne s'y
+ *   applique pas — mêmes règles (borne à 0, mort à 0) sur `stats.hp` ;
+ * - un ennemi doté de `is_immune_to_own_explosion` (Bomber) ignore les
+ *   explosions de sa propre bombe (`explosion.ownerId`) ; un joueur n'a pas
+ *   cette immunité (décision de jeu à trancher, voir la PR).
+ *
+ * Le contact avec un ennemi vivant tue le joueur sur le coup, inchangé
+ * (les dégâts de contact via `stats.damage` sont une décision à venir).
+ *
  * Sans tuer aussi les ennemis touchés, la victoire solo n'est jamais
  * atteignable en vraie partie (repéré en revue par @LounasBdldso sur #207).
  */
@@ -125,39 +147,71 @@ export function resolveGameRules(state: GameState): GameState {
 
   let changed = false;
 
-  const players = state.players.map((player) => {
+  const isHit = (explosion: Explosion, position: Position) =>
+    isHitByExplosion(state.map, explosion, position);
+
+  /** Dégâts d'une explosion sur un joueur : modèle de vie ou mort legacy. */
+  const damagePlayer = (player: Player, amount: number): Player => {
     if (!player.alive) {
       return player;
     }
-
-    const hitByExplosion = state.explosions.some((explosion) =>
-      isHitByExplosion(state.map, explosion, player.position),
-    );
-    const touchedByEnemy = (state.enemies ?? []).some(
-      (enemy) => enemy.alive && samePosition(enemy.position, player.position),
-    );
-
-    if (!hitByExplosion && !touchedByEnemy) {
-      return player;
+    if (player.health === undefined || player.maxHealth === undefined) {
+      return { ...player, alive: false };
     }
+    return applyDamage(player as Character, amount);
+  };
 
-    changed = true;
-    return { ...player, alive: false };
+  let players = state.players;
+  for (const explosion of state.explosions) {
+    const before = players;
+    const { targets } = applyExplosionDamage(explosion, before, isHit, damagePlayer);
+    players = targets;
+    if (targets.some((player, index) => player !== before[index])) {
+      changed = true;
+    }
+  }
+
+  // Contact : un joueur vivant sur la case d'un ennemi vivant meurt sur le
+  // coup. L'ennemi est évalué AVANT les dégâts d'explosion du tick, comme
+  // historiquement (un ennemi tué par le souffle ce tick compte encore).
+  const playersAfterContact = players.map((player) => {
+    if (
+      player.alive &&
+      (state.enemies ?? []).some(
+        (enemy) => enemy.alive && samePosition(enemy.position, player.position),
+      )
+    ) {
+      changed = true;
+      return { ...player, alive: false };
+    }
+    return player;
   });
 
   const enemies = state.enemies?.map((enemy) => {
-    if (
-      !enemy.alive ||
-      !state.explosions.some((explosion) => isHitByExplosion(state.map, explosion, enemy.position))
-    ) {
+    if (!enemy.alive) {
       return enemy;
     }
 
-    changed = true;
-    return { ...enemy, alive: false };
+    const immuneToOwnExplosion = enemy.abilities.includes('is_immune_to_own_explosion');
+    let current = enemy;
+    for (const explosion of state.explosions) {
+      if (!isHit(explosion, current.position)) {
+        continue;
+      }
+      if (immuneToOwnExplosion && explosion.ownerId === enemy.id) {
+        continue;
+      }
+      const hp = current.stats.hp - (explosion.damage ?? BOMB_DEFAULT_DAMAGE);
+      current = { ...current, stats: { ...current.stats, hp }, alive: hp > 0 };
+      changed = true;
+      if (!current.alive) {
+        break;
+      }
+    }
+    return current;
   });
 
-  const survivors = players.filter((player) => player.alive).length;
+  const survivors = playersAfterContact.filter((player) => player.alive).length;
   const enemyList = enemies ?? [];
   const soloVictory =
     state.players.length === 1 &&
@@ -175,5 +229,5 @@ export function resolveGameRules(state: GameState): GameState {
     return state;
   }
 
-  return { ...state, players, enemies, status };
+  return { ...state, players: playersAfterContact, enemies, status };
 }
