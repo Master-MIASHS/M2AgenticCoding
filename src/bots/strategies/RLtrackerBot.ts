@@ -20,7 +20,8 @@
  */
 
 import { createRLBot } from '../rl/agent'
-import { findTarget, manhattan } from '../rl/observation'
+import { findTarget } from '../rl/observation'
+import { manhattan } from '../shared'
 import {
   BASE_REWARDS,
   contactReward,

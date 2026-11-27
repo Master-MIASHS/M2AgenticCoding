@@ -28,7 +28,8 @@ import type { BotGameState } from '../../../types/BotStrategy'
 import type { BotEntity, BotPlayerRef } from '../../../types/BotStrategy'
 
 import type { Position } from '../../../types/Position'
-import { findTarget, isInBlastRange, manhattan } from './observation'
+import { findTarget, isInBlastRange } from './observation'
+import { manhattan } from '../shared'
 import type { RLAction } from './types'
 
 /** Barème commun. Chaque ennemi peut le surcharger partiellement. */

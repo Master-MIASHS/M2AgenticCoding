@@ -106,17 +106,44 @@ function rlDefinition(rl: RLBotStrategy): BotDefinition {
   }
 }
 
+/**
+ * Les six politiques RL, indexées par leur clé de registre
+ * (`rl-ghost`, `rl-bomber`...).
+ *
+ * C'est la SEULE liste des ennemis RL du projet : `RL_DEFINITIONS`
+ * en dérive, et `BOT_REGISTRY` dérive de `RL_DEFINITIONS`. Un
+ * second registre parallèle réintroduirait la question « lequel
+ * fait foi ? », et permettrait à un ennemi d'exister dans les
+ * tests sans exister en partie.
+ */
+export const RL_STRATEGIES: Readonly<Record<string, RLBotStrategy>> =
+  Object.fromEntries(
+    [
+      RLGhostBotStrategy,
+      RLTrackerBotStrategy,
+      RLBomberBotStrategy,
+      RLSprinterBotStrategy,
+      RLGardienBotStrategy,
+      RLSlimeBotStrategy,
+    ].map((rl) => [rlKey(rl.type), rl]),
+  )
+
 /** Les six ennemis RL, prêts pour `BOT_REGISTRY`. */
-export const RL_DEFINITIONS: readonly BotDefinition[] = [
-  rlDefinition(RLGhostBotStrategy),
-  rlDefinition(RLTrackerBotStrategy),
-  rlDefinition(RLBomberBotStrategy),
-  rlDefinition(RLSprinterBotStrategy),
-  rlDefinition(RLGardienBotStrategy),
-  rlDefinition(RLSlimeBotStrategy),
-]
+export const RL_DEFINITIONS: readonly BotDefinition[] = Object.values(
+  RL_STRATEGIES,
+).map(rlDefinition)
 
 /** Clés du mode RL, triées. */
 export function rlRegistryKeys(): string[] {
-  return RL_DEFINITIONS.map((d) => d.type).sort()
+  return Object.keys(RL_STRATEGIES).sort()
+}
+
+/**
+ * Politique RL derrière une clé de registre, ou `null` si cette clé
+ * ne désigne pas un ennemi RL. La clé est celle du registre partagé
+ * (`rl-bomber`), pas le type de base (`bomber`) : une seule façon de
+ * nommer un ennemi RL, celle que `BOT_REGISTRY` emploie.
+ */
+export function rlStrategyFor(key: string): RLBotStrategy | null {
+  return RL_STRATEGIES[key] ?? null
 }

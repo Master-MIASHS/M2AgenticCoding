@@ -22,10 +22,8 @@ import {
   encodeObservation,
   findTarget,
   isInBlastRange,
-  manhattan,
-  neighbour,
 } from './observation'
-import { canEnterTile } from '../shared'
+import { canEnterTile, manhattan, neighbour } from '../shared'
 import { isMove } from './rewardKit'
 import type { RLAction, RLBotStrategy, RLPolicy } from './types'
 

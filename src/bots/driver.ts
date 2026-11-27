@@ -43,7 +43,11 @@ import {
   BOMB_DEFAULT_DAMAGE,
   BOMB_DEFAULT_RANGE,
   BOMB_FUSION_TICKS,
+  BOMB_MAX_PER_PLAYER,
 } from '../objects/config'
+import { ENEMY_CONFIGS } from '../characters/enemyConfig'
+import type { EnemyType } from '../characters/enemyConfig'
+import { baseTypeOf } from './rl/definitions'
 import {
   createDepsContext,
   createOrchestratedStore,
@@ -181,6 +185,20 @@ export function applyEnemyMove(
 }
 
 /**
+ * Nombre de bombes qu'un ennemi peut avoir posées en même temps.
+ *
+ * La valeur vient de sa fiche dans `src/characters/enemyConfig.ts` — le
+ * Bomber a `bombCapacity: 1` — et retombe sur la capacité par défaut de
+ * Bombs/Objects quand la fiche ne dit rien. Un ennemi RL porte une clé
+ * préfixée (`rl-bomber`), d'où le passage par `baseTypeOf` : les deux
+ * modes jouent le même personnage, avec les mêmes limites.
+ */
+function bombCapacityOf(enemy: BotEntity): number {
+  const fiche = ENEMY_CONFIGS[baseTypeOf(enemy.type) as EnemyType]
+  return fiche?.bombCapacity ?? BOMB_MAX_PER_PLAYER
+}
+
+/**
  * Fait poser une bombe à un ennemi, et renvoie le nouvel état.
  *
  * ⚠️ DÉFAUT CORRIGÉ ICI. `placeBomb` du Core ne cherche le poseur que dans
@@ -209,6 +227,13 @@ export function applyEnemyBomb(state: GameState, enemyId: string): GameState {
     (b) => b.position.x === enemy.position.x && b.position.y === enemy.position.y,
   )
   if (occupee) return state
+
+  // ...et pas plus de bombes actives que sa fiche ne l'autorise. Sans ce
+  // plafond, un Bomber pouvait en semer une sur chaque case traversée,
+  // alors que `bombCapacity: 1` lui en accorde une seule : la case libre
+  // suffisait, personne ne comptait les bombes déjà posées.
+  const posees = state.bombs.filter((b) => b.ownerId === enemyId).length
+  if (posees >= bombCapacityOf(enemy)) return state
 
   const bombe = {
     id: crypto.randomUUID(),

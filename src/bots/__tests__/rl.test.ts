@@ -15,7 +15,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { createRLBot, fallbackAction } from '../rl/agent'
-import { DIRECTIONS, encodeObservation, isInBlastRange, neighbour } from '../rl/observation'
+import { DIRECTIONS, encodeObservation, isInBlastRange } from '../rl/observation'
+import { neighbour } from '../shared'
 import { QTable } from '../rl/qtable'
 import {
   AGENT_ID,
@@ -25,11 +26,16 @@ import {
   pursuitEpisode,
 } from '../rl/scenarios'
 import { MAX_TICKS, TRAINING_PLAN } from '../rl/trainingPlan'
-import { RL_STRATEGIES } from '../mode'
 import { applyEnemyBomb, createEnemyMemory, stepEnemies, toBotGameState } from '../driver'
 import { generateMap } from '../../generation/generateMap'
-import { spawnBot } from '../registry'
-import { baseTypeOf, rlRegistryKeys } from '../rl/definitions'
+import { BOT_REGISTRY, spawnBot } from '../registry'
+import {
+  RL_STRATEGIES,
+  baseTypeOf,
+  isRlKey,
+  rlRegistryKeys,
+  rlStrategyFor,
+} from '../rl/definitions'
 import { applyAction, trainPolicy } from '../rl/train'
 import { potentialShaping } from '../rl/rewardKit'
 import { RL_ACTIONS } from '../rl/types'
@@ -41,7 +47,6 @@ import {
 } from '../strategies/RLbomberBot'
 import { RL_SLIME_REWARDS } from '../strategies/RLslimeBot'
 import { RL_TRACKER_REWARDS, TRACKER_BOOST_THRESHOLD } from '../strategies/RLtrackerBot'
-import { rlBotTypes, rlStrategyFor } from '../mode'
 import { createInitialState } from '../../core/state'
 import { tick } from '../../core/actions'
 import type { Direction } from '../../../types/Direction'
@@ -137,7 +142,7 @@ describe('couverture du mode RL', () => {
   it('couvre les 6 ennemis, chacun une seule fois', () => {
     expect(TRAINING_PLAN).toHaveLength(6)
     expect(Object.keys(RL_STRATEGIES).sort()).toEqual(
-      ['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'],
+      ['rl-bomber', 'rl-gardien', 'rl-ghost', 'rl-slime', 'rl-sprinter', 'rl-tracker'],
     )
   })
 
@@ -423,19 +428,41 @@ describe('sérialisation de la Q-table', () => {
 
 describe('registre du mode RL', () => {
   it('expose le bomber', () => {
-    expect(rlBotTypes()).toContain('bomber')
-    expect(rlStrategyFor('bomber')).toBe(RLBomberBotStrategy)
+    expect(rlRegistryKeys()).toContain('rl-bomber')
+    expect(rlStrategyFor('rl-bomber')).toBe(RLBomberBotStrategy)
   })
 
   it('expose les 6 ennemis', () => {
     for (const type of ['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker']) {
-      expect(rlBotTypes()).toContain(type)
-      expect(rlStrategyFor(type)?.type).toBe(type)
+      expect(rlRegistryKeys()).toContain(`rl-${type}`)
+      expect(rlStrategyFor(`rl-${type}`)?.type).toBe(type)
     }
   })
 
-  it('renvoie null pour un type inconnu', () => {
+  it('renvoie null pour une clé inconnue', () => {
     expect(rlStrategyFor('dragon')).toBeNull()
+  })
+
+  /**
+   * Régression de conception. Les bots RL ont eu un temps DEUX listes :
+   * `RL_STRATEGIES` dans src/bots/mode.ts, et les clés `rl-*` du registre
+   * partagé. Seuls les tests lisaient la première, si bien qu'un ennemi
+   * pouvait exister en test sans exister en partie — et son en-tête a
+   * continué à décrire un projet où plus rien n'était branché.
+   *
+   * Une seule liste désormais : `RL_STRATEGIES` dans rl/definitions.ts,
+   * dont `RL_DEFINITIONS` puis `BOT_REGISTRY` dérivent. Ce test interdit
+   * que les deux bouts de la chaîne divergent à nouveau.
+   */
+  it('ne connaît aucun ennemi RL absent du registre partagé', () => {
+    const registre = Object.keys(BOT_REGISTRY).filter(isRlKey).sort()
+
+    expect(registre).toEqual(rlRegistryKeys())
+
+    for (const key of registre) {
+      expect(rlStrategyFor(key)).not.toBeNull()
+      expect(BOT_REGISTRY[key].type).toBe(key)
+    }
   })
 })
 
@@ -526,8 +553,8 @@ describe('mobilité des ennemis', () => {
     // (41.3) juste au-dessus du meilleur déplacement (41.0) : politique
     // figée + état qui boucle sur lui-même = blocage définitif. Lui retirer
     // `wait` supprime la possibilité même du piège.
-    expect(RL_STRATEGIES.ghost.policy.actions).not.toContain('wait')
-    expect(RL_STRATEGIES.slime.policy.actions).not.toContain('wait')
+    expect(RL_STRATEGIES['rl-ghost'].policy.actions).not.toContain('wait')
+    expect(RL_STRATEGIES['rl-slime'].policy.actions).not.toContain('wait')
   })
 
   it('les ennemis qui gardent "wait" ont une raison de s’arrêter', () => {
@@ -536,7 +563,7 @@ describe('mobilité des ennemis', () => {
     // conservent donc `wait` — les tests de mobilité ci-dessus vérifient
     // qu'aucun n'en abuse au point de se figer.
     for (const type of ['bomber', 'gardien', 'tracker', 'sprinter']) {
-      expect(RL_STRATEGIES[type].policy.actions, type).toContain('wait')
+      expect(RL_STRATEGIES[`rl-${type}`].policy.actions, type).toContain('wait')
     }
   })
 })
