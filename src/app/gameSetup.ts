@@ -3,6 +3,8 @@
 // Cf. https://github.com/maximiliense/M2AgenticCoding/pull/95#issuecomment-6913035723
 import type { GameMap } from '../../types/Map'
 import type { Player } from '../../types/Player'
+import type { BotEntity } from '../../types/BotStrategy'
+import { spawnBot } from '../bots/registry'
 import { generateMap } from '../generation/generateMap'
 import { generateDfsMap } from '../generation/algorithms/dfs'
 import { LEVELS, findLevel } from './levels'
@@ -22,4 +24,19 @@ export function createPlayers(map: GameMap, playerCount: number): Player[] {
     speed: 1,
     alive: true,
   }))
+}
+
+/** Ennemis d'une partie solo : les deux déjà branchés dans le registre des bots. */
+export const SOLO_ENEMY_TYPES = ['ghost', 'tracker'] as const
+
+/**
+ * Place les ennemis sur les points d'apparition laissés libres par les joueurs.
+ * Seulement en solo : à deux, la partie reste un duel entre joueurs.
+ */
+export function createEnemies(map: GameMap, playerCount: number): BotEntity[] {
+  if (playerCount !== 1) return []
+  const freeSpawns = map.spawnPoints.slice(playerCount)
+  return SOLO_ENEMY_TYPES.slice(0, freeSpawns.length).map((type, index) =>
+    spawnBot(type, `enemy-${type}-${index + 1}`, { ...freeSpawns[index] }),
+  )
 }
