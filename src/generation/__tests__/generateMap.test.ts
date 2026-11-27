@@ -28,6 +28,7 @@ vi.mock('../algorithms/random', async (importOriginal) => {
 import { generateMap, type Difficulty } from '../generateMap';
 import { createRng } from '../rng';
 import { generateRandomMap } from '../algorithms/random';
+import { generateDfsMap } from '../algorithms/dfs';
 import { isMapFullyAccessible } from '../grid';
 import { TileType } from '../../../types/Map';
 
@@ -133,6 +134,18 @@ describe('generateMap — difficulty "dfs" (Difficile)', () => {
       expect(isMapFullyAccessible(map.tiles, map.spawnPoints), `seed ${seed}`).toBe(true);
     }
     expect(total).toBeGreaterThan(0);
+  });
+
+  it('produit bien le labyrinthe DFS de la seed demandée (en dehors des murs cassables ajoutés)', () => {
+    for (const seed of [1, 7, 42]) {
+      const map = generateMap({ width: 15, height: 13, difficulty: 'dfs', seed });
+      const maze = generateDfsMap({ width: 15, height: 13, rng: createRng(seed) });
+      // Le passage commun ne fait que poser des murs cassables sur du sol : on les remet en sol.
+      const withoutCrates = map.tiles.map((row) =>
+        row.map((t) => (t === TileType.WALL_DESTRUCTIBLE ? TileType.FLOOR : t)),
+      );
+      expect(withoutCrates, `seed ${seed}`).toEqual(maze.tiles);
+    }
   });
 
   it('est déterministe : même seed, même carte', () => {

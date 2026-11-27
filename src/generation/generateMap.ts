@@ -11,7 +11,7 @@ import { generatePrimMap } from './algorithms/prim';
  *
  * Le projet en prévoit 4 au total : Facile (automate cellulaire), Moyen
  * (Prim), Difficile (DFS), Aléatoire (random, ce fichier). Sont câblées :
- * "random", "prim" (Moyen, @omialaasili) et "dfs" (Difficile, @akilmhb-eng) —
+ * "random", "prim" (Moyen, algorithms/prim.ts) et "dfs" (Difficile, algorithms/dfs.ts) —
  * l'automate cellulaire est encore en cours d'intégration. Exposer un type plus
  * large que ce qui est réellement branché donnerait un faux contrat public
  * aux équipes qui consomment generateMap().
@@ -104,7 +104,7 @@ export function generateMap({ width, height, difficulty, seed }: GenerateMapOpti
  * seulement si cet algo gère vraiment ses propres murs cassables (sinon le
  * laisser au passage commun).
  */
-// 'dfs' n'y est pas : le labyrinthe d'Akil n'en pose aucun, le passage commun les ajoute.
+// 'dfs' n'y est pas : le labyrinthe DFS n'en pose aucun, le passage commun les ajoute.
 const DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS = new Set<Difficulty>(['random', 'prim']);
 
 /**
