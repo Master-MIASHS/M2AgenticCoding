@@ -16,7 +16,7 @@ export const ITEM_FRAME_SIZE = 32
  */
 const SHEET_COLUMNS = 4
 const SHINE_COLUMNS = [1, 2, 3]
-const VANISH_ROW = 7
+const VANISH_ROW = 8
 const VANISH_STEPS = 4
 export const ITEM_ICON_ROWS = {
   heart: 0,
@@ -25,7 +25,8 @@ export const ITEM_ICON_ROWS = {
   speed: 3,
   shield: 4,
   kick: 5,
-  unknown: 6,
+  wallPass: 6,
+  unknown: 7,
 } as const
 
 export type ItemIcon = keyof typeof ITEM_ICON_ROWS
@@ -40,7 +41,10 @@ const ICON_BY_STAT = new Map<string, ItemIcon>([
 ])
 
 /** Icône associée à chaque capacité (`Effect.value` quand `stat` vaut 'ability'). */
-const ICON_BY_ABILITY = new Map<string, ItemIcon>([['canKickBombs', 'kick']])
+const ICON_BY_ABILITY = new Map<string, ItemIcon>([
+  ['canKickBombs', 'kick'],
+  ['canPassDestructible', 'wallPass'],
+])
 
 /** Durée du « pop » d'apparition, en ms. */
 const APPEAR_DURATION_MS = 240

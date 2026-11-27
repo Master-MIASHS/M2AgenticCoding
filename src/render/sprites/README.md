@@ -54,11 +54,11 @@ Lignes : centre, branche, extrémité. Branche et extrémité sont dessinées ve
 | 1-2 | pleine intensité, variantes A et B pour le scintillement |
 | 3-5 | dissipation, jusqu'à la fumée |
 
-### `items.png` : 4 colonnes × 8 lignes
+### `items.png` : 4 colonnes × 9 lignes
 
-Lignes 0 à 6 : un jeton par bonus, dans l'ordre cœur, bombe +1, portée +1, vitesse, bouclier, kick, bonus inconnu (« ? »). Colonne 0 : jeton au repos ; colonnes 1 à 3 : un reflet traverse le jeton.
+Lignes 0 à 7 : un jeton par bonus, dans l'ordre cœur, bombe +1, portée +1, vitesse, bouclier, kick, wall-pass (une flèche qui traverse une caisse sans la casser), bonus inconnu (« ? »). Colonne 0 : jeton au repos ; colonnes 1 à 3 : un reflet traverse le jeton.
 
-Ligne 7 : éclat de disparition, en 4 étapes (colonnes 0 à 3).
+Ligne 8 : éclat de disparition, en 4 étapes (colonnes 0 à 3).
 
 Les icônes sont écrites en texte dans `items.mjs`, un caractère par pixel, avec une légende de couleurs ; le contour noir est ajouté automatiquement. Pour ajouter un bonus, ajouter une icône à la liste et la ligne correspondante dans `ITEM_ICON_ROWS` (`ItemRenderer.ts`).
 

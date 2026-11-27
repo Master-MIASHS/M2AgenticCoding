@@ -15,7 +15,7 @@ description: "Utiliser, régénérer ou modifier les sprites pixel art du rendu 
 |---|---|---|---|
 | `public/assets/bomb.png` | 9 × 2 | bombe au repos, 4 longueurs de mèche × 2 étincelles ; 2ᵉ ligne : corps chauffé | `BombRenderer.ts` |
 | `public/assets/explosion.png` | 6 × 3 | centre, branche, extrémité × naissance, pleine intensité (2), dissipation (3) | `ExplosionRenderer.ts` |
-| `public/assets/items.png` | 4 × 8 | un jeton par bonus, avec 3 frames de reflet ; dernière ligne : éclat de disparition | `ItemRenderer.ts` |
+| `public/assets/items.png` | 4 × 9 | un jeton par bonus (dont wall-pass), avec 3 frames de reflet ; dernière ligne : éclat de disparition | `ItemRenderer.ts` |
 | `public/assets/enemies.png` | 8 × 8 | un ennemi par ligne : attente (2), déplacement (4), action (2) ; dernière ligne : nuage de disparition | `EnemyRenderer.ts` |
 | `public/assets/tiles.png` | 9 × 8 | sol (4 variantes + ombre), mur bleu (3 variantes × 8 raccords) et dessus de mur (18 raccords), caisse et son bris (4 étapes), point d'apparition (2 frames) | `MapRenderer.ts`, via `mapTiles.ts` (numéros de frame et choix d'une case) |
 

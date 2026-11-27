@@ -1,10 +1,10 @@
 /**
  * Sprite sheet des bonus : frames de 32 × 32 px, 4 colonnes et 8 lignes.
  *
- * - lignes 0 à 6 : un jeton par bonus (cœur, bombe +1, portée +1, vitesse,
- *   bouclier, kick, bonus inconnu) ; colonne 0 au repos, colonnes 1 à 3 avec un
- *   reflet qui traverse le jeton ;
- * - ligne 7 : éclat de disparition, en 4 étapes.
+ * - lignes 0 à 7 : un jeton par bonus (cœur, bombe +1, portée +1, vitesse,
+ *   bouclier, kick, wall-pass, bonus inconnu) ; colonne 0 au repos, colonnes 1 à 3
+ *   avec un reflet qui traverse le jeton ;
+ * - ligne 8 : éclat de disparition, en 4 étapes.
  *
  * Les icônes sont dessinées en texte, un caractère par pixel, pour rester faciles
  * à retoucher ; leur contour est ajouté automatiquement.
@@ -14,8 +14,10 @@
 import { assembleSheet, drawOver, outline, paint, paintPattern, setPixel } from './draw.mjs'
 import {
   BOMB_BODY,
+  CRATE,
   FIRE,
   FUSE,
+  GHOST,
   HEART,
   ITEM_TOKEN,
   KICK_BOOT,
@@ -172,6 +174,32 @@ const ICONS = [
       'bBBBBBBbNNNnn.',
       'WWWWWWWW.Nnn..',
       'ssssssss......',
+    ],
+  },
+  {
+    // Une flèche traverse une caisse sans la casser : en traversée, elle devient
+    // pâle comme un fantôme, qui passe lui aussi à travers les caisses.
+    name: 'wall-pass',
+    legend: {
+      T: CRATE.top,
+      C: CRATE.front,
+      c: CRATE.frontDark,
+      b: CRATE.brace,
+      W: FIRE.white,
+      G: GHOST.light,
+      g: GHOST.shadow,
+    },
+    rows: [
+      '...TTTTTTTT...',
+      '...CCCCCCbc...',
+      'WW.CCCCCbCcW..',
+      '...CCCCbCCcWW.',
+      'WWWGGGGGGGGWWW',
+      'gggGGGGGGGGggW',
+      '...CCbCCCCcWW.',
+      'WW.CbCCCCCcW..',
+      '...bCCCCCCc...',
+      '...cccccccc...',
     ],
   },
   {

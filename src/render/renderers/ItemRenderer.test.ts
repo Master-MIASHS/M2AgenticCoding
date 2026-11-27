@@ -22,7 +22,7 @@ const config = vi.hoisted(() => ({ ITEM_DESPAWN_TICKS: 8 as number | undefined }
 vi.mock('../../objects/config', () => config)
 
 const SHEET_COLUMNS = 4
-const VANISH_FIRST_FRAME = 7 * SHEET_COLUMNS
+const VANISH_FIRST_FRAME = 8 * SHEET_COLUMNS
 const TILE_SIZE = 64
 
 interface SpriteMock {
@@ -157,11 +157,12 @@ describe('itemIcon', () => {
     expect(boost({ stat: 'speed', value: 1 })).toBe('speed')
     expect(boost({ stat: 'shield', value: 1 })).toBe('shield')
     expect(boost({ stat: 'ability', value: 'canKickBombs' })).toBe('kick')
+    expect(boost({ stat: 'ability', value: 'canPassDestructible' })).toBe('wallPass')
   })
 
   it('falls back to the unknown icon for abilities or stats it cannot draw yet', () => {
     expect(
-      itemIcon({ itemType: 'boost', effect: { stat: 'ability', value: 'canPassDestructible' } }),
+      itemIcon({ itemType: 'boost', effect: { stat: 'ability', value: 'canRemoteDetonate' } }),
     ).toBe('unknown')
     expect(
       itemIcon({
