@@ -26,12 +26,13 @@ export function createPlayers(map: GameMap, playerCount: number): Player[] {
   }))
 }
 
-/** Ennemis d'une partie solo : les deux déjà branchés dans le registre des bots. */
+/** Ennemis d'une partie solo. Choix : Ghost et Tracker, qui jouent par la voie contrat (la plus simple) ; les 4 autres sont jouables par la voie orchestrée depuis #208. */
 export const SOLO_ENEMY_TYPES = ['ghost', 'tracker'] as const
 
 /**
  * Place les ennemis sur les points d'apparition laissés libres par les joueurs.
  * Seulement en solo : à deux, la partie reste un duel entre joueurs.
+ * Suppose, comme createPlayers, que les joueurs occupent les premiers spawns.
  */
 export function createEnemies(map: GameMap, playerCount: number): BotEntity[] {
   if (playerCount !== 1) return []
