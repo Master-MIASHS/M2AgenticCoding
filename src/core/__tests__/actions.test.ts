@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyMap } from '../../generation/grid';
 import { TileType } from '../../../types/Map';
 import type { GameState } from '../../../types/GameState';
+import {
+  BOMB_DEFAULT_DAMAGE,
+  BOMB_DEFAULT_RANGE,
+  BOMB_FUSION_TICKS,
+  BOMB_MAX_PER_PLAYER,
+} from '../../objects/config';
 import { movePlayer, placeBomb, resolveExplosion, tick } from '../actions';
 
 function createState(): GameState {
@@ -55,6 +61,35 @@ describe('movePlayer', () => {
 
     expect(movePlayer(state, 'player-1', 'right')).toBe(state);
     expect(movePlayer(state, 'missing-player', 'right')).toBe(state);
+  });
+});
+
+describe('placeBomb', () => {
+  it('pose une bombe dont la portée, la mèche et les dégâts viennent de objects/config', () => {
+    const state = placeBomb(createState(), 'player-1');
+
+    expect(state.bombs).toHaveLength(1);
+    expect(state.bombs[0].range).toBe(BOMB_DEFAULT_RANGE);
+    expect(state.bombs[0].timer).toBe(BOMB_FUSION_TICKS);
+    expect(state.bombs[0].damage).toBe(BOMB_DEFAULT_DAMAGE);
+    expect(state.bombs[0].ownerId).toBe('player-1');
+  });
+
+  it('refuse une deuxième bombe quand la limite BOMB_MAX_PER_PLAYER est atteinte', () => {
+    const withOneBomb = placeBomb(createState(), 'player-1');
+    const moved = movePlayer(withOneBomb, 'player-1', 'right');
+
+    const second = placeBomb(moved, 'player-1');
+
+    expect(BOMB_MAX_PER_PLAYER).toBe(1); // garde-fou : le test suppose la valeur actuelle
+    expect(second).toBe(moved);
+    expect(second.bombs).toHaveLength(1);
+  });
+
+  it('refuse de poser sur une case qui contient déjà une bombe', () => {
+    const withBomb = placeBomb(createState(), 'player-1');
+
+    expect(placeBomb(withBomb, 'player-1')).toBe(withBomb);
   });
 });
 
