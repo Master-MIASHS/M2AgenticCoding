@@ -34,8 +34,9 @@
  * ============================================================
  */
 
-import type { BotDefinition, BotEntity, BotStrategy } from '../../types/BotStrategy'
+import type { BotAbility, BotDefinition, BotEntity, BotStrategy, Difficulty } from '../../types/BotStrategy'
 import type { Position } from '../../types/Position'
+import { ENEMY_CONFIGS, type EnemyType } from '../characters/enemyConfig'
 import { GHOST_DEFINITION } from './strategies/GhostBot'
 import { TRACKER_DEFINITION } from './strategies/trackerBot'
 
@@ -101,12 +102,57 @@ export function strategyFor(type: string): BotStrategy {
   return definition.strategy
 }
 
+/** Difficulté affichée des ennemis orchestrés (même table que leurs fiches). */
+const ORCHESTRATED_DIFFICULTY: Readonly<Record<string, Difficulty>> = {
+  slime: 'Facile',
+  bomber: 'Moyen',
+  gardien: 'Moyen',
+  sprinter: 'Difficile',
+}
+
 /**
- * Crée une entité ennemie du type demandé.
- * @throws si le type n'est pas enregistré.
+ * Entité d'un ennemi orchestré, construite depuis sa fiche
+ * (src/characters/enemyConfig.ts). Le pilote ne lit que `id`, `type`,
+ * `position` et `alive` : son état propre (mode, bouclier...) vit dans
+ * la mémoire orchestrée, créée au premier tour.
+ */
+function createOrchestratedEntity(type: string, id: string, position: Position): BotEntity {
+  const config = ENEMY_CONFIGS[type as EnemyType]
+  const abilities: BotAbility[] = []
+  if (config.abilities.canPlaceBomb) abilities.push('can_place_bomb')
+  if (config.abilities.immuneToOwnExplosion) abilities.push('is_immune_to_own_explosion')
+  if (config.abilities.canDestroyBlocks) abilities.push('can_destroy_blocks')
+  return {
+    id,
+    type,
+    difficulty: ORCHESTRATED_DIFFICULTY[type],
+    position: { ...position },
+    stats: {
+      speed: config.speed,
+      hp: config.health,
+      damage: config.damage,
+      ...(config.bombRange !== undefined ? { range: config.bombRange } : {}),
+    },
+    abilities: abilities.length > 0 ? abilities : ['none'],
+    alive: true,
+  }
+}
+
+/** Les six types d'ennemis que `spawnBot` sait créer. */
+export function spawnableBotTypes(): string[] {
+  return [...registeredBotTypes(), ...ORCHESTRATED_BOT_TYPES]
+}
+
+/**
+ * Crée une entité ennemie du type demandé, par la voie contrat
+ * (Ghost, Tracker) ou orchestrée (Bomber, Sprinter, Gardien, Slime).
+ * @throws si le type est inconnu.
  */
 export function spawnBot(type: string, id: string, position: Position): BotEntity {
   const definition = BOT_REGISTRY[type]
+  if (!definition && ORCHESTRATED_BOT_TYPES.includes(type)) {
+    return createOrchestratedEntity(type, id, position)
+  }
   if (!definition) {
     const reason = BOTS_NOT_WIRED[type]
     throw new Error(

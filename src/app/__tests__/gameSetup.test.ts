@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TileType } from '../../../types/Map'
-import { createEnemies, createMapForLevel, createPlayers, SOLO_ENEMY_TYPES } from '../gameSetup'
+import { createEnemies, createMapForLevel, createPlayers, MIN_ENEMY_DISTANCE, SOLO_ENEMY_TYPES } from '../gameSetup'
 
 describe('gameSetup (adaptateur provisoire Lobby → partie)', () => {
   it('donne une taille de carte par niveau, et une taille par défaut sinon', () => {
@@ -28,31 +28,59 @@ describe('gameSetup (adaptateur provisoire Lobby → partie)', () => {
     expect(map.spawnPoints[0].x).not.toBe(99)
   })
 
-  it('en solo, place Ghost et Tracker sur des spawns libres, distincts du joueur', () => {
-    const map = createMapForLevel('training-ground')
-    const [player] = createPlayers(map, 1)
-    const enemies = createEnemies(map, 1)
+  it('en solo, fait apparaître les six types d’ennemis', () => {
+    const enemies = createEnemies(createMapForLevel('training-ground'), 1)
 
     expect(enemies.map((e) => e.type)).toEqual([...SOLO_ENEMY_TYPES])
+    expect([...SOLO_ENEMY_TYPES].sort()).toEqual(['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'])
     expect(new Set(enemies.map((e) => e.id)).size).toBe(enemies.length)
-    for (const enemy of enemies) {
-      expect(enemy.alive).toBe(true)
-      expect(map.tiles[enemy.position.y][enemy.position.x]).toBe(TileType.SPAWN)
-      expect(enemy.position).not.toEqual(player.position)
-    }
+  })
+
+  it.each(['training-ground', 'volcanic-labyrinth'])(
+    'sur %s, place les ennemis sur des cases libres, distinctes et loin du joueur',
+    (levelId) => {
+      const map = createMapForLevel(levelId)
+      const [player] = createPlayers(map, 1)
+      const enemies = createEnemies(map, 1)
+
+      expect(enemies).toHaveLength(SOLO_ENEMY_TYPES.length)
+      expect(new Set(enemies.map((e) => `${e.position.x},${e.position.y}`)).size).toBe(enemies.length)
+      for (const enemy of enemies) {
+        expect(enemy.alive).toBe(true)
+        expect([TileType.FLOOR, TileType.SPAWN]).toContain(map.tiles[enemy.position.y][enemy.position.x])
+        const distance =
+          Math.abs(enemy.position.x - player.position.x) + Math.abs(enemy.position.y - player.position.y)
+        expect(distance).toBeGreaterThanOrEqual(MIN_ENEMY_DISTANCE)
+      }
+    },
+  )
+
+  it('utilise d’abord les spawns laissés libres par le joueur', () => {
+    const map = createMapForLevel('training-ground')
+    const enemies = createEnemies(map, 1)
+    expect(enemies.slice(0, 3).map((e) => e.position)).toEqual(map.spawnPoints.slice(1, 4))
   })
 
   it('à deux joueurs, pas d’ennemis : la partie reste un duel', () => {
     expect(createEnemies(createMapForLevel('training-ground'), 2)).toEqual([])
   })
 
-  it('ne place pas plus d’ennemis qu’il n’y a de spawns libres, sans partager les positions', () => {
+  it('complète avec des cases de sol quand les spawns manquent, sans partager les positions', () => {
     const map = createMapForLevel('training-ground')
     map.spawnPoints = map.spawnPoints.slice(0, 2)
     const enemies = createEnemies(map, 1)
-    expect(enemies).toHaveLength(1)
+    expect(enemies).toHaveLength(SOLO_ENEMY_TYPES.length)
     enemies[0].position.x = 99
     expect(map.spawnPoints[1].x).not.toBe(99)
   })
-})
 
+  it('ne place pas d’ennemi s’il n’y a aucune case libre assez loin', () => {
+    const map = createMapForLevel('training-ground')
+    const [player] = createPlayers(map, 1)
+    map.spawnPoints = [player.position]
+    map.tiles = map.tiles.map((row, y) =>
+      row.map((tile, x) => (x === player.position.x && y === player.position.y ? tile : TileType.WALL)),
+    )
+    expect(createEnemies(map, 1)).toEqual([])
+  })
+})

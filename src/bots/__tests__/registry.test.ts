@@ -20,6 +20,7 @@ import {
   botDefinitionFor,
   registeredBotTypes,
   spawnBot,
+  spawnableBotTypes,
   strategyFor,
 } from '../registry'
 
@@ -79,7 +80,25 @@ describe('couverture des six ennemis', () => {
     }
   })
 
+  it('spawnBot crée une entité pour chacun des six types', () => {
+    expect(spawnableBotTypes().sort()).toEqual(['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'])
+    for (const type of spawnableBotTypes()) {
+      const entity = spawnBot(type, `${type}-1`, { x: 3, y: 4 })
+      expect(entity).toMatchObject({ id: `${type}-1`, type, position: { x: 3, y: 4 }, alive: true })
+      expect(entity.stats.hp).toBeGreaterThan(0)
+      expect(entity.abilities.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('reprend les stats de la fiche pour un ennemi orchestré', () => {
+    const bomber = spawnBot('bomber', 'b1', { x: 1, y: 1 })
+    expect(bomber.stats).toEqual({ speed: 1, hp: 1, damage: 0, range: 2 })
+    expect(bomber.abilities).toEqual(['can_place_bomb', 'is_immune_to_own_explosion'])
+    expect(spawnBot('gardien', 'g1', { x: 1, y: 1 }).stats.hp).toBe(2)
+  })
+
   it('signale un type réellement inconnu', () => {
+    expect(() => spawnBot('dragon', 'd1', { x: 0, y: 0 })).toThrow(/inconnu/)
     expect(() => strategyFor('dragon')).toThrow(/inconnu/)
     expect(botDefinitionFor('dragon')).toBeNull()
   })
