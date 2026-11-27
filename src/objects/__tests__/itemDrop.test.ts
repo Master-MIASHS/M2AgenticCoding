@@ -21,6 +21,11 @@ describe("rollItemDrop", () => {
     const rng = () => ITEM_DROP_CHANCE;
     expect(rollItemDrop(rng)).toBe(false);
   });
+
+  it("retourne true juste en dessous du seuil (ITEM_DROP_CHANCE * 0.99)", () => {
+    const rng = () => ITEM_DROP_CHANCE * 0.99;
+    expect(rollItemDrop(rng)).toBe(true);
+  });
 });
 
 describe("rollItemType", () => {

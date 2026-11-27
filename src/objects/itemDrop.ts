@@ -6,8 +6,8 @@
  * 2. Quel type ? (boost ou heart, pondéré par ITEM_DROP_WEIGHTS)
  * 3. Quel boost ? (tirage uniforme dans le catalogue BOOST_EFFECTS)
  *
- * Fonctions pures — le Core appelle `maybeDropItem` dans `destroyWalls`
- * et ajoute l'item retourné à `GameState.items`.
+ * Fonctions pures — le Core appelle `maybeDropItem` dans `detonate`
+ * et ajoute l'item retourné à `GameState.items` (intégration Core : PR #261).
  */
 
 import type { Item } from '../../types/Item';
