@@ -32,6 +32,24 @@ describe('GameController', () => {
     vi.useRealTimers();
   });
 
+  it('à chaque pas, fait agir les ennemis vivants via leur stratégie', () => {
+    const wide: GameMap = {
+      width: 7,
+      height: 3,
+      tiles: [Array(7).fill(TileType.FLOOR), Array(7).fill(TileType.FLOOR), Array(7).fill(TileType.FLOOR)],
+      spawnPoints: [],
+    };
+    const player: Player = { id: 'p1', position: { x: 0, y: 1 }, direction: 'down', speed: 1, alive: true };
+    const tracker = spawnBot('tracker', 'enemy-tracker-1', { x: 6, y: 1 });
+    const controller = new GameController(wide, [player], { enemies: [tracker] });
+
+    for (let i = 0; i < 4; i += 1) controller.step();
+
+    const moved = controller.getState().enemies?.[0];
+    expect(moved?.position).not.toEqual({ x: 6, y: 1 });
+    expect(moved!.position.x).toBeLessThan(6);
+  });
+
   it('démarre avec les ennemis passés en option, et aucun par défaut', () => {
     const ghost = spawnBot('ghost', 'enemy-ghost-1', { x: 2, y: 2 });
     expect(new GameController(map, makePlayers(), { enemies: [ghost] }).getState().enemies).toEqual([ghost]);

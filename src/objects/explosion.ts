@@ -1,7 +1,18 @@
+// Bombs/Objects — zone d'explosion, réaction en chaîne et résolution des dégâts.
+//
+// Fonctions pures, prêtes à être appelées par `resolveExplosion()` côté
+// Core/Rules (issue #96) : le Core reste seul à modifier le `GameState`,
+// `objects/` ne fait que calculer qui est touché et comment (cf. #76/#29).
+// Découplé de `characters/characterModel.ts` par design : `applyDamage` est
+// injecté par l'appelant, pour ne pas lier cette PR à celle du modèle de vie.
+
 import type { Bomb } from '../../types/Bomb';
+import type { Explosion } from '../../types/Explosion';
 import type { GameMap } from '../../types/Map';
 import { TileType } from '../../types/Map';
 import type { Position } from '../../types/Position';
+import { samePosition } from '../shared/position';
+import { BOMB_DEFAULT_DAMAGE } from './config';
 
 /** Résultat du calcul de la zone d'explosion d'une bombe. */
 export interface BlastZone {
@@ -74,10 +85,6 @@ export interface ChainedExplosion {
   zone: BlastZone;
 }
 
-function samePosition(a: Position, b: Position): boolean {
-  return a.x === b.x && a.y === b.y;
-}
-
 /**
  * Résout la réaction en chaîne : à partir des bombes qui explosent d'elles-mêmes
  * (`triggeredIds`), toute autre bombe touchée par une zone explose à son tour,
@@ -119,4 +126,62 @@ export function resolveChainReaction(
   }
 
   return result;
+}
+
+/** Ce qu'une cible (joueur, ennemi...) doit exposer pour être touchée par une explosion. */
+export interface ExplosionTarget {
+  id: string;
+  position: Position;
+  /** Insensible à SA PROPRE explosion (ex. le Bomber) ; reste vulnérable à celles des autres. */
+  immuneToOwnExplosion?: boolean;
+}
+
+/** Règle de portée du Core (`isHitByExplosion`), injectée pour ne pas dépendre de `GameMap`. */
+export type ExplosionHitTest = (explosion: Explosion, position: Position) => boolean;
+
+/**
+ * Calcule les IDs des cibles touchées par une explosion : dans la zone
+ * d'effet (`isHit`) et pas immunisées contre leur propre bombe.
+ * `ownerId` est l'auteur de la bombe à l'origine de l'explosion, si connu.
+ */
+export function getHitIds<T extends ExplosionTarget>(
+  explosion: Explosion,
+  targets: readonly T[],
+  isHit: ExplosionHitTest,
+  ownerId?: string,
+): string[] {
+  return targets
+    .filter((target) => isHit(explosion, target.position))
+    .filter((target) => !(target.immuneToOwnExplosion && target.id === ownerId))
+    .map((target) => target.id);
+}
+
+export interface ExplosionDamageResult<T> {
+  targets: T[];
+  hitIds: string[];
+}
+
+/**
+ * Calcule les cibles touchées par une explosion et leur applique les dégâts
+ * de l'explosion via `applyDamage` (ex. `characterModel.applyDamage`).
+ *
+ * Une seule source de dégâts : `explosion.damage` (renseigné par `detonate()`),
+ * avec `BOMB_DEFAULT_DAMAGE` en repli si le champ est absent.
+ * Les cibles non touchées, ou immunisées contre leur propre bombe, sont
+ * renvoyées inchangées (même référence).
+ */
+export function applyExplosionDamage<T extends ExplosionTarget>(
+  explosion: Explosion,
+  targets: readonly T[],
+  isHit: ExplosionHitTest,
+  applyDamage: (target: T, amount: number) => T,
+  ownerId?: string,
+): ExplosionDamageResult<T> {
+  const damage = explosion.damage ?? BOMB_DEFAULT_DAMAGE;
+  const hitIds = getHitIds(explosion, targets, isHit, ownerId);
+  const hitSet = new Set(hitIds);
+  return {
+    targets: targets.map((target) => (hitSet.has(target.id) ? applyDamage(target, damage) : target)),
+    hitIds,
+  };
 }

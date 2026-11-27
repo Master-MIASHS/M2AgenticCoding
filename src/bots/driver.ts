@@ -1,0 +1,258 @@
+/**
+ * ============================================================
+ * Pilote des ennemis — le point d'entrée pour le Game Core
+ * ------------------------------------------------------------
+ * Les six stratégies existent et sont testées, mais rien ne les
+ * appelle : en partie, aucun ennemi ne bouge (#199, signalé en
+ * #147). Ce fichier comble ce manque depuis le périmètre Bots.
+ *
+ * Tout tient en un appel, à placer dans la boucle de jeu à côté
+ * de `tick(state)` :
+ *
+ *   state = stepEnemies(state, { memory })
+ *
+ * ── Les ennemis viennent de `state.enemies` ───────────────────
+ *
+ * Champ ajouté au contrat par #207. Une première version de ce
+ * pilote les représentait comme des `Player`, faute de modèle :
+ * ce contournement est supprimé, et avec lui ses effets de bord —
+ * un ennemi comptait comme survivant, pouvait être désigné
+ * vainqueur, et aurait été dessiné avec un sprite de joueur.
+ *
+ * ── Ce que ce fichier ne décide pas ───────────────────────────
+ *
+ * Aucune règle de jeu. La validation d'un déplacement vient de
+ * `canMoveTo`, et ses CONSÉQUENCES — dégâts au contact, mort dans
+ * un souffle, fin de manche — de `resolveGameRules`, que #207 a
+ * étendu aux ennemis. Le pilote déplace, le Core décide.
+ *
+ * ⚠️ SEUL MANQUE CÔTÉ CORE : il n'existe pas d'action
+ * `moveEnemy(state, enemyId, direction)` ; `movePlayer` ne touche
+ * que `state.players`. `applyEnemyMove` ci-dessous en tient lieu,
+ * en déléguant tout ce qui peut l'être. À remplacer par une action
+ * du Core dès qu'elle existera — demandé dans #199.
+ * ============================================================
+ */
+
+import type { BotEntity, BotGameState, BotPlayerRef } from '../../types/BotStrategy'
+import type { Direction } from '../../types/Direction'
+import type { GameState } from '../../types/GameState'
+import type { Position } from '../../types/Position'
+import { canMoveTo, resolveGameRules } from '../core/rules'
+import {
+  createDepsContext,
+  createOrchestratedStore,
+  isOrchestratedType,
+  stepOrchestratedEnemy,
+} from './deps'
+import type { OrchestratedStore } from './deps'
+import { botDefinitionFor, strategyFor } from './registry'
+import { neighbour } from './shared'
+
+/**
+ * Capacités que les fiches d'ennemis annoncent mais que le Core
+ * n'implémente pas — et qu'il faut donc retirer de la vue donnée aux
+ * stratégies.
+ *
+ * Sans ce filtre, le résultat est un blocage net, observé dès le premier
+ * test d'intégration : le Ghost consulte
+ * `can_pass_through_destructible_wall`, juge le mur franchissable, décide
+ * d'avancer… et `canMoveTo` refuse, parce que le Core bloque
+ * WALL_DESTRUCTIBLE pour tout le monde. Il redécide la même chose au tick
+ * suivant et reste collé au mur indéfiniment.
+ *
+ * Mentir à une stratégie sur ce que le monde permet produit toujours ce
+ * genre d'impasse. Tant que le Core n'honore pas une capacité, l'ennemi
+ * doit raisonner sans elle — et il contourne alors le mur, ce qui est un
+ * comportement correct, à défaut d'être celui de sa fiche.
+ *
+ * Les dégâts au contact n'y figurent plus : #207 les implémente dans
+ * `resolveGameRules`. Liste à vider de même à mesure que le Core avance.
+ */
+export const CAPACITES_NON_HONOREES_PAR_LE_CORE: readonly string[] = [
+  // canMoveTo bloque WALL_DESTRUCTIBLE sans regarder les capacités.
+  'can_pass_through_destructible_wall',
+  // Aucune destruction de bloc par déplacement côté Core.
+  'can_destroy_blocks',
+]
+
+/** Un ennemi de l'état, réduit à ce dont le pilote a besoin. */
+export interface EnemyRef {
+  readonly id: string
+  readonly type: string
+}
+
+/** Les ennemis chargés dans l'état, vivants ou non. */
+export function enemiesOf(state: GameState): readonly BotEntity[] {
+  return state.enemies ?? []
+}
+
+/** Références des ennemis chargés — pratique pour les appelants et les tests. */
+export function enemyRefs(state: GameState): EnemyRef[] {
+  return enemiesOf(state).map((enemy) => ({ id: enemy.id, type: enemy.type }))
+}
+
+/**
+ * Construit la vue que les stratégies consomment (`BotGameState`).
+ *
+ * Depuis #207, l'écart avec `GameState` est mince : les ennemis et le tick
+ * y sont. Seules les capacités non honorées sont retirées — le jour où
+ * cette liste sera vide, cette fonction ne sera plus qu'une projection.
+ */
+export function toBotGameState(state: GameState, tick?: number): BotGameState {
+  const players: BotPlayerRef[] = state.players.map((p) => ({
+    id: p.id,
+    position: p.position,
+    alive: p.alive,
+  }))
+
+  const monsters: BotEntity[] = enemiesOf(state).map((enemy) => ({
+    ...enemy,
+    abilities: enemy.abilities.filter(
+      (capacite) => !CAPACITES_NON_HONOREES_PAR_LE_CORE.includes(capacite),
+    ),
+  }))
+
+  return { map: state.map, players, monsters, tick: tick ?? state.tick ?? 0 }
+}
+
+/**
+ * Un ennemi peut-il entrer sur cette case ?
+ *
+ * `canMoveTo` couvre le terrain, les bombes et les joueurs, mais il
+ * raisonne sur `state.players` : il ignore les collisions entre ennemis,
+ * qu'on ajoute donc ici.
+ */
+export function canEnemyMoveTo(state: GameState, enemyId: string, position: Position): boolean {
+  if (!canMoveTo(state, enemyId, position)) return false
+
+  return !enemiesOf(state).some(
+    (autre) =>
+      autre.alive &&
+      autre.id !== enemyId &&
+      autre.position.x === position.x &&
+      autre.position.y === position.y,
+  )
+}
+
+/**
+ * Déplace un ennemi d'une case et renvoie le nouvel état.
+ *
+ * Tient lieu du `moveEnemy` que le Core n'expose pas encore. Les
+ * conséquences ne sont pas décidées ici : on repasse par
+ * `resolveGameRules`, exactement comme `movePlayer` le fait pour un
+ * joueur. C'est le Core qui applique les dégâts au contact et la fin de
+ * manche.
+ */
+export function applyEnemyMove(
+  state: GameState,
+  enemyId: string,
+  direction: Direction,
+): GameState {
+  if (state.status !== 'playing') return state
+
+  const enemy = enemiesOf(state).find((e) => e.id === enemyId)
+  if (!enemy || !enemy.alive) return state
+
+  const cible = neighbour(enemy.position, direction)
+  if (!canEnemyMoveTo(state, enemyId, cible)) return state
+
+  const enemies = enemiesOf(state).map((e) =>
+    e.id === enemyId ? { ...e, position: cible } : e,
+  )
+
+  return resolveGameRules({ ...state, enemies })
+}
+
+/**
+ * Mémoire du pilote entre deux ticks.
+ *
+ * Le Bomber, le Sprinter, le Gardien et le Slime gardent un état propre
+ * que `BotEntity` ne porte pas : mode de leur machine à états, bouclier et
+ * cooldown, cap en vecteur. L'appelant conserve donc ce magasin d'un tick
+ * au suivant — sans lui, ces quatre ennemis repartiraient de zéro à chaque
+ * tour et leurs machines à états ne serviraient à rien.
+ */
+export interface EnemyMemory {
+  readonly orchestrated: OrchestratedStore
+}
+
+/** Crée la mémoire à passer à `stepEnemies` tout au long d'une partie. */
+export function createEnemyMemory(): EnemyMemory {
+  return { orchestrated: createOrchestratedStore() }
+}
+
+export interface StepEnemiesOptions {
+  /** Numéro du tick, transmis aux stratégies. Par défaut `state.tick`. */
+  readonly tick?: number
+  /**
+   * Mémoire conservée entre les ticks, pour les ennemis orchestrés.
+   * Omise, elle est recréée à chaque appel et leur machine à états repart
+   * de zéro.
+   */
+  readonly memory?: EnemyMemory
+  /** Durée du tick en ms, transmise aux orchestrations. */
+  readonly dt?: number
+  /**
+   * Par défaut, un ennemi d'un type inconnu est ignoré : le pilote ne doit
+   * pas faire tomber la partie parce qu'un type n'a pas de stratégie.
+   */
+  readonly onUnknownType?: 'ignore' | 'throw'
+  /** Restreint le tour à ces ennemis. Par défaut, tous ceux de l'état. */
+  readonly only?: readonly string[]
+}
+
+/**
+ * Fait jouer un tour à chaque ennemi vivant et renvoie le nouvel état.
+ *
+ * Les ennemis jouent dans l'ordre de `state.enemies`, et chacun décide à
+ * partir de l'état déjà modifié par les précédents : deux ennemis ne
+ * peuvent donc pas viser la même case au même tick.
+ *
+ * Fonction pure : elle ne mute pas l'état reçu.
+ */
+export function stepEnemies(state: GameState, options: StepEnemiesOptions = {}): GameState {
+  if (state.status !== 'playing') return state
+
+  const memoire = options.memory ?? createEnemyMemory()
+  let courant = state
+
+  for (const depart of enemiesOf(state)) {
+    if (options.only && !options.only.includes(depart.id)) continue
+
+    const enemy = enemiesOf(courant).find((e) => e.id === depart.id)
+    if (!enemy || !enemy.alive) continue
+
+    const vue = toBotGameState(courant, options.tick)
+
+    // Voie ORCHESTRÉE : ces ennemis appliquent eux-mêmes leurs
+    // déplacements via leurs dépendances, au lieu de renvoyer une
+    // intention. Ils ne respectent pas `BotStrategy`.
+    if (isOrchestratedType(enemy.type)) {
+      const ctx = createDepsContext(courant)
+      stepOrchestratedEnemy(
+        ctx,
+        memoire.orchestrated,
+        { id: enemy.id, type: enemy.type },
+        vue,
+        options.dt ?? 16,
+      )
+      courant = ctx.state
+      continue
+    }
+
+    // Voie CONTRAT : l'ennemi renvoie une BotAction, le pilote l'applique.
+    const definition = botDefinitionFor(enemy.type)
+    if (!definition) {
+      if (options.onUnknownType === 'throw') strategyFor(enemy.type)
+      continue
+    }
+
+    const action = definition.strategy.decide(vue, enemy.id)
+    if (action.direction !== 'none') {
+      courant = applyEnemyMove(courant, enemy.id, action.direction)
+    }
+  }
+
+  return courant
+}
