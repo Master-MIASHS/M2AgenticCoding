@@ -30,9 +30,11 @@
  * (AdaptiveSlimeState extends SlimeState).
  *
  * La mémoire d'observation vit dans le brain du slime (state.brain) :
- * elle meurt avec le slime, aucun état global. Les stats et la
- * création de l'ennemi relèvent de l'équipe Characters
- * (src/characters/enemyConfig.ts) — ce fichier n'en définit aucune.
+ * elle meurt avec le slime, aucun état global. Le pilote crée le
+ * brain dans l'OrchestratedStore (src/bots/deps.ts) au premier tick
+ * — jamais dans le GameState. Les stats et la création de l'ennemi
+ * relèvent de l'équipe Characters (src/characters/enemyConfig.ts) —
+ * ce fichier n'en définit aucune.
  *
  * Aucune dépendance Phaser / Svelte.
  */
@@ -74,7 +76,7 @@ export interface AdaptiveSlimeBrain {
   player: AdaptiveMemory
 }
 
-/** Crée un brain de slime adaptatif (à rattacher à l'entité par Characters). */
+/** Crée un brain de slime adaptatif (porté par l'entité du magasin orchestré). */
 export function createAdaptiveSlimeBrain(): AdaptiveSlimeBrain {
   return { player: createAdaptiveMemory() }
 }

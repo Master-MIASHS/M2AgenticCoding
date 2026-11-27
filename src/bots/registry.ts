@@ -16,11 +16,11 @@
  *    sur-ensemble strict du comportement de base, la création
  *    d'entité attache le brain d'observation.
  *  - `ORCHESTRATED_BOT_TYPES` : Bomber, Sprinter, Gardien et Slime,
- *    par la voie orchestrée du pilote (src/bots/driver.ts). Ils ne
- *    renvoient pas d'intention : leur orchestration applique ses
- *    déplacements via `BomberDeps` / `SprinterDeps` (src/bots/deps.ts)
- *    et porte son état propre (mode, bouclier, cap) dans la mémoire
- *    du pilote.
+ *    par la voie orchestrée du pilote (src/bots/driver.ts), dans leur
+ *    version ADAPTATIVE. Ils ne renvoient pas d'intention : leur
+ *    orchestration applique ses déplacements via leurs deps
+ *    (src/bots/deps.ts) et porte son état propre — mode, bouclier, cap
+ *    et brain d'observation — dans la mémoire du pilote.
  * ============================================================
  */
 
@@ -65,6 +65,10 @@ export const BOTS_NOT_WIRED: Readonly<Record<string, string>> = {
  * `SprinterDeps`, désormais implémentées dans src/bots/deps.ts. Ils ne
  * figurent donc plus dans `BOTS_NOT_WIRED`, mais ils ne sont pas non plus
  * dans `BOT_REGISTRY` : ils n'ont pas la même forme.
+ *
+ * Les quatre sont exposés dans leur version ADAPTATIVE : le pilote crée
+ * leur brain d'observation dans le magasin orchestré (src/bots/deps.ts)
+ * au premier tick — jamais dans le GameState.
  */
 export const ORCHESTRATED_BOT_TYPES: readonly string[] = [
   'bomber',

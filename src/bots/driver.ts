@@ -192,9 +192,12 @@ const ADAPTIVE_BRAIN_FACTORIES: Readonly<Record<string, () => AdaptiveBrain>> = 
  *
  * Le Bomber, le Sprinter, le Gardien et le Slime gardent un état propre
  * que `BotEntity` ne porte pas : mode de leur machine à états, bouclier et
- * cooldown, cap en vecteur. Les versions adaptatives du Ghost et du
- * Tracker y gardent aussi leur brain d'observation. L'appelant conserve
- * donc ce magasin d'un tick au suivant — sans lui, ces ennemis
+ * cooldown, cap en vecteur. Ils vivent dans leur version ADAPTATIVE : leur
+ * brain d'observation est créé par le pilote au premier tick et porté par
+ * l'entité du magasin (`orchestrated`) — jamais dans le `GameState`. Les
+ * versions adaptatives du Ghost et du Tracker y gardent aussi leur brain
+ * d'observation (cloné, voir `adaptiveBrains`). L'appelant conserve donc
+ * ce magasin d'un tick au suivant — sans lui, ces ennemis
  * repartiraient de zéro à chaque tour et leurs mémoires ne serviraient
  * à rien.
  */
