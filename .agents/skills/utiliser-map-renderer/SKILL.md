@@ -18,7 +18,7 @@ GameState.map
     ↓
 MapRenderer.render(state)
     ↓
-Phaser.GameObjects.Rectangle
+Phaser.GameObjects.Image (planche tiles.png, une frame par case)
 ```
 
 - Lire une case avec `state.map.tiles[y][x]` : ligne `y` d'abord, colonne `x` ensuite.
@@ -35,8 +35,9 @@ dans le renderer.
 
 ```ts
 const renderer = new MapRenderer(scene, {
-  tileSize: 64, // valeur par défaut
-  depth: 0,     // valeur par défaut
+  tileSize: 64,           // valeur par défaut
+  depth: 0,               // valeur par défaut
+  textureKey: 'map-tiles', // valeur par défaut, MAP_TILES_TEXTURE_KEY
 })
 
 renderer.render(state)
@@ -45,18 +46,20 @@ renderer.destroy()
 
 Le renderer conserve les objets par coordonnée `x,y` :
 
-- une case inchangée réutilise ses rectangles existants ;
-- un changement de `TileType` met à jour le rectangle de base et recrée seulement les
-  détails visuels nécessaires ;
+- une case inchangée réutilise son image existante ;
+- un changement de frame (la case change, ou celle du dessus, qui fait de l'ombre au sol)
+  met à jour l'image avec `setFrame()`, sans la recréer ;
 - `WALL_DESTRUCTIBLE → FLOOR` est donc un changement d'affichage, jamais une décision de
   destruction du mur ;
 - si les dimensions ou les lignes de la carte rétrécissent, les objets devenus absents sont
   détruits ;
 - `destroy()` détruit tous les objets restants et vide les références internes.
 
-Le rendu actuel utilise uniquement des rectangles Phaser superposés : herbe, pierre, caisse
-destructible et zone de spawn. Il ne nécessite aucun `preload()`. Les styles de base sont
-centralisés dans `MAP_TILE_STYLES`.
+Chaque case est une image de la planche pixel art `public/assets/tiles.png` : herbe, mur en
+pierre, caisse destructible et point d'apparition. `mapTileFrame(map, position)`
+(`src/render/renderers/mapTiles.ts`) choisit la frame : variante stable d'après la position,
+sol assombri sous un mur ou une caisse. La planche se précharge avec `preloadMapTiles(this)`
+dans le `preload()` de la scène ; elle est affichée sans lissage (`usePixelArtFiltering`).
 
 ## 3. Intégration dans une scène Phaser
 
@@ -113,14 +116,14 @@ tests, mais ne pas modifier le contrat depuis le périmètre Rendering.
 
 ## 5. Faire évoluer le visuel
 
-- Pour un changement de couleurs ou de contours, modifier `MAP_TILE_STYLES`.
-- Pour les détails construits avec des rectangles, modifier `createTileDetails()` en gardant un
-  rendu déterministe par position.
-- Toute nouvelle primitive créée doit être conservée dans les références de la case, réutilisée
-  quand cela est possible et détruite lors d'un changement de type, d'un redimensionnement ou de
-  `destroy()`.
-- L'ajout de textures ou d'une tileset est une tâche séparée : définir les clés d'assets, leur
-  préchargement, leur licence et les tests sans changer les contrats Core.
+- Pour l'apparence d'une case (couleurs, formes, variantes), modifier `src/render/sprites/tiles.mjs`
+  puis régénérer la planche (skill `utiliser-sprites-rendu`) ; ne jamais retoucher le PNG à la main.
+- Pour le choix de la frame d'une case, modifier `mapTileFrame()` en gardant un rendu
+  déterministe par position.
+- Tout nouvel objet Phaser créé doit être conservé dans les références de la case, réutilisé
+  quand cela est possible et détruit lors d'un redimensionnement ou de `destroy()`.
+- Le bris de la caisse (`MAP_TILE_FRAMES.crateBreaking`) et la lueur du point d'apparition
+  (`MAP_TILE_FRAMES.spawn`) sont dans la planche mais pas encore joués.
 
 ## 6. Tests et validation
 
@@ -133,9 +136,10 @@ src/render/renderers/MapRenderer.test.ts
 Conserver au minimum les garanties suivantes :
 
 - lecture `tiles[y][x]` et conversion vers le centre des cases ;
-- rendu des quatre `TileType` ;
+- rendu des quatre `TileType` avec la frame de `mapTileFrame()` ;
 - réutilisation des objets entre deux appels identiques ;
-- mise à jour d'une case, notamment `WALL_DESTRUCTIBLE → FLOOR` ;
+- mise à jour d'une case, notamment `WALL_DESTRUCTIBLE → FLOOR`, et de l'ombre de la case du
+  dessous ;
 - suppression des objets hors nouvelles dimensions ;
 - nettoyage idempotent par `destroy()` ;
 - absence de mutation d'un état gelé.
