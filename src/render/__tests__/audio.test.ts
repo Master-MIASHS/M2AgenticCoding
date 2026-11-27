@@ -3,7 +3,15 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type Phaser from 'phaser';
 import { describe, expect, it, vi } from 'vitest';
-import { AUDIO_KEYS, AudioManager, detectAudioCues, preloadAudio } from '../audio';
+import {
+  AUDIO_KEYS,
+  AudioManager,
+  MUSIC_ASSET_PATH,
+  MUSIC_KEY,
+  MUSIC_VOLUME,
+  detectAudioCues,
+  preloadAudio,
+} from '../audio';
 import type { GameState } from '../../../types/GameState';
 import { TileType } from '../../../types/Map';
 
@@ -62,11 +70,12 @@ describe('detectAudioCues', () => {
 });
 
 const makeScene = (loaded: string[]) => {
+  const music = { play: vi.fn(), stop: vi.fn(), destroy: vi.fn() };
   const scene = {
     cache: { audio: { exists: vi.fn((key: string) => loaded.includes(key)) } },
-    sound: { play: vi.fn() },
+    sound: { play: vi.fn(), add: vi.fn(() => music) },
   };
-  return { scene, manager: new AudioManager(scene as unknown as Phaser.Scene) };
+  return { scene, music, manager: new AudioManager(scene as unknown as Phaser.Scene) };
 };
 
 describe('AudioManager', () => {
@@ -110,24 +119,72 @@ const makeLoadingScene = (cached: string[]) => {
   return scene;
 };
 
+describe('AudioManager : musique de fond', () => {
+  const lastState = makeState({
+    status: 'lost',
+    players: [{ id: 'p1', position: { x: 0, y: 0 }, direction: 'down', speed: 1, alive: false }],
+  });
+
+  it('lance la musique en boucle, à volume bas, dès le premier état de partie', () => {
+    const { scene, music, manager } = makeScene([MUSIC_KEY]);
+    manager.update(makeState());
+    expect(scene.sound.add).toHaveBeenCalledWith(MUSIC_KEY, { loop: true, volume: MUSIC_VOLUME });
+    expect(MUSIC_VOLUME).toBeLessThan(1);
+    expect(music.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('ne relance pas la musique aux états suivants', () => {
+    const { scene, music, manager } = makeScene([MUSIC_KEY]);
+    manager.update(makeState());
+    manager.update(makeState({ bombs: [bomb] }));
+    expect(scene.sound.add).toHaveBeenCalledTimes(1);
+    expect(music.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('arrête la musique en fin de partie, sans couper la mort du même état', () => {
+    const { scene, music, manager } = makeScene([MUSIC_KEY, AUDIO_KEYS.playerDeath]);
+    manager.update(makeState());
+    manager.update(lastState);
+    expect(music.stop).toHaveBeenCalledTimes(1);
+    expect(music.destroy).toHaveBeenCalledTimes(1);
+    expect(scene.sound.play).toHaveBeenCalledWith(AUDIO_KEYS.playerDeath);
+  });
+
+  it('arrête la musique au destroy()', () => {
+    const { music, manager } = makeScene([MUSIC_KEY]);
+    manager.update(makeState());
+    manager.destroy();
+    expect(music.stop).toHaveBeenCalledTimes(1);
+    expect(music.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignore sans erreur une musique non chargée', () => {
+    const { scene, manager } = makeScene([]);
+    expect(() => manager.update(makeState())).not.toThrow();
+    expect(scene.sound.add).not.toHaveBeenCalled();
+  });
+});
+
 describe('preloadAudio', () => {
-  it('charge les trois sons', () => {
+  it('charge les trois sons et la musique', () => {
     const { load } = makeLoadingScene([]);
     expect(load.audio.mock.calls.map(([key]) => key).sort()).toEqual(
-      Object.values(AUDIO_KEYS).sort(),
+      [...Object.values(AUDIO_KEYS), MUSIC_KEY].sort(),
     );
+    expect(load.audio).toHaveBeenCalledWith(MUSIC_KEY, MUSIC_ASSET_PATH);
   });
 
   it('ne recharge pas une clé déjà présente dans le cache', () => {
-    const { load } = makeLoadingScene([AUDIO_KEYS.explosion]);
+    const { load } = makeLoadingScene([AUDIO_KEYS.explosion, MUSIC_KEY]);
     expect(load.audio).toHaveBeenCalledTimes(2);
     expect(load.audio).not.toHaveBeenCalledWith(AUDIO_KEYS.explosion, expect.anything());
+    expect(load.audio).not.toHaveBeenCalledWith(MUSIC_KEY, expect.anything());
   });
 
   it('référence des fichiers WAV présents dans public/assets/', () => {
     const publicDir = fileURLToPath(new URL('../../../public', import.meta.url));
     const paths = makeLoadingScene([]).load.audio.mock.calls.map(([, path]) => path as string);
-    expect(paths).toHaveLength(3);
+    expect(paths).toHaveLength(4);
     for (const path of paths) {
       const file = join(publicDir, path);
       expect(existsSync(file), file).toBe(true);
@@ -135,5 +192,19 @@ describe('preloadAudio', () => {
       expect(header.toString('ascii', 0, 4)).toBe('RIFF');
       expect(header.toString('ascii', 8, 12)).toBe('WAVE');
     }
+  });
+
+  it('fournit une musique WAV mono 22 050 Hz 16 bits de 16 à 24 s, nulle à la jonction de boucle', () => {
+    const file = join(fileURLToPath(new URL('../../../public', import.meta.url)), MUSIC_ASSET_PATH);
+    const bytes = readFileSync(file);
+    expect(bytes.readUInt16LE(22)).toBe(1);
+    expect(bytes.readUInt32LE(24)).toBe(22050);
+    expect(bytes.readUInt16LE(34)).toBe(16);
+    const seconds = bytes.readUInt32LE(40) / (22050 * 2);
+    expect(seconds).toBeGreaterThanOrEqual(16);
+    expect(seconds).toBeLessThanOrEqual(24);
+    // En-tête de 44 octets : le premier et le dernier échantillon se suivent quand la musique boucle.
+    expect(bytes.readInt16LE(44)).toBe(0);
+    expect(bytes.readInt16LE(bytes.length - 2)).toBe(0);
   });
 });
