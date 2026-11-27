@@ -108,7 +108,12 @@ export function strategyFor(type: string): BotStrategy {
   return definition.strategy
 }
 
-/** Difficulté affichée des ennemis orchestrés (même table que leurs fiches). */
+/**
+ * Difficulté affichée des ennemis orchestrés. Valeurs de la fiche de design
+ * (#15) — mêmes niveaux que les commentaires d'`ENEMY_CONFIGS` (Characters) :
+ * Slime « Facile », Bomber et Gardien « Moyen », Sprinter « Difficile ». Si la
+ * fiche évolue, mettre à jour ici et dans `ENEMY_CONFIGS` ensemble.
+ */
 const ORCHESTRATED_DIFFICULTY: Readonly<Record<string, Difficulty>> = {
   slime: 'Facile',
   bomber: 'Moyen',
