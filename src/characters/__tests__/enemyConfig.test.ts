@@ -54,4 +54,9 @@ describe('ENEMY_CONFIGS', () => {
       expect(cfg.abilities).not.toHaveProperty('canSummonSlimes');
     }
   });
+
+  it('aligne le Ghost sur la table de design #15 (vitesse 0.5, discussion #103)', () => {
+    const { ghost } = ENEMY_CONFIGS;
+    expect(ghost.speed).toBe(0.5);
+  });
 });
