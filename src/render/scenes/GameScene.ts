@@ -1,10 +1,11 @@
 import Phaser from 'phaser'
 import type { GameState } from '../../../types/GameState'
-import { AudioManager } from '../audio'
+import { AudioManager, preloadAudio } from '../audio'
 import { BombRenderer, preloadBombTexture } from '../renderers/BombRenderer'
 import { EnemyRenderer, preloadEnemyTexture } from '../renderers/EnemyRenderer'
 import { ExplosionRenderer, preloadExplosionTexture } from '../renderers/ExplosionRenderer'
 import { MapRenderer } from '../renderers/MapRenderer'
+import { preloadMapTiles } from '../renderers/mapTiles'
 import { ItemRenderer, preloadItemTexture } from '../renderers/ItemRenderer'
 import {
   PLAYER_ASSET_PATH,
@@ -33,10 +34,12 @@ export class GameScene extends Phaser.Scene {
       this.load.image(PLAYER_TEXTURE_KEY, PLAYER_ASSET_PATH)
     }
 
+    preloadMapTiles(this)
     preloadBombTexture(this)
     preloadExplosionTexture(this)
     preloadEnemyTexture(this)
     preloadItemTexture(this)
+    preloadAudio(this)
   }
 
   create(): void {

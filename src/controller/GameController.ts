@@ -8,7 +8,7 @@ import { createInitialState } from '../core/state';
 import { createEnemyMemory, stepEnemies } from '../bots/driver';
 
 /** Durée d'un tick de jeu par défaut, en millisecondes. */
-const DEFAULT_TICK_MS = 1000;
+export const DEFAULT_TICK_MS = 1000;
 
 export type StateListener = (state: GameState) => void;
 export type GameOverListener = (winnerId: string | null, state: GameState) => void;

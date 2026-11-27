@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { TileType } from '../../../types/Map'
 import { createEnemies, createMapForLevel, createPlayers, SOLO_ENEMY_TYPES } from '../gameSetup'
-import { generateDfsMap } from '../../generation/algorithms/dfs'
-import { createRng } from '../../generation/rng'
+import { generateMap } from '../../generation/generateMap'
 
 describe('gameSetup (adaptateur provisoire Lobby → partie)', () => {
   it('génère réellement le niveau Hard avec le DFS et permet de placer deux joueurs', () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(42)
     try {
       const map = createMapForLevel('volcanic-labyrinth')
-      expect(map).toEqual(generateDfsMap({ width: 15, height: 13, rng: createRng(42) }))
+      expect(map).toEqual(generateMap({ width: 15, height: 13, difficulty: 'dfs', seed: 42 }))
+      expect(map).not.toEqual(generateMap({ width: 15, height: 13, difficulty: 'random', seed: 42 }))
       const players = createPlayers(map, 2)
       expect(players).toHaveLength(2)
       expect(players[0].position).not.toEqual(players[1].position)

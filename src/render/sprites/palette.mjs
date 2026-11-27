@@ -149,3 +149,45 @@ export const UNKNOWN_ENEMY = {
   highlight: '#c8c4d1',
   shine: '#f1eff5',
 }
+
+/** Herbe du sol, de la touffe la plus sombre à la pointe éclairée. */
+export const GRASS = {
+  deep: '#4a7a2b',
+  dark: '#5b8a35',
+  base: '#73a942',
+  light: '#86bd4e',
+  tip: '#9fd062',
+  flower: '#fff3b0',
+  flowerCore: '#ffb23f',
+}
+
+/** Mur indestructible : bloc de pierre bleue, vu de trois quarts. */
+export const STONE_WALL = {
+  topLight: '#a9c6ff',
+  top: '#7aa3f2',
+  topShadow: '#5b84d6',
+  frontLight: '#5582d6',
+  front: '#3b6bc4',
+  frontDark: '#28509b',
+  mortar: '#1b3670',
+}
+
+/** Caisse destructible : bois clair, planches et renfort sombres. */
+export const CRATE = {
+  topLight: '#e8b072',
+  top: '#d0904f',
+  frontLight: '#c98647',
+  front: '#b5733a',
+  frontDark: '#8a5223',
+  brace: '#6e3e18',
+  nail: '#f0dcae',
+}
+
+/** Point d'apparition : plateforme circulaire lumineuse. */
+export const SPAWN_PAD = {
+  rim: '#1d6a85',
+  ring: '#2b8fb0',
+  ringLight: '#58c7e8',
+  core: '#c9f5ff',
+  glow: '#ffffff',
+}
