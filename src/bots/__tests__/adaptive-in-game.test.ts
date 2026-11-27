@@ -1,16 +1,22 @@
 /**
- * Ghost et Tracker adaptatifs en vraie partie — équipe Bots/IA
+ * Ennemis adaptatifs en vraie partie — équipe Bots/IA
  *
  * Le point de la revue de PR #198 : le brain adaptatif est muté à
  * chaque décision, alors que l'entité vit dans `state.enemies`, que le
  * Core traite comme immuable. Ces tests font tourner `stepEnemies` sur
- * plusieurs ticks avec des entités créées par `spawnBot` (elles portent
- * donc un brain) et vérifient :
+ * plusieurs ticks et vérifient :
  *
  *  1. l'état reçu par le pilote n'est PAS muté — le brain vit dans la
- *     mémoire du pilote (`EnemyMemory.adaptiveBrains`), cloné au premier
- *     tick et jamais partagé avec l'entité ;
+ *     mémoire du pilote, jamais dans l'entité ;
  *  2. les ennemis continuent d'approcher le joueur.
+ *
+ * Deux voies sont couvertes :
+ *  - Ghost et Tracker, par le contrat `BotStrategy` (`spawnBot` crée
+ *    l'entité, le brain est cloné dans `EnemyMemory.adaptiveBrains`) ;
+ *  - Bomber, Sprinter, Gardien et Slime, par la voie orchestrée :
+ *    `spawnBot` ne les connaît pas, l'entité est un littéral
+ *    `BotEntity` simple — le brain est créé dans le magasin orchestré
+ *    de la mémoire du pilote au premier tick.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -23,9 +29,52 @@ import type { Position } from '../../../types/Position'
 import { tick } from '../../core/actions'
 import { createInitialState } from '../../core/state'
 import { createEnemyMemory, stepEnemies, type AdaptiveBrain } from '../driver'
+import type { OrchestratedStore, OrchestratedType } from '../deps'
 import { spawnBot } from '../registry'
 
 const TYPES_ADAPTATIFS = ['ghost', 'tracker'] as const
+
+/** Les quatre types pilotés par la voie orchestrée du pilote. */
+const TYPES_ORCHESTRES: readonly OrchestratedType[] = ['bomber', 'sprinter', 'gardien', 'slime']
+
+/**
+ * `spawnBot` ne connaît que Ghost et Tracker : les quatre types
+ * orchestrés n'ont pas de définition dans `BOT_REGISTRY`. Le littéral
+ * `BotEntity` suffit — le pilote crée son état propre (mode, bouclier,
+ * brain) dans la mémoire au premier tick, il ne lit rien d'autre de
+ * l'entité que son identifiant, son type, sa position et sa vie.
+ */
+function ennemiOrchestre(type: string, id: string, position: Position): BotEntity {
+  return {
+    id,
+    type,
+    difficulty: 'Moyen',
+    position,
+    stats: { speed: 1, hp: 1, damage: 1 },
+    abilities: [],
+    alive: true,
+  }
+}
+
+/** Où le pilote garde l'état de chaque type orchestré. */
+const MAGASIN: Record<OrchestratedType, keyof Omit<OrchestratedStore, 'rotations'>> = {
+  bomber: 'bombers',
+  sprinter: 'sprinters',
+  gardien: 'guardians',
+  slime: 'slimes',
+}
+
+/**
+ * Positions de départ : le Slime réagit seulement à moins de 6 cases
+ * (Manhattan) — (2,2) → (6,4) tombe juste à la frontière, sinon il ne
+ * s'agresse jamais dans ces tests. Les autres partent de (1,1) vers
+ * (9,7), comme les tests ci-dessus.
+ */
+function departOrchestre(type: OrchestratedType): { ennemi: Position; joueur: Position } {
+  return type === 'slime'
+    ? { ennemi: { x: 2, y: 2 }, joueur: { x: 6, y: 4 } }
+    : { ennemi: { x: 1, y: 1 }, joueur: { x: 9, y: 7 } }
+}
 
 /** Carte rectangulaire : murs sur le pourtout, sol à l'intérieur. */
 function carte(width: number, height: number): GameMap {
@@ -87,6 +136,57 @@ describe.each(TYPES_ADAPTATIFS)('ennemi adaptatif « %s » en partie', (type) =>
       x: 9,
       y: 7,
     })
+    expect(arrivee, `distance ${depart} -> ${arrivee}`).toBeLessThan(depart)
+  })
+})
+
+describe.each(TYPES_ORCHESTRES)('ennemi orchestré « %s » en partie', (type) => {
+  it('ne mute pas l’état reçu : le brain vit dans la mémoire du pilote', () => {
+    const { ennemi: position, joueur: positionJoueur } = departOrchestre(type)
+    const ennemi = ennemiOrchestre(type, `ennemi-${type}`, position)
+    const state = createInitialState(
+      carte(11, 9),
+      [joueur('humain', positionJoueur.x, positionJoueur.y)],
+      [ennemi],
+    )
+    const avant = JSON.stringify(state)
+
+    const memory = createEnemyMemory()
+    for (let t = 0; t < 6; t += 1) {
+      // Rejouer sur le MÊME état à chaque tick : si le brain était
+      // partagé avec l'état, chaque décision le muterait en cachette.
+      stepEnemies(state, { tick: t, memory })
+    }
+
+    expect(JSON.stringify(state)).toBe(avant)
+
+    // L'entité ne porte pas de brain (BotEntity n'a pas ce champ)…
+    expect((ennemi as { brain?: unknown }).brain).toBeUndefined()
+    // …il est dans le magasin orchestré de la mémoire du pilote, et il
+    // a observé le joueur.
+    expect(
+      memory.orchestrated[MAGASIN[type]].get(`ennemi-${type}`)?.brain.player.samples.length,
+    ).toBeGreaterThan(1)
+  })
+
+  it('se rapproche du joueur sur quelques ticks', () => {
+    const { ennemi: position, joueur: positionJoueur } = departOrchestre(type)
+    const memory = createEnemyMemory()
+    let state = createInitialState(
+      carte(11, 9),
+      [joueur('humain', positionJoueur.x, positionJoueur.y)],
+      [ennemiOrchestre(type, `ennemi-${type}`, position)],
+    )
+    const depart = distance(position, positionJoueur)
+
+    for (let t = 0; t < 12; t += 1) {
+      state = tick(stepEnemies(state, { tick: t, memory }))
+    }
+
+    const arrivee = distance(
+      state.enemies!.find((e) => e.id === `ennemi-${type}`)!.position,
+      positionJoueur,
+    )
     expect(arrivee, `distance ${depart} -> ${arrivee}`).toBeLessThan(depart)
   })
 })
