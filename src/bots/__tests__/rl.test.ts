@@ -568,36 +568,54 @@ describe('mode RL dans le registre', () => {
     expect(arrivee, `distance 18 -> ${arrivee}`).toBeLessThan(18)
   })
 
-  it('traduit l’action « poser une bombe » jusqu’au pilote', () => {
-    // On teste le CHEMIN, pas un choix de la politique : RLAction 'bomb'
-    // -> BotAction { direction: 'none', bomb: true } -> applyEnemyBomb.
+  it('le Bomber RL pose une bombe et tue, sur une vraie carte', () => {
+    // Il ne posait RIEN auparavant, et c'était rationnel : sur une carte
+    // ouverte une croix s'esquive d'un pas perpendiculaire, donc une bombe
+    // ne tuait jamais l'adversaire (mesuré : 0 sur 3 distances). Il
+    // apprenait à ne jamais poser.
     //
-    // Pourquoi pas via la politique : le Bomber RL ne retient 'bomb' que
-    // dans 2 de ses 181 états (retour moyen d'entraînement −78,84 : il
-    // meurt de ses propres bombes, le Core n'implémentant pas l'immunité
-    // du poseur). Le faire poser est un problème de QUALITÉ d'entraînement,
-    // distinct du câblage que ce test verrouille.
-    const faussePolitiqueBombe: BotStrategy = {
-      decide: (_state, monsterId) => ({ monsterId, direction: 'none', bomb: true }),
+    // Trois corrections côté ENTRAÎNEMENT, aucune sur son barème : des
+    // couloirs et culs-de-sac où l'adversaire peut être acculé, un temps de
+    // réaction imparfait pour l'adversaire, et une exploration guidée qui
+    // fuit le danger au lieu de se suicider.
+    const memory = createEnemyMemory()
+    let state = createInitialState(
+      generateMap({ width: 13, height: 11 }),
+      [player(TARGET_ID, 11, 9)],
+      [spawnBot('rl-bomber', 'rl-bomber-1', { x: 1, y: 1 })],
+    )
+    let posees = 0
+
+    for (let t = 0; t < 25; t += 1) {
+      const avant = state.bombs.length
+      state = tick(stepEnemies(state, { tick: t, memory }))
+      if (state.bombs.length > avant) posees += state.bombs.length - avant
+      if (state.status !== 'playing') break
     }
 
-    const memory = createEnemyMemory()
+    expect(posees, 'le Bomber RL doit poser au moins une bombe').toBeGreaterThan(0)
+    expect(state.players[0].alive, 'et finir par toucher le joueur').toBe(false)
+  })
+
+  it('traduit l’action « poser une bombe » jusqu’au pilote', () => {
+    // Le CHEMIN, indépendamment d'un choix de politique : RLAction 'bomb'
+    // -> BotAction { direction: 'none', bomb: true } -> applyEnemyBomb.
+    const faussePolitique: BotStrategy = {
+      decide: (_state, monsterId) => ({ monsterId, direction: 'none', bomb: true }),
+    }
     const state = createInitialState(
       buildTrainingMap(9, 5),
       [player(TARGET_ID, 5, 2)],
       [spawnBot('rl-bomber', 'rl-bomber-1', { x: 2, y: 2 })],
     )
 
-    // Le pilote honore `bomb` quel que soit l'ennemi : on le vérifie en
-    // passant par le registre réel, puis par une stratégie qui pose.
-    const action = faussePolitiqueBombe.decide(toBotGameState(state), 'rl-bomber-1')
+    const action = faussePolitique.decide(toBotGameState(state), 'rl-bomber-1')
     expect(action.bomb).toBe(true)
     expect(action.direction).toBe('none')
 
     const apres = applyEnemyBomb(state, 'rl-bomber-1')
     expect(apres.bombs).toHaveLength(1)
     expect(apres.bombs[0].ownerId).toBe('rl-bomber-1')
-    void memory
   })
 
   it('les clés RL ne collisionnent pas avec le mode normal', () => {

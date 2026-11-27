@@ -23,7 +23,8 @@
 import type { GameState } from '../../../types/GameState'
 import { tick } from '../../core/actions'
 import { applyEnemyBomb, applyEnemyMove, toBotGameState } from '../driver'
-import { encodeObservation } from './observation'
+import { fallbackAction } from './agent'
+import { encodeObservation, isInBlastRange } from './observation'
 import { QTable } from './qtable'
 import { RL_ACTIONS } from './types'
 import type { RLAction, RLPolicy, RLRewardFn } from './types'
@@ -81,6 +82,12 @@ function explorePeriod(episode: number, episodes: number, actionCount: number): 
   return 1 + Math.floor(progress * actionCount * 4)
 }
 
+/** L'agent est-il sous un souffle actif ? */
+function selfInDanger(vue: ReturnType<typeof toBotGameState>, selfId: string): boolean {
+  const self = vue.monsters.find((m) => m.id === selfId)
+  return self !== undefined && self.alive && isInBlastRange(vue, self.position)
+}
+
 export interface TrainResult {
   readonly policy: RLPolicy
   /** Nombre d'états distincts rencontrés. */
@@ -112,11 +119,32 @@ export function trainPolicy(config: TrainConfig): TrainResult {
       const observation = encodeObservation(toBotGameState(state), selfId)
       if (observation === null || state.status !== 'playing') break
 
-      // Tourniquet au début, politique ensuite.
+      // Tourniquet au début, politique ensuite — SAUF en danger.
+      //
+      // Un tourniquet aveugle ne découvre jamais une séquence de plusieurs
+      // pas. Pour le Bomber, c'était disqualifiant : il posait une bombe
+      // tous les six pas sans jamais fuir, mourait dans 100 % des épisodes
+      // d'exploration, et apprenait donc — très rationnellement — à ne
+      // JAMAIS poser. `bomb` ne gagnait plus que dans 2 de ses 181 états.
+      //
+      // On guide donc l'exploration : sous un souffle, l'agent emprunte
+      // l'heuristique de fuite (`fallbackAction`, déjà utilisée en partie
+      // sur un état inconnu) au lieu de tirer une action au hasard. Il vit
+      // ainsi de vraies séquences « poser puis s'échapper », et le
+      // Q-learning peut enfin leur attribuer leur valeur.
+      //
+      // Ce n'est pas de l'aléatoire — AGENT.md le réserve à `createRng`,
+      // toujours pas sur main (PR #114) — mais une politique de
+      // comportement, déterministe et guidée.
+      const vue = toBotGameState(state)
+      const enDanger = selfInDanger(vue, selfId)
       const explore = step % period === 0
-      const action = explore
-        ? actions[exploreCursor++ % actions.length]
-        : (table.greedy(observation, actions) ?? actions[exploreCursor++ % actions.length])
+
+      const action = enDanger
+        ? fallbackAction(vue, selfId, actions)
+        : explore
+          ? actions[exploreCursor++ % actions.length]
+          : (table.greedy(observation, actions) ?? actions[exploreCursor++ % actions.length])
 
       const before = state
       const after = tick(opponents(applyAction(before, selfId, action), selfId))

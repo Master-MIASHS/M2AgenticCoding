@@ -24,7 +24,7 @@ import { TileType } from '../../../types/Map'
 import type { BotEntity } from '../../../types/BotStrategy'
 import type { Player } from '../../../types/Player'
 import type { Position } from '../../../types/Position'
-import { canMoveTo } from '../../core/rules'
+import { canMoveTo, isHitByExplosion } from '../../core/rules'
 import { movePlayer } from '../../core/actions'
 import { generateMap } from '../../generation/generateMap'
 import { createInitialState } from '../../core/state'
@@ -94,6 +94,39 @@ function agentEnnemi(id: string, position: Position, type = 'rl'): BotEntity {
  * Carte 7×5 : l'intérieur fait 5×3, assez grand pour fuir une bombe
  * (fusée de 3 ticks, portée 3) sans être trivial.
  */
+/**
+ * Carte en couloir avec un cul-de-sac, pour le Bomber.
+ *
+ * ⚠️ POURQUOI ELLE EXISTE. Sur une carte ouverte, une bombe ne peut PAS
+ * tuer un adversaire qui bouge : une croix de portée 3 s'esquive par un
+ * seul pas perpendiculaire. Mesuré sur l'adversaire scripté : 0 mort sur
+ * 3 distances, quelle que soit la portée.
+ *
+ * Le Bomber apprenait donc — correctement — que poser ne sert à rien, et
+ * `bomb` ne gagnait plus que dans 2 de ses 181 états. Le problème n'était
+ * pas son barème mais son terrain : la valeur d'un Bomber n'est pas le tir
+ * direct, c'est l'ENCERCLEMENT. Sans couloir ni impasse, cette valeur
+ * n'existe pas.
+ *
+ * Disposition : un couloir horizontal en `y = 3`, fermé à droite, avec une
+ * poche sans issue. Un adversaire poussé au fond n'a plus de pas
+ * perpendiculaire disponible.
+ */
+export function buildCorridorMap(width = 11, height = 7): GameMap {
+  const map = buildTrainingMap(width, height)
+
+  // On mure tout sauf la ligne y = 3, et on laisse une alcôve en (width-3, 2).
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      if (y === 3) continue
+      if (y === 2 && x === width - 3) continue
+      map.tiles[y][x] = TileType.WALL
+    }
+  }
+
+  return map
+}
+
 export function bomberEpisode(index: number): Episode {
   const targets: readonly Position[] = [
     { x: 3, y: 2 },
@@ -124,8 +157,25 @@ export function bomberEpisode(index: number): Episode {
   const target =
     agentAt.x === targetAt.x && agentAt.y === targetAt.y ? { x: 4, y: 2 } : targetAt
 
+  // ⚠️ La taille de la carte décide de la survie du Bomber, et donc de
+  // tout son apprentissage.
+  //
+  // Première version : 7×5, soit un intérieur de 5×3. Une bombe de portée 2
+  // ou 3 y couvre presque tout, et fuir sa propre explosion en 3 ticks de
+  // mèche est impossible. Mesuré : 100 % de morts en exploration. L'agent
+  // en concluait, très rationnellement, qu'il ne faut JAMAIS poser — `bomb`
+  // ne gagnait plus que dans 2 de ses 181 états.
+  //
+  // Un Bomber doit pouvoir survivre à sa propre bombe pour apprendre à
+  // l'utiliser. On lui donne donc de l'espace, et de vraies cartes du jeu
+  // un épisode sur trois comme pour les poursuivants.
   const destructibles = index % 3 === 0 ? [{ x: 2, y: 3 }] : []
-  const map = buildTrainingMap(7, 5, destructibles)
+  const map =
+    index % 3 === 2
+      ? generateMap({ width: 13, height: 11 })
+      : index % 3 === 1
+        ? buildCorridorMap(11, 7)
+        : buildTrainingMap(11, 7, destructibles)
 
   return {
     state: createInitialState(map, [player(TARGET_ID, target)], [agentEnnemi(AGENT_ID, agentAt)]),
@@ -290,6 +340,24 @@ export function scriptedOpponents(state: GameState, selfId: string): GameState {
 
     const position = courant.players.find((p) => p.id === autre.id)?.position
     if (!position) continue
+
+    const sousSouffle = (courant.bombs ?? []).some((bombe) =>
+      isHitByExplosion(
+        courant.map,
+        { id: bombe.id, position: bombe.position, range: bombe.range },
+        position,
+      ),
+    )
+
+    // TEMPS DE RÉACTION. Un adversaire qui esquive parfaitement à chaque
+    // tick est surhumain — et il rendait le Bomber inutile : mesuré, une
+    // bombe ne pouvait JAMAIS le tuer, à aucune distance. L'agent apprenait
+    // donc, très rationnellement, à ne jamais poser.
+    //
+    // Hors danger immédiat, il n'ajuste donc sa position qu'un tick sur
+    // deux. Sous un souffle, il réagit toujours : fuir une explosion est le
+    // réflexe qu'on peut attendre d'un joueur.
+    if (!sousSouffle && (courant.tick ?? 0) % 2 === 1) continue
 
     const distance = manhattan(position, agent.position)
     const options = DIRECTION_OFFSETS.filter(({ dir }) =>
