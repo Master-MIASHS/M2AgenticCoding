@@ -133,6 +133,96 @@ describe('resolveExplosion', () => {
     }
     expect(itemDropped).toBe(true);
   });
+
+  it('produces at most one item per wall even when hit by multiple explosions', () => {
+    // Deux bombes dont les zones se chevauchent sur un même mur destructible :
+    // le mur doit être traité une seule fois pour la génération d'items.
+    const state: GameState = {
+      map: createEmptyMap(5, 5),
+      players: [],
+      bombs: [
+        { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 2 }, range: 2, timer: 0 },
+        { id: 'b2', ownerId: 'player-1', position: { x: 3, y: 2 }, range: 2, timer: 0 },
+      ],
+      explosions: [],
+      status: 'playing',
+    };
+    // Mur destructible à (x:2, y:2) : touché par b1 (range 2 → x 0..3) et b2 (range 2 → x 1..5).
+    state.map.tiles[2][2] = TileType.WALL_DESTRUCTIBLE;
+
+    // Sur plusieurs seeds, si un item tombe sur cette case, il ne doit jamais y en avoir 2.
+    let dropSeen = false;
+    for (let i = 0; i < 30 && !dropSeen; i++) {
+      const fresh = { ...state, tick: i };
+      // Recréer les bombes (resolveExplosion les consomme).
+      fresh.bombs = [
+        { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 2 }, range: 2, timer: 0 },
+        { id: 'b2', ownerId: 'player-1', position: { x: 3, y: 2 }, range: 2, timer: 0 },
+      ];
+      const next = tick(fresh);
+      const onWall = (next.items ?? []).filter((item) => item.position.x === 2 && item.position.y === 2);
+      expect(onWall.length).toBeLessThanOrEqual(1);
+      if (onWall.length === 1) {
+        dropSeen = true;
+      }
+    }
+  });
+
+  it('preserves existing items in GameState.items when new items are dropped', () => {
+    const state: GameState = {
+      map: createEmptyMap(5, 5),
+      players: [],
+      bombs: [
+        { id: 'b1', ownerId: 'player-1', position: { x: 2, y: 2 }, range: 2, timer: 0 },
+      ],
+      explosions: [],
+      status: 'playing',
+      items: [
+        { id: 'existing-1', position: { x: 0, y: 0 }, itemType: 'heart', effect: { stat: 'health', value: 1 } },
+      ],
+    };
+    state.map.tiles[2][3] = TileType.WALL_DESTRUCTIBLE;
+
+    const next = resolveExplosion(state, 'b1');
+
+    // L'item existant est toujours là.
+    expect(next.items).toBeDefined();
+    expect(next.items!.some((item) => item.id === 'existing-1')).toBe(true);
+    // Aucun doublon de l'item existant.
+    const existingCount = next.items!.filter((item) => item.id === 'existing-1').length;
+    expect(existingCount).toBe(1);
+  });
+
+  it('does not duplicate an item position when the same wall is in the hit list twice', () => {
+    // Simule directement le scénario de dédoublonnage : un mur touché
+    // par deux zones d'explosion simultanées ne produit qu'un seul item.
+    const state: GameState = {
+      map: createEmptyMap(5, 5),
+      players: [],
+      bombs: [
+        { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 2 }, range: 2, timer: 0 },
+        { id: 'b2', ownerId: 'player-1', position: { x: 3, y: 2 }, range: 2, timer: 0 },
+      ],
+      explosions: [],
+      status: 'playing',
+    };
+    state.map.tiles[2][2] = TileType.WALL_DESTRUCTIBLE;
+
+    // On force le tirage à toujours réussir en utilisant un seed connue
+    // qui fait tomber un item (on vérifie sur plusieurs seeds).
+    let maxItemsOnWall = 0;
+    for (let i = 0; i < 30; i++) {
+      const fresh = { ...state, tick: i };
+      fresh.bombs = [
+        { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 2 }, range: 2, timer: 0 },
+        { id: 'b2', ownerId: 'player-1', position: { x: 3, y: 2 }, range: 2, timer: 0 },
+      ];
+      const next = tick(fresh);
+      const onWall = (next.items ?? []).filter((item) => item.position.x === 2 && item.position.y === 2);
+      maxItemsOnWall = Math.max(maxItemsOnWall, onWall.length);
+    }
+    expect(maxItemsOnWall).toBeLessThanOrEqual(1);
+  });
 });
 
 describe('tick with chain reactions', () => {

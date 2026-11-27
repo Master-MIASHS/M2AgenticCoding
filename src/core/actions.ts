@@ -150,7 +150,13 @@ function detonate(state: GameState, triggeredIds: string[]): GameState {
   // déterministe (même partie → mêmes drops).
   const rng = createRng((state.tick ?? 0) + 1);
   const droppedItems: Item[] = [];
+  const seenWalls = new Set<string>();
   for (const position of destructibleHit) {
+    const key = `${position.x},${position.y}`;
+    if (seenWalls.has(key)) {
+      continue;
+    }
+    seenWalls.add(key);
     if (state.map.tiles[position.y]?.[position.x] === TileType.WALL_DESTRUCTIBLE) {
       const item = maybeDropItem(crypto.randomUUID(), position, rng);
       if (item) {
