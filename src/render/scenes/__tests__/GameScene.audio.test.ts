@@ -48,6 +48,10 @@ vi.mock('../../renderers/BombRenderer', () => ({
   BombRenderer: fakes.fakeRenderer(),
   preloadBombTexture: vi.fn(),
 }))
+vi.mock('../../renderers/EnemyRenderer', () => ({
+  EnemyRenderer: fakes.fakeRenderer(),
+  preloadEnemyTexture: vi.fn(),
+}))
 vi.mock('../../renderers/ExplosionRenderer', () => ({
   ExplosionRenderer: fakes.fakeRenderer(),
   preloadExplosionTexture: vi.fn(),
