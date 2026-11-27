@@ -1,8 +1,26 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { TileType } from '../../../types/Map'
-import { createMapForLevel, createPlayers } from '../gameSetup'
+import { createEnemies, createMapForLevel, createPlayers, SOLO_ENEMY_TYPES } from '../gameSetup'
+import { generateDfsMap } from '../../generation/algorithms/dfs'
+import { createRng } from '../../generation/rng'
 
 describe('gameSetup (adaptateur provisoire Lobby → partie)', () => {
+  it('génère réellement le niveau Hard avec le DFS et permet de placer deux joueurs', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(42)
+    try {
+      const map = createMapForLevel('volcanic-labyrinth')
+      expect(map).toEqual(generateDfsMap({ width: 15, height: 13, rng: createRng(42) }))
+      const players = createPlayers(map, 2)
+      expect(players).toHaveLength(2)
+      expect(players[0].position).not.toEqual(players[1].position)
+      for (const player of players) {
+        expect(map.tiles[player.position.y][player.position.x]).toBe(TileType.SPAWN)
+      }
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('donne une taille de carte par niveau, et une taille par défaut sinon', () => {
     expect(createMapForLevel('training-ground')).toMatchObject({ width: 11, height: 9 })
     expect(createMapForLevel('volcanic-labyrinth')).toMatchObject({ width: 15, height: 13 })
@@ -27,4 +45,32 @@ describe('gameSetup (adaptateur provisoire Lobby → partie)', () => {
     p1.position.x = 99
     expect(map.spawnPoints[0].x).not.toBe(99)
   })
+
+  it('en solo, place Ghost et Tracker sur des spawns libres, distincts du joueur', () => {
+    const map = createMapForLevel('training-ground')
+    const [player] = createPlayers(map, 1)
+    const enemies = createEnemies(map, 1)
+
+    expect(enemies.map((e) => e.type)).toEqual([...SOLO_ENEMY_TYPES])
+    expect(new Set(enemies.map((e) => e.id)).size).toBe(enemies.length)
+    for (const enemy of enemies) {
+      expect(enemy.alive).toBe(true)
+      expect(map.tiles[enemy.position.y][enemy.position.x]).toBe(TileType.SPAWN)
+      expect(enemy.position).not.toEqual(player.position)
+    }
+  })
+
+  it('à deux joueurs, pas d’ennemis : la partie reste un duel', () => {
+    expect(createEnemies(createMapForLevel('training-ground'), 2)).toEqual([])
+  })
+
+  it('ne place pas plus d’ennemis qu’il n’y a de spawns libres, sans partager les positions', () => {
+    const map = createMapForLevel('training-ground')
+    map.spawnPoints = map.spawnPoints.slice(0, 2)
+    const enemies = createEnemies(map, 1)
+    expect(enemies).toHaveLength(1)
+    enemies[0].position.x = 99
+    expect(map.spawnPoints[1].x).not.toBe(99)
+  })
 })
+

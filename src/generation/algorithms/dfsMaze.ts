@@ -87,7 +87,7 @@ export function generateDfsMaze(
     }
 
     // Choisit un voisin aléatoirement.
-    const idx = rng.nextInt(neighbors.length);
+    const idx = Math.floor(rng() * neighbors.length);
     const { nx, ny, dx, dy } = neighbors[idx];
 
     // Creuse le mur entre (cx, cy) et (nx, ny).
