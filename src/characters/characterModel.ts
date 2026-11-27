@@ -11,7 +11,8 @@ export interface Character extends Player {
   health: number;
   maxHealth: number;
   shield?: number;
-  abilities?: Record<string, boolean>;
+  // `abilities` et `abilityTimers` sont hérités de `Player` (le Core doit
+  // pouvoir les lire sur n'importe quel joueur, pas seulement un Character).
 }
 
 /**
@@ -57,9 +58,14 @@ function asNumber(effect: Effect): number {
  * `shield`, `health`) s'ajoutent à la valeur courante ; `health` reste borné
  * entre 0 et `maxHealth` (à 0 PV le personnage meurt, comme avec `applyDamage`),
  * les autres stats ne descendent pas sous 0.
- * `ability` débloque la capacité nommée par `effect.value` (ex. `'canKickBombs'`).
- * `duration` n'est pas géré ici : l'expiration des effets temporaires est à la
- * charge de l'appelant. Retourne le personnage inchangé s'il est mort.
+ * `ability` débloque la capacité nommée par `effect.value` (ex. `'canKickBombs'`) ;
+ * si `duration` est un nombre fini > 0, la capacité est temporaire :
+ * `abilityTimers` est posé (rafraîchi) à cette valeur, et c'est `tick()`
+ * (Core) qui le décrémentera et expirera la capacité à 0. Sans `duration`
+ * (ou avec une durée invalide), la capacité est permanente : aucun timer.
+ * Pour les autres stats, `duration` n'est pas géré ici : l'expiration des
+ * effets temporaires est à la charge de l'appelant.
+ * Retourne le personnage inchangé s'il est mort.
  */
 export function applyEffect(character: Character, effect: Effect): Character {
   if (!character.alive) {
@@ -83,7 +89,20 @@ export function applyEffect(character: Character, effect: Effect): Character {
       if (typeof effect.value !== 'string') {
         throw new Error(`applyEffect: valeur invalide pour "ability" (${String(effect.value)})`);
       }
-      return { ...character, abilities: { ...character.abilities, [effect.value]: true } };
+      const abilities = { ...character.abilities, [effect.value]: true };
+      // Capacité permanente (pas de durée valide) : pas de timer.
+      if (
+        typeof effect.duration !== 'number' ||
+        !Number.isFinite(effect.duration) ||
+        effect.duration <= 0
+      ) {
+        return { ...character, abilities };
+      }
+      // Capacité temporaire : le timer est posé, et rafraîchi à chaque
+      // re-application (re-ramassage du boost, discussion #6). `tick()`
+      // (Core) le décrémentera et expirera la capacité à 0.
+      const abilityTimers = { ...character.abilityTimers, [effect.value]: effect.duration };
+      return { ...character, abilities, abilityTimers };
     }
   }
 }
