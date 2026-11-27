@@ -112,6 +112,60 @@ function agentEnnemi(id: string, position: Position, type = 'rl'): BotEntity {
  * poche sans issue. Un adversaire poussé au fond n'a plus de pas
  * perpendiculaire disponible.
  */
+/**
+ * Une VRAIE carte du jeu, mais reproductible.
+ *
+ * ⚠️ `generateMap` tire sa graine de `Date.now()` quand on ne lui en
+ * donne pas : appelé sans graine, il rendrait chaque entraînement
+ * différent du précédent, et le test qui recompare les six politiques
+ * aux fichiers committés n'aurait plus aucun sens. On passe donc
+ * toujours une graine, dérivée du numéro d'épisode — assez de variété
+ * pour apprendre, aucune part de hasard.
+ *
+ * `difficulty` est obligatoire depuis le branchement du vrai générateur,
+ * et `'random'` est la seule valeur câblée à ce jour.
+ */
+export function vraieCarte(width: number, height: number, seed: number): GameMap {
+  return generateMap({ width, height, difficulty: 'random', seed })
+}
+
+/**
+ * Salle ouverte : une pièce vide, deux murs cassables, quatre spawns.
+ *
+ * ⚠️ C'est la carte dont dépend tout l'apprentissage du Bomber, et ce
+ * n'est pas une préférence esthétique : c'est une mesure.
+ *
+ * Elle reproduit ce que `generateMap` rendait avant d'être branché sur
+ * le vrai générateur (#262). En la remplaçant par une carte générée —
+ * de n'importe quelle taille, avec n'importe quelle graine — le Bomber
+ * cesse complètement de poser : 0 bombe sur 20 cartes, contre une pose
+ * suivie d'une mort du joueur avec celle-ci. Essayé aussi avec des
+ * salles nues de même taille et avec deux fois plus de couloirs : même
+ * résultat, zéro pose.
+ *
+ * La raison est celle déjà mesurée plus haut : un Bomber doit pouvoir
+ * SURVIVRE à sa propre bombe pour apprendre qu'elle sert à quelque
+ * chose. Une carte générée est trop encombrée pour ça, et l'agent
+ * réapprend — rationnellement — à ne jamais poser.
+ *
+ * Les quatre poursuivants, eux, n'ont pas ce problème : ils profitent
+ * des vraies cartes (voir `vraieCarte`).
+ */
+export function salleOuverte(width: number, height: number): GameMap {
+  const map = buildTrainingMap(width, height, [
+    { x: Math.floor(width * 0.4), y: 2 },
+    { x: Math.floor(width * 0.6), y: height - 4 },
+  ])
+  const spawns = [
+    { x: 1, y: 1 },
+    { x: width - 2, y: 1 },
+    { x: 1, y: height - 2 },
+    { x: width - 2, y: height - 2 },
+  ]
+  for (const s of spawns) map.tiles[s.y][s.x] = TileType.SPAWN
+  return { ...map, spawnPoints: spawns }
+}
+
 export function buildCorridorMap(width = 11, height = 7): GameMap {
   const map = buildTrainingMap(width, height)
 
@@ -172,7 +226,7 @@ export function bomberEpisode(index: number): Episode {
   const destructibles = index % 3 === 0 ? [{ x: 2, y: 3 }] : []
   const map =
     index % 3 === 2
-      ? generateMap({ width: 13, height: 11 })
+      ? salleOuverte(13, 11)
       : index % 3 === 1
         ? buildCorridorMap(11, 7)
         : buildTrainingMap(11, 7, destructibles)
@@ -230,7 +284,7 @@ export function pursuitEpisode(index: number): Episode {
     agentAt.x === targetAt.x && agentAt.y === targetAt.y ? { x: 4, y: 2 } : targetAt
 
   // Un épisode sur trois se joue sur une VRAIE carte du jeu, produite par
-  // `generateMap` (déterministe, donc l'entraînement reste reproductible).
+  // `generateMap` à graine fixe (voir `vraieCarte`).
   // Les agents ne voyaient auparavant que des cartes jouets 7×5 et 9×5, ce
   // qui explique qu'ils retombaient sur le repli heuristique dès qu'on les
   // mettait dans une partie réelle.
@@ -240,7 +294,11 @@ export function pursuitEpisode(index: number): Episode {
   ]
   const map =
     index % 3 === 2
-      ? generateMap(taillesReelles[index % taillesReelles.length])
+      ? vraieCarte(
+          taillesReelles[index % taillesReelles.length].width,
+          taillesReelles[index % taillesReelles.length].height,
+          index,
+        )
       : buildTrainingMap(9, 5, index % 4 === 0 ? [{ x: 4, y: 1 }, { x: 4, y: 3 }] : [])
 
   const state = createInitialState(map, [player(TARGET_ID, target)], [agentEnnemi(AGENT_ID, agentAt)])

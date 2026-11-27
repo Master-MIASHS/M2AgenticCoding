@@ -24,10 +24,10 @@ import {
   bomberEpisode,
   buildTrainingMap,
   pursuitEpisode,
+  vraieCarte,
 } from '../rl/scenarios'
 import { MAX_TICKS, TRAINING_PLAN } from '../rl/trainingPlan'
 import { applyEnemyBomb, createEnemyMemory, stepEnemies, toBotGameState } from '../driver'
-import { generateMap } from '../../generation/generateMap'
 import { BOT_REGISTRY, spawnBot } from '../registry'
 import {
   RL_STRATEGIES,
@@ -576,7 +576,7 @@ describe('mode RL dans le registre', () => {
   it.each(rlRegistryKeys())('%s bouge en partie via stepEnemies', (cle) => {
     // C'est l'aboutissement : plus besoin d'un chemin séparé pour le mode
     // RL, il passe par le même pilote que le mode normal.
-    const map = generateMap({ width: 13, height: 11 })
+    const map = vraieCarte(13, 11, 7)
     const memory = createEnemyMemory()
     let state = createInitialState(
       map,
@@ -607,7 +607,7 @@ describe('mode RL dans le registre', () => {
     // fuit le danger au lieu de se suicider.
     const memory = createEnemyMemory()
     let state = createInitialState(
-      generateMap({ width: 13, height: 11 }),
+      vraieCarte(13, 11, 7),
       [player(TARGET_ID, 11, 9)],
       [spawnBot('rl-bomber', 'rl-bomber-1', { x: 1, y: 1 })],
     )

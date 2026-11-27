@@ -7,9 +7,8 @@
  *
  * Entraîné sur la vue du contrat partagé, avec :
  *  - un adversaire scripté MOBILE, au temps de réaction imparfait ;
- *  - des couloirs et culs-de-sac en plus des cartes ouvertes, sans
- *    quoi une bombe ne peut tuer personne (une croix s'esquive
- *    d'un pas perpendiculaire) ;
+ *  - de VRAIES cartes du jeu (`generateMap`, graine fixe) en plus des
+ *    cartes jouets, des couloirs et des culs-de-sac ;
  *  - une exploration GUIDÉE : sous un souffle, l'agent emprunte
  *    l'heuristique de fuite au lieu d'un tourniquet aveugle.
  *
@@ -25,7 +24,7 @@ export const RL_GARDIEN_POLICY: RLPolicy = {
   bot: "rl-gardien",
   seed: 20261116,
   episodes: 2500,
-  actions: ["up", "right", "down", "left", "wait"],
+  actions: ["up","right","down","left","wait"],
   q: {
     "1|-1,-1|1|10|0|0|3": [-1.247895, -1.3708690114753508, 0, 10.340996125820139, -0.44999999999999996],
     "1|-1,-1|1|11|0|0|2": [0, 0, 0, 38.32384038304389, 0],

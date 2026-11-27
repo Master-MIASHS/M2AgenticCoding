@@ -7,9 +7,8 @@
  *
  * Entraîné sur la vue du contrat partagé, avec :
  *  - un adversaire scripté MOBILE, au temps de réaction imparfait ;
- *  - des couloirs et culs-de-sac en plus des cartes ouvertes, sans
- *    quoi une bombe ne peut tuer personne (une croix s'esquive
- *    d'un pas perpendiculaire) ;
+ *  - de VRAIES cartes du jeu (`generateMap`, graine fixe) en plus des
+ *    cartes jouets, des couloirs et des culs-de-sac ;
  *  - une exploration GUIDÉE : sous un souffle, l'agent emprunte
  *    l'heuristique de fuite au lieu d'un tourniquet aveugle.
  *
@@ -25,7 +24,7 @@ export const RL_BOMBER_POLICY: RLPolicy = {
   bot: "rl-bomber",
   seed: 20261116,
   episodes: 4000,
-  actions: ["up", "right", "down", "left", "bomb", "wait"],
+  actions: ["up","right","down","left","bomb","wait"],
   q: {
     "1|-1,-1|1|10|0|0|1": [42.88532553235549, 45.9727179662434, 53.18968530825104, 85.71504208918682, -10.997892606454814, 49.27179360383222],
     "1|-1,-1|1|10|0|0|2": [0, 0, 0, 2.9999999997188427, 0, 0],
