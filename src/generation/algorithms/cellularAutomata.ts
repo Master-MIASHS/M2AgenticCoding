@@ -7,6 +7,7 @@ import {
   scatterDestructibleWalls,
   setTile,
 } from '../grid';
+import { cellKey } from '../maze';
 import { createRng, type Rng } from '../rng';
 
 export interface CellularAutomataOptions {
@@ -59,10 +60,6 @@ function smooth(tiles: Tile[][]): Tile[][] {
   return smoothed;
 }
 
-function key({ x, y }: Position): string {
-  return `${x},${y}`;
-}
-
 function largestFloorRegion(tiles: Tile[][]): Position[] {
   const visited = new Set<string>();
   let largest: Position[] = [];
@@ -70,13 +67,13 @@ function largestFloorRegion(tiles: Tile[][]): Position[] {
   for (let y = 1; y < tiles.length - 1; y++) {
     for (let x = 1; x < tiles[y].length - 1; x++) {
       const start = { x, y };
-      if (tiles[y][x] !== TileType.FLOOR || visited.has(key(start))) {
+      if (tiles[y][x] !== TileType.FLOOR || visited.has(cellKey(start))) {
         continue;
       }
 
       const region: Position[] = [];
       const queue: Position[] = [start];
-      visited.add(key(start));
+      visited.add(cellKey(start));
 
       for (let index = 0; index < queue.length; index++) {
         const current = queue[index];
@@ -84,8 +81,8 @@ function largestFloorRegion(tiles: Tile[][]): Position[] {
 
         for (const direction of CARDINAL_DIRECTIONS) {
           const next = { x: current.x + direction.x, y: current.y + direction.y };
-          if (tiles[next.y]?.[next.x] === TileType.FLOOR && !visited.has(key(next))) {
-            visited.add(key(next));
+          if (tiles[next.y]?.[next.x] === TileType.FLOOR && !visited.has(cellKey(next))) {
+            visited.add(cellKey(next));
             queue.push(next);
           }
         }
