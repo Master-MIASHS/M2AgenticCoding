@@ -19,7 +19,7 @@ export const WIDTH = 11;
 export const HEIGHT = 9;
 
 export function createPreviewState(): GameState {
-  return { ...createInitialState(generateMap({ width: WIDTH, height: HEIGHT }), []), items: [] };
+  return { ...createInitialState(generateMap({ width: WIDTH, height: HEIGHT, difficulty: 'random' }), []), items: [] };
 }
 
 /** Case de la carte sous un clic, ou `undefined` si le clic est en dehors. */
