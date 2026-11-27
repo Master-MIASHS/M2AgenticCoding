@@ -73,6 +73,7 @@ vi.mock('phaser', () => ({
 vi.mock('../../render/scenes/GameScene', () => ({ GameScene: phaser.FakeScene }))
 
 const { default: BomberGame } = await import('../BomberGame.svelte')
+const { spawnBot } = await import('../../bots/registry')
 const { sound, setVolume, toggleMuted } = await import('../soundSettings.svelte')
 
 const map: GameMap = {
@@ -154,6 +155,22 @@ describe('BomberGame', () => {
 
     lastGame().boot({ createdBeforeReady: true })
     expect(scene.setGameState).toHaveBeenCalledTimes(1)
+  })
+
+  it('transmet les ennemis au GameController : ils sont dans l’état envoyé à la scène', () => {
+    const ghost = spawnBot('ghost', 'g1', { x: 2, y: 0 })
+    render(BomberGame, { props: { map, players: makePlayers(), enemies: [ghost] } })
+    lastGame().boot()
+
+    const firstState = lastScene().setGameState.mock.calls[0][0]
+    expect(firstState.enemies.map((e: { id: string }) => e.id)).toEqual(['g1'])
+  })
+
+  it('sans ennemis passés, l’état n’en contient aucun', () => {
+    render(BomberGame, { props: { map, players: makePlayers() } })
+    lastGame().boot()
+
+    expect(lastScene().setGameState.mock.calls[0][0].enemies).toEqual([])
   })
 
   it('affiche les joueurs dans le HUD depuis le GameState', () => {

@@ -1,5 +1,5 @@
 /**
- * Génère les effets sonores du rendu dans public/assets/.
+ * Génère les effets sonores et la musique du rendu dans public/assets/.
  *
  *   node src/render/sounds/generate-sounds.mjs
  *
@@ -208,6 +208,120 @@ function playerDeath() {
   return samples
 }
 
+const MUSIC_PEAK = 0.5
+const MUSIC_BPM = 150
+/** Durée d'une double croche : 0,1 s à 150 BPM, soit 2205 échantillons tout ronds. */
+const STEP = 60 / MUSIC_BPM / 4
+const STEPS_PER_BAR = 16
+
+/** Accords des 12 mesures (do majeur) ; la boucle finit sur sol pour retomber sur do. */
+const MUSIC_CHORDS = ['C', 'G', 'Am', 'F', 'C', 'G', 'F', 'G', 'Am', 'F', 'C', 'G']
+const BASS_ROOTS = { C: 48, G: 43, Am: 45, F: 41 }
+
+/** Mélodie : [note MIDI ou null pour un silence, durée en doubles croches], 16 par mesure. */
+const MELODY = [
+  [76, 2], [79, 2], [84, 4], [79, 2], [76, 2], [79, 4],
+  [74, 2], [79, 2], [83, 4], [81, 2], [79, 2], [74, 4],
+  [72, 2], [76, 2], [81, 4], [79, 2], [76, 2], [72, 2], [76, 2],
+  [77, 4], [81, 2], [79, 2], [77, 2], [76, 2], [74, 4],
+  [76, 2], [79, 2], [84, 4], [86, 2], [84, 2], [79, 4],
+  [83, 2], [81, 2], [79, 4], [74, 2], [79, 2], [83, 4],
+  [81, 2], [84, 2], [81, 2], [77, 2], [79, 2], [81, 2], [79, 4],
+  [74, 2], [76, 2], [77, 2], [79, 2], [83, 4], [null, 4],
+  [81, 4], [76, 2], [81, 2], [84, 4], [83, 2], [81, 2],
+  [81, 2], [79, 2], [77, 4], [72, 2], [77, 2], [81, 4],
+  [79, 2], [76, 2], [72, 4], [76, 2], [79, 2], [84, 4],
+  [83, 4], [81, 2], [79, 2], [74, 4], [null, 4],
+]
+
+const midiToFrequency = (note) => 440 * 2 ** ((note - 69) / 12)
+
+/** Carré à bande limitée : harmoniques impaires en 1/k, coupées à `ceiling` Hz (son doux). */
+function square(phase, frequency, ceiling = 5000) {
+  let sum = 0
+  for (let k = 1; k * frequency < ceiling; k += 2) sum += Math.sin(k * phase) / k
+  return sum
+}
+
+/** Triangle à bande limitée : harmoniques impaires en 1/k², de signe alterné. */
+function triangle(phase, frequency, ceiling = 3000) {
+  let sum = 0
+  for (let k = 1, sign = 1; k * frequency < ceiling; k += 2, sign = -sign) {
+    sum += (sign * Math.sin(k * phase)) / (k * k)
+  }
+  return sum
+}
+
+/**
+ * Ajoute une note à `samples`. Chaque note monte en 5 ms et s'éteint en 15 ms avant la fin
+ * de sa durée : aucune ne déborde sur la suivante, ni sur la jonction de la boucle.
+ */
+function addNote(samples, { start, seconds, frequency, wave, gain, decay = 0 }) {
+  const offset = Math.round(start * SAMPLE_RATE)
+  const length = Math.round(seconds * SAMPLE_RATE)
+  const attack = 0.005
+  const release = 0.015
+  for (let i = 0; i < length; i += 1) {
+    const t = i / SAMPLE_RATE
+    const envelope = Math.min(1, t / attack, (seconds - t) / release) * Math.exp(-t * decay)
+    samples[offset + i] += gain * envelope * wave(TAU * frequency * t, frequency)
+  }
+}
+
+/** Ajoute une frappe de batterie précalculée (`hit`) à partir de `start` secondes. */
+function addHit(samples, hit, start, gain) {
+  const offset = Math.round(start * SAMPLE_RATE)
+  for (let i = 0; i < hit.length; i += 1) samples[offset + i] += gain * hit[i]
+}
+
+function drumKit() {
+  const kickPitch = glide(180, 50, 0.08)
+  const kickPhase = oscillator((t) => kickPitch(Math.min(t, 0.08)))
+  const kick = synth(0.12, (t) => Math.sin(kickPhase(t)) * Math.exp(-t * 30))
+  const snareNoise = inharmonicNoise({ count: 40, lowest: 800, highest: 5000, decay: [25, 40], offset: 3 })
+  const snare = synth(0.12, (t) => snareNoise(t) * Math.exp(-t * 30))
+  const hatNoise = inharmonicNoise({ count: 30, lowest: 5000, highest: 10000, decay: [80, 80], offset: 11 })
+  const hat = synth(0.04, (t) => hatNoise(t))
+  // Le bruit démarre sur une valeur non nulle et les frappes sont coupées net à la fin :
+  // une montée de 1 ms et un fondu de 5 ms évitent les clics.
+  const attack = Math.round(0.001 * SAMPLE_RATE)
+  const fade = Math.round(FADE_SECONDS * SAMPLE_RATE)
+  for (const hit of [kick, snare, hat]) {
+    for (let i = 0; i < attack; i += 1) hit[i] *= i / attack
+    for (let i = 0; i < fade; i += 1) hit[hit.length - 1 - i] *= i / fade
+  }
+  return { kick, snare, hat }
+}
+
+function musicTheme() {
+  const bars = MUSIC_CHORDS.length
+  const samples = new Float64Array(Math.round(bars * STEPS_PER_BAR * STEP * SAMPLE_RATE))
+
+  let step = 0
+  for (const [note, steps] of MELODY) {
+    if (note !== null) {
+      const frequency = midiToFrequency(note)
+      addNote(samples, { start: step * STEP, seconds: steps * STEP * 0.9, frequency, wave: square, gain: 0.3, decay: 1.5 })
+    }
+    step += steps
+  }
+  if (step !== bars * STEPS_PER_BAR) throw new Error(`mélodie de ${step} doubles croches au lieu de ${bars * STEPS_PER_BAR}`)
+
+  const { kick, snare, hat } = drumKit()
+  MUSIC_CHORDS.forEach((chord, bar) => {
+    const barStart = bar * STEPS_PER_BAR * STEP
+    // Basse en croches, alternant fondamentale et octave.
+    for (let eighth = 0; eighth < 8; eighth += 1) {
+      const frequency = midiToFrequency(BASS_ROOTS[chord] + (eighth % 2) * 12)
+      addNote(samples, { start: barStart + eighth * 2 * STEP, seconds: 2 * STEP * 0.8, frequency, wave: triangle, gain: 0.45 })
+    }
+    for (const beat of [0, 8]) addHit(samples, kick, barStart + beat * STEP, 0.5)
+    for (const beat of [4, 12]) addHit(samples, snare, barStart + beat * STEP, 0.35)
+    for (const beat of [2, 6, 10, 14]) addHit(samples, hat, barStart + beat * STEP, 0.12)
+  })
+  return samples
+}
+
 /** Adoucit début et fin pour éviter les clics, puis ramène la crête à `peak`. */
 function master(samples, peak = PEAK) {
   const fade = Math.round(FADE_SECONDS * SAMPLE_RATE)
@@ -244,6 +358,7 @@ const SOUNDS = [
   { file: 'sfx-bomb-placed.wav', synthesize: bombPlaced },
   { file: 'sfx-explosion.wav', synthesize: explosion, peak: EXPLOSION_PEAK },
   { file: 'sfx-player-death.wav', synthesize: playerDeath, peak: DEATH_PEAK },
+  { file: 'music-theme.wav', synthesize: musicTheme, peak: MUSIC_PEAK },
 ]
 
 for (const { file, synthesize, peak } of SOUNDS) {

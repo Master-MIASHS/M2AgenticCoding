@@ -4,6 +4,10 @@ declare module 'node:fs' {
   interface FileBytes {
     subarray(start?: number, end?: number): FileBytes;
     toString(encoding: 'ascii', start?: number, end?: number): string;
+    readonly length: number;
+    readUInt16LE(offset: number): number;
+    readUInt32LE(offset: number): number;
+    readInt16LE(offset: number): number;
   }
   export function existsSync(path: string): boolean;
   export function readFileSync(path: string): FileBytes;

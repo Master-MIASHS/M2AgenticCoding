@@ -8,15 +8,28 @@ await vi.hoisted(async () => {
   installMemoryStorage()
 })
 
-const { default: App } = await import('../App.svelte')
+const { default: App, GAME_OVER_DELAY_MS } = await import('../App.svelte')
 const { clearHistory, history } = await import('../historyStore.svelte')
 
 vi.mock('../BomberGame.svelte', async () => ({
   default: (await import('./stubs/BomberGameStub.svelte')).default,
 }))
 
-beforeEach(() => clearHistory())
-afterEach(cleanup)
+// setTimeout simulé : l'écran de fin n'arrive qu'après GAME_OVER_DELAY_MS.
+beforeEach(() => {
+  clearHistory()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+/** Termine la partie (doublure de BomberGame) puis laisse passer le délai avant l'écran de fin. */
+async function endGameWith(name: RegExp) {
+  await fireEvent.click(screen.getByRole('button', { name }))
+  await vi.advanceTimersByTimeAsync(GAME_OVER_DELAY_MS)
+}
 
 describe('App — machine à états d’écran', () => {
   it('démarre sur l’accueil', () => {
@@ -46,7 +59,7 @@ describe('App — machine à états d’écran', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
     if (twoPlayers) await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
-    await fireEvent.click(screen.getByRole('button', { name: endButton }))
+    await endGameWith(endButton)
   }
 
   it('partie → écran de victoire avec le gagnant', async () => {
@@ -71,7 +84,7 @@ describe('App — machine à états d’écran', () => {
   it('enregistre chaque partie terminée et l’affiche dans l’historique de l’écran de fin', async () => {
     await playUntilGameOver(/victoire de p1/, { twoPlayers: true })
     await fireEvent.click(screen.getByRole('button', { name: 'Rejouer' }))
-    await fireEvent.click(screen.getByRole('button', { name: /égalité/ }))
+    await endGameWith(/égalité/)
 
     expect(screen.getByRole('heading', { name: 'Historique' })).toBeTruthy()
     expect(screen.getByText(/2 parties/)).toBeTruthy()
@@ -80,26 +93,47 @@ describe('App — machine à états d’écran', () => {
   })
 
   it('enregistre la durée réelle de la partie, chronomètre relancé par « Rejouer »', async () => {
-    // Seule l'horloge est simulée : les événements du DOM restent asynchrones.
-    vi.useFakeTimers({ toFake: ['Date'] })
-    try {
+    {
       vi.setSystemTime(new Date('2026-11-23T18:00:00Z'))
       render(App)
       await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
       await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
 
       vi.setSystemTime(new Date('2026-11-23T18:01:30Z'))
-      await fireEvent.click(screen.getByRole('button', { name: /victoire de p1/ }))
+      await endGameWith(/victoire de p1/)
       expect(history[0].durationMs).toBe(90_000)
       expect(history[0].endedAt).toBe('2026-11-23T18:01:30.000Z')
 
       await fireEvent.click(screen.getByRole('button', { name: 'Rejouer' }))
-      vi.setSystemTime(new Date('2026-11-23T18:01:50Z'))
-      await fireEvent.click(screen.getByRole('button', { name: /victoire de p1/ }))
+      vi.setSystemTime(Date.now() + 20_000)
+      await endGameWith(/victoire de p1/)
       expect(history[0].durationMs).toBe(20_000)
-    } finally {
-      vi.useRealTimers()
     }
+  })
+
+  it('laisse voir la fin de la partie un instant avant l’écran de fin', async () => {
+    render(App)
+    await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    await fireEvent.click(screen.getByRole('button', { name: /victoire de p1/ }))
+
+    await vi.advanceTimersByTimeAsync(GAME_OVER_DELAY_MS - 1)
+    expect(screen.getByRole('heading', { name: 'Partie en cours' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Victoire !' })).toBeNull()
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(screen.getByRole('heading', { name: 'Victoire !' })).toBeTruthy()
+  })
+
+  it('« Quitter la partie » pendant ce délai annule l’écran de fin', async () => {
+    render(App)
+    await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    await fireEvent.click(screen.getByRole('button', { name: /victoire de p1/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Quitter la partie' }))
+    await vi.advanceTimersByTimeAsync(GAME_OVER_DELAY_MS * 2)
+
+    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeTruthy()
   })
 
   it('« Rejouer » relance une partie avec la même configuration', async () => {
@@ -108,7 +142,7 @@ describe('App — machine à états d’écran', () => {
     await fireEvent.click(screen.getByRole('radio', { name: /Usine abandonnée/ }))
     await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
-    await fireEvent.click(screen.getByRole('button', { name: /égalité/ }))
+    await endGameWith(/égalité/)
     await fireEvent.click(screen.getByRole('button', { name: 'Rejouer' }))
 
     expect(screen.getByRole('heading', { name: 'Partie en cours' })).toBeTruthy()
@@ -123,7 +157,7 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByRole('heading', { name: 'Lobby' })).toBeTruthy()
 
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
-    await fireEvent.click(screen.getByRole('button', { name: /victoire de p1/ }))
+    await endGameWith(/victoire de p1/)
     await fireEvent.click(screen.getByRole('button', { name: 'Accueil' }))
     expect(screen.getByRole('heading', { name: 'BOOM!' })).toBeTruthy()
   })
@@ -138,6 +172,18 @@ describe('App — machine à états d’écran', () => {
 
     expect(screen.getByTestId('map-size').textContent).toBe('13x11')
     expect(screen.getByTestId('players').textContent).toBe('p1@1,1 p2@11,1')
+  })
+
+  it('en solo, la partie démarre avec Ghost et Tracker ; à deux, sans ennemis', async () => {
+    render(App)
+    await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    expect(screen.getByTestId('enemies').textContent).toBe('ghost@9,1 tracker@1,7')
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Quitter la partie' }))
+    await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    expect(screen.getByTestId('enemies').textContent).toBe('')
   })
 
   it('« Quitter la partie » ramène au lobby', async () => {
