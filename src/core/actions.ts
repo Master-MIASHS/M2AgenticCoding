@@ -51,9 +51,11 @@ export function movePlayer(state: GameState, playerId: string, direction: Direct
 /**
  * Pose une bombe sur la case du joueur (si cette case n'a pas déjà
  * une bombe et si la limite de bombes simultanées n'est pas atteinte).
- * Portée, mèche et dégâts sont lus dans la config centrale
- * (`objects/config`) ; les stats propres au poseur les remplaceront
- * quand `Player` les portera (voir #187).
+ * Portée, mèche, dégâts et limite viennent de la config centrale
+ * (`objects/config`). Les stats propres au poseur
+ * (`Player.bombRange` / `Player.bombCapacity`, #187) ne sont pas encore
+ * lues : leur sémantique (valeurs absolues ou bonus) est tranchée dans
+ * #193, et le câblage suivra cette décision.
  */
 export function placeBomb(state: GameState, playerId: string): GameState {
   const player = state.players.find((p) => p.id === playerId);
