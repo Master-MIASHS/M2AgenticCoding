@@ -11,6 +11,8 @@
   import { createKeyboardInput } from '../render/input'
   import Hud from './Hud.svelte'
   import { sound } from './soundSettings.svelte'
+  // Import séparé de celui de GameController : la boucle tourne à ce rythme, faute de `tickMs` passé.
+  import { DEFAULT_TICK_MS } from '../controller/GameController'
 
   const MOVE_REPEAT_MS = 160
   // Délai minimal entre deux pas d'un même joueur. Il reste plus court que MOVE_REPEAT_MS,
@@ -41,6 +43,11 @@
       alive: p.alive,
     })),
   )
+
+  // Temps de jeu écoulé, compté en ticks du Core : il s'arrête de lui-même à la fin
+  // de la partie (le Core n'avance plus). Le Core n'a pas de limite de temps : pas de
+  // compte à rebours, qui annoncerait une règle qui n'existe pas.
+  const elapsedSeconds = $derived(Math.floor(((gameState?.tick ?? 0) * DEFAULT_TICK_MS) / 1000))
 
   // Ce composant ne modifie jamais le GameState : il crée le GameController,
   // le relie au HUD et à la GameScene, et relaie la fin de partie à l'app.
@@ -99,7 +106,7 @@
 </script>
 
 <div class="bomber-game">
-  <Hud players={hudPlayers} />
+  <Hud players={hudPlayers} {elapsedSeconds} />
   <div
     class="bomber-game__canvas-mount"
     style:aspect-ratio="{map.width} / {map.height}"
