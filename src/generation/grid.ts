@@ -1,5 +1,6 @@
 import { TileType, type GameMap, type Tile } from '../../types/Map';
 import type { Position } from '../../types/Position';
+import type { Rng } from './rng';
 
 /**
  * Crée une grille vide : uniquement des cases FLOOR, aucun mur, aucun spawn.
@@ -146,4 +147,62 @@ export function isMapFullyAccessible(tiles: Tile[][], spawnPoints: Position[]): 
   }
 
   return spawnPoints.every((p) => visited[p.y]?.[p.x]);
+}
+
+/**
+ * Proportion de cases FLOOR transformées en WALL_DESTRUCTIBLE par défaut,
+ * quand scatterDestructibleWalls() est appelée sans ratio explicite (c'est
+ * le cas pour le passage commun fait par generateMap(), voir ce fichier).
+ */
+export const DEFAULT_DESTRUCTIBLE_WALL_RATIO = 0.12;
+
+/**
+ * Disperse des murs cassables sur les cases FLOOR de la grille, en excluant
+ * les spawns et sans jamais écraser une case qui n'est pas FLOOR (un vrai
+ * WALL de labyrinthe, par exemple) — important pour pouvoir appeler cette
+ * fonction après n'importe quel algorithme sans casser sa structure.
+ *
+ * Plutôt que de faire recoder ce placement par chaque algorithme (DFS,
+ * Prim, automate cellulaire...), generateMap() peut appeler cette fonction
+ * après dispatch pour les algorithmes qui ne placent aucun mur cassable
+ * eux-mêmes. Un algorithme qui en place déjà (ex: algorithms/random.ts, ou
+ * un algorithme à couloirs qui en a besoin pour ouvrir des raccourcis)
+ * n'a pas besoin de ce passage en plus — voir generateMap.ts.
+ *
+ * Pose les murs un par un plutôt qu'en bloc, et vérifie après chacun que les
+ * spawnPoints donnés restent tous mutuellement accessibles : si le mur
+ * posé coupe le seul chemin existant (cas d'un labyrinthe à couloirs d'une
+ * case de large), il est retiré immédiatement et la case suivante est
+ * essayée, sans jamais remettre en cause le reste de la carte ni nécessiter
+ * de relancer toute la génération.
+ */
+export function scatterDestructibleWalls(
+  tiles: Tile[][],
+  width: number,
+  height: number,
+  spawnPoints: Position[],
+  rng: Rng,
+  ratio: number = DEFAULT_DESTRUCTIBLE_WALL_RATIO
+): void {
+  const isSpawn = (x: number, y: number): boolean =>
+    spawnPoints.some((p) => p.x === x && p.y === y);
+
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      if (isSpawn(x, y)) {
+        continue;
+      }
+      if (getTile(tiles, { x, y }) !== TileType.FLOOR) {
+        continue;
+      }
+      if (rng() >= ratio) {
+        continue;
+      }
+
+      setTile(tiles, { x, y }, TileType.WALL_DESTRUCTIBLE);
+      if (!isMapFullyAccessible(tiles, spawnPoints)) {
+        setTile(tiles, { x, y }, TileType.FLOOR);
+      }
+    }
+  }
 }

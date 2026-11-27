@@ -1,25 +1,30 @@
-<!-- Svelte/Application — bascule Home / Lobby / BomberGame -->
+<!-- Svelte/Application — bascule Home / Lobby / BomberGame / GameOver -->
 <script lang="ts">
   import Home from './Home.svelte'
+  import Lobby from './Lobby.svelte'
+  import GameOver from './GameOver.svelte'
+  import BomberGame from './BomberGame.svelte'
+  import SoundControls from './SoundControls.svelte'
+  import GameHistory from './GameHistory.svelte'
+  import { createMapForLevel, createPlayers } from './gameSetup'
+  import { recordGame } from './historyStore.svelte'
+  import type { GameMap } from '../../types/Map'
+  import type { Player } from '../../types/Player'
 
-  // TEMP: en attente de la Phase 0 (types/). Contrat confirmé avec le lot
-  // `feat/lobby` : forme exacte de l'objet passé à onStart({ levelId, playerCount }).
-  // Ne pas modifier sans repasser par eux — c'est leur composant qui la produit.
+  // Forme de l'objet émis par <Lobby onStart={...} /> : la changer implique de modifier Lobby.svelte.
   interface GameConfig {
     levelId: string
     playerCount: 1 | 2
   }
 
-  // TEMP: config par défaut tant que <Lobby> n'est pas branché.
-  const MOCK_CONFIG: GameConfig = {
-    levelId: 'level-1',
-    playerCount: 1,
-  }
-
-  type Screen = 'home' | 'lobby' | 'game'
+  type Screen = 'home' | 'lobby' | 'game' | 'gameover'
 
   let screen = $state<Screen>('home')
   let gameConfig = $state<GameConfig | null>(null)
+  let winnerId = $state<string | null>(null)
+  // raw : la carte et les joueurs partent tels quels au GameController, sans proxy Svelte.
+  let game = $state.raw<{ map: GameMap; players: Player[] } | null>(null)
+  let gameStartedAt = 0
 
   function goHome(): void {
     screen = 'home'
@@ -31,87 +36,99 @@
 
   function startGame(config: GameConfig): void {
     gameConfig = config
+    const map = createMapForLevel(config.levelId)
+    game = { map, players: createPlayers(map, config.playerCount) }
+    gameStartedAt = Date.now()
     screen = 'game'
   }
 
-  // Compatible avec onGameOver?: (winnerId: string | null) => void de <BomberGame> ;
-  // winnerId sera lu quand l'écran de victoire existera.
-  function endGame(): void {
-    screen = 'lobby'
+  // Signature de onGameOver?: (winnerId: string | null) => void de <BomberGame>.
+  function endGame(winner: string | null): void {
+    winnerId = winner
+    if (gameConfig && game) {
+      recordGame({
+        endedAt: new Date().toISOString(),
+        levelId: gameConfig.levelId,
+        playerCount: game.players.length,
+        winnerId: winner,
+        durationMs: Date.now() - gameStartedAt,
+      })
+    }
+    screen = 'gameover'
+  }
+
+  function replay(): void {
+    if (gameConfig) startGame(gameConfig)
   }
 </script>
+
+<div class="sound-corner">
+  <SoundControls />
+</div>
 
 {#if screen === 'home'}
   <Home onPlay={goToLobby} />
 {:else if screen === 'lobby'}
-  <!-- TODO(feat/lobby) : remplacer par <Lobby onStart={startGame} />. -->
   <main class="screen">
-    <span class="dev-badge">Placeholder — feat/lobby</span>
-    <h1 class="dev-title">Lobby</h1>
-    <p class="dev-note">Écran fourni par le lot <code>feat/lobby</code>.</p>
-    <div class="dev-actions">
-      <button class="btn btn--primary" type="button" onclick={() => startGame(MOCK_CONFIG)}>
-        Démarrer la partie
-      </button>
-      <button class="btn btn--secondary" type="button" onclick={goHome}>Retour à l'accueil</button>
+    <button class="btn btn--ghost" type="button" onclick={goHome}><span aria-hidden="true">←</span> Retour à l'accueil</button>
+    <!-- Lobby a un thème clair : sans surface claire, ses titres disparaissent sur le fond sombre. -->
+    <div class="lobby-surface">
+      <Lobby onStart={startGame} />
     </div>
   </main>
-{:else}
-  <!--
-    TODO(feat/hud-bombergame) : remplacer par
-    <BomberGame map={...} players={...} onGameOver={endGame} />.
-    Contrat réel (retour Lot C) : map: { width, height } et
-    players: { id, name, position, lives, alive }[] sont obligatoires — à
-    dériver de gameConfig.levelId (résolution du niveau → carte) et
-    gameConfig.playerCount (génération des entrées players) une fois les
-    types Player/GameState figés côté Core/Rules.
-  -->
+{:else if screen === 'game' && game}
   <main class="screen">
-    <span class="dev-badge">Placeholder — feat/hud-bombergame</span>
-    <h1 class="dev-title">Partie en cours</h1>
-    <p class="dev-note">Rendu fourni par le lot <code>feat/hud-bombergame</code>.</p>
-    <pre class="panel dev-config">{JSON.stringify(gameConfig, null, 2)}</pre>
-    <button class="btn btn--secondary" type="button" onclick={() => endGame()}>Fin de partie</button>
+    <button class="btn btn--ghost" type="button" onclick={goToLobby}><span aria-hidden="true">←</span> Quitter la partie</button>
+    <BomberGame map={game.map} players={game.players} onGameOver={endGame} />
+    <p class="controls-hint">
+      {#if game.players.length === 1}
+        Se déplacer : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou les flèches · Bombe : <kbd>Espace</kbd> ou <kbd>Entrée</kbd>
+      {:else}
+        <strong>p1</strong> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Espace</kbd>
+        <span aria-hidden="true">·</span>
+        <strong>p2</strong> : flèches + <kbd>Entrée</kbd>
+      {/if}
+    </p>
   </main>
+{:else}
+  <GameOver {winnerId} solo={game?.players.length === 1} onReplay={replay} onChangeLevel={goToLobby} onHome={goHome}>
+    <GameHistory />
+  </GameOver>
 {/if}
 
 <style>
-  .dev-badge {
-    text-transform: uppercase;
-    letter-spacing: 0.15em;
-    font-size: 0.7rem;
-    color: var(--color-accent-2);
-    border: 1px dashed rgba(255, 210, 63, 0.4);
-    border-radius: 999px;
-    padding: 0.3rem 0.9rem;
+  .sound-corner {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    z-index: 10;
   }
 
-  .dev-title {
-    margin: 0;
-    font-size: 2.5rem;
-    font-weight: 800;
+  .lobby-surface {
+    position: relative;
+    width: min(100%, 64rem);
+    background: #f4f6fb;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
   }
 
-  .dev-note {
+  .controls-hint {
+    position: relative;
     margin: 0;
     color: var(--color-text-dim);
+    font-size: 0.9rem;
   }
 
-  .dev-note code {
-    color: var(--color-accent-2);
-  }
-
-  .dev-actions {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.6rem;
-    margin-top: 0.5rem;
-  }
-
-  .dev-config {
-    text-align: left;
-    font-size: 0.85rem;
-    color: var(--color-text-dim);
+  .controls-hint kbd {
+    display: inline-block;
+    min-width: 1.6em;
+    margin: 0 0.1em;
+    padding: 0.1em 0.4em;
+    font: inherit;
+    font-size: 0.8em;
+    color: var(--color-text);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
   }
 </style>
