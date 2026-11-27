@@ -174,6 +174,18 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByTestId('players').textContent).toBe('p1@1,1 p2@11,1')
   })
 
+  it('en solo, la partie démarre avec Ghost et Tracker ; à deux, sans ennemis', async () => {
+    render(App)
+    await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    expect(screen.getByTestId('enemies').textContent).toBe('ghost@9,1 tracker@1,7')
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Quitter la partie' }))
+    await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    expect(screen.getByTestId('enemies').textContent).toBe('')
+  })
+
   it('« Quitter la partie » ramène au lobby', async () => {
     render(App)
     await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
