@@ -1,11 +1,11 @@
 import type { Bomb } from '../../types/Bomb';
 import type { GameState } from '../../types/GameState';
 import type { Item } from '../../types/Item';
-import { TileType } from '../../types/Map';
+import { TileType, type GameMap } from '../../types/Map';
 import type { Position } from '../../types/Position';
 import { tick } from '../core/actions';
 import { createInitialState } from '../core/state';
-import { generateMap } from '../generation/generateMap';
+import { addBorderWalls, createEmptyMap, findSpawnPoints, setTile } from '../generation/grid';
 import { createBoostItem } from './items';
 import { describeCells, listObjects, VIEW_COLORS } from './objectsView';
 
@@ -18,8 +18,23 @@ export const CELL = 48;
 export const WIDTH = 11;
 export const HEIGHT = 9;
 
+/**
+ * Carte fixe de la page d'aperçu : un plateau vide entouré de murs, avec un spawn
+ * dans chaque coin. Fixe exprès, pour que les objets testés tombent toujours au même
+ * endroit (une carte générée change à chaque appel depuis #114).
+ */
+function createPreviewMap(): GameMap {
+  const map = createEmptyMap(WIDTH, HEIGHT);
+  addBorderWalls(map.tiles, WIDTH, HEIGHT);
+  for (const [x, y] of [[1, 1], [WIDTH - 2, 1], [1, HEIGHT - 2], [WIDTH - 2, HEIGHT - 2]]) {
+    setTile(map.tiles, { x, y }, TileType.SPAWN);
+  }
+  map.spawnPoints = findSpawnPoints(map.tiles);
+  return map;
+}
+
 export function createPreviewState(): GameState {
-  return { ...createInitialState(generateMap({ width: WIDTH, height: HEIGHT, difficulty: 'random' }), []), items: [] };
+  return { ...createInitialState(createPreviewMap(), []), items: [] };
 }
 
 /** Case de la carte sous un clic, ou `undefined` si le clic est en dehors. */

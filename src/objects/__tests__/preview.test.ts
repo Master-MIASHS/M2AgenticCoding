@@ -38,9 +38,6 @@ describe('positionFromClick', () => {
 describe('actions de la page', () => {
   it('ne pose pas de bombe sur un mur, indestructible ou destructible', () => {
     const state = createPreviewState();
-    // (3, 3) est une case intérieure : la carte « random » y a pu poser un mur
-    // cassable (#114) — on épingule la case pour garder le test déterministe.
-    state.map.tiles[3][3] = TileType.FLOOR;
     const walled = toggleWall(state, { x: 3, y: 3 });
 
     expect(addBomb(state, { x: 0, y: 0 }, settings)).toBe(state);
@@ -56,7 +53,6 @@ describe('actions de la page', () => {
 
   it('ajoute puis retire un mur destructible, sans toucher aux murs indestructibles', () => {
     const state = createPreviewState();
-    state.map.tiles[3][3] = TileType.FLOOR; // épinglé : la carte « random » y a pu poser un mur (#114)
     const walled = toggleWall(state, { x: 3, y: 3 });
 
     expect(walled.map.tiles[3][3]).toBe(TileType.WALL_DESTRUCTIBLE);
@@ -66,7 +62,6 @@ describe('actions de la page', () => {
 
   it('pose un item du catalogue, pas sur un mur', () => {
     const state = createPreviewState();
-    state.map.tiles[3][3] = TileType.FLOOR; // épinglé : la carte « random » y a pu poser un mur (#114)
 
     expect(addItem(state, { x: 3, y: 3 }, 'i1').items?.[0].effect.stat).toBe('bombRange');
     expect(addItem(state, { x: 0, y: 0 }, 'i1')).toBe(state);
@@ -74,9 +69,6 @@ describe('actions de la page', () => {
 });
 
 describe('mountPreview', () => {
-  // (1, 1) et (9, 1) sont des coins de spawn : toujours SPAWN (exclus du
-  // scatter de la carte « random », #114), donc toujours cliquables — les
-  // tests restent déterministes quel que soit le tirage de la carte.
   let canvas: HTMLCanvasElement;
 
   const clickCell = (x: number, y: number) =>
@@ -98,14 +90,14 @@ describe('mountPreview', () => {
   });
 
   it('pose une bombe sur la case cliquée', () => {
-    clickCell(1, 1);
+    clickCell(3, 2);
 
     expect(objects()).toHaveLength(1);
-    expect(objects()[0]).toContain('en (1, 1)');
+    expect(objects()[0]).toContain('en (3, 2)');
   });
 
   it('« Tick suivant » fait décompter puis exploser la bombe avec le Core', () => {
-    clickCell(1, 1);
+    clickCell(3, 3);
     press('tick');
     expect(status()).toContain('Tick 1');
     expect(objects()[0]).toContain('explose dans 2 tick(s)');
@@ -114,11 +106,11 @@ describe('mountPreview', () => {
     press('tick');
 
     expect(status()).toContain('0 bombe(s), 1 explosion(s)');
-    expect(objects()[0]).toContain('Explosion en (1, 1)');
+    expect(objects()[0]).toContain('Explosion en (3, 3)');
   });
 
   it('« Réinitialiser » vide la partie', () => {
-    clickCell(1, 1);
+    clickCell(3, 3);
     press('tick');
     press('reset');
 
@@ -128,8 +120,8 @@ describe('mountPreview', () => {
 
   it('suit le mode de clic choisi', () => {
     (document.getElementById('mode') as HTMLSelectElement).value = 'item';
-    clickCell(9, 1);
+    clickCell(4, 4);
 
-    expect(objects()[0]).toContain('Item boost en (9, 1)');
+    expect(objects()[0]).toContain('Item boost en (4, 4)');
   });
 });
