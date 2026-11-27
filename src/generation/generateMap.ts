@@ -5,22 +5,21 @@ import { isMapFullyAccessible, scatterDestructibleWalls } from './grid';
 import { generateRandomMap } from './algorithms/random';
 import { generateDfsMap } from './algorithms/dfs';
 import { generatePrimMap } from './algorithms/prim';
+import { generateCellularAutomataMap } from './algorithms/cellularAutomata';
 
 /**
  * Difficultés réellement disponibles aujourd'hui dans generateMap().
  *
  * Le projet en prévoit 4 au total : Facile (automate cellulaire), Moyen
- * (Prim), Difficile (DFS), Aléatoire (random, ce fichier). Sont câblées :
- * "random", "prim" (Moyen, algorithms/prim.ts) et "dfs" (Difficile, algorithms/dfs.ts) —
- * l'automate cellulaire est encore en cours d'intégration. Exposer un type plus
- * large que ce qui est réellement branché donnerait un faux contrat public
- * aux équipes qui consomment generateMap().
+ * (Prim), Difficile (DFS), Aléatoire (random, ce fichier). Elles sont toutes
+ * câblées : "cellular" (Facile), "prim" (Moyen), "dfs" (Difficile) et
+ * "random" (Aléatoire).
  *
  * Quand un algorithme supplémentaire est mergé sur main, ce type s'élargit
  * d'une valeur et dispatch() gagne un cas de plus — un changement ciblé à
  * chaque fois, pas une réécriture.
  */
-export type Difficulty = 'random' | 'prim' | 'dfs';
+export type Difficulty = 'random' | 'cellular' | 'prim' | 'dfs';
 
 export interface GenerateMapOptions {
   width: number;
@@ -105,11 +104,15 @@ export function generateMap({ width, height, difficulty, seed }: GenerateMapOpti
  * laisser au passage commun).
  */
 // 'dfs' n'y est pas : le labyrinthe DFS n'en pose aucun, le passage commun les ajoute.
-const DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS = new Set<Difficulty>(['random', 'prim']);
+const DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS = new Set<Difficulty>([
+  'random',
+  'cellular',
+  'prim',
+]);
 
 /**
  * Filet de sécurité à l'exécution : même si le type Difficulty n'autorise
- * que "random", "prim" et "dfs" aujourd'hui côté TypeScript, cette fonction reste défensive
+ * que les quatre valeurs câblées aujourd'hui côté TypeScript, cette fonction reste défensive
  * si une valeur invalide arrive quand même au runtime (JS non typé côté
  * appelant, JSON, etc.) — elle échoue alors avec un message explicite
  * plutôt que de laisser passer un comportement silencieusement incorrect.
@@ -118,6 +121,9 @@ function dispatch(difficulty: Difficulty, opts: { width: number; height: number;
   switch (difficulty) {
     case 'random':
       return generateRandomMap(opts);
+
+    case 'cellular':
+      return generateCellularAutomataMap(opts);
 
     case 'prim':
       return generatePrimMap(opts);
