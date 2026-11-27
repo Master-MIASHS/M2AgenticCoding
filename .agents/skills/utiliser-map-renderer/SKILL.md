@@ -58,7 +58,8 @@ Le renderer conserve les objets par coordonnée `x,y` :
 Chaque case est une image de la planche pixel art `public/assets/tiles.png` : herbe, mur en
 pierre, caisse destructible et point d'apparition. `mapTileFrame(map, position)`
 (`src/render/renderers/mapTiles.ts`) choisit la frame : variante stable d'après la position,
-sol assombri sous un mur ou une caisse. La planche se précharge avec `preloadMapTiles(this)`
+sol assombri sous un mur ou une caisse, raccord des murs voisins (un mur posé sur un autre ne
+montre que son dessus, pour qu'une colonne de murs forme une bande continue). La planche se précharge avec `preloadMapTiles(this)`
 dans le `preload()` de la scène ; elle est affichée sans lissage (`usePixelArtFiltering`).
 
 ## 3. Intégration dans une scène Phaser
