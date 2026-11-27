@@ -34,8 +34,8 @@
  * ne retourne que l'action (move / rotate / idle) — l'avance, la
  * validation et les dégâts sont gérés par le contrôleur / le Core.
  * Le brain est porté par l'entité (`AdaptiveGuardianState.brain`) :
- * à rattacher à la création de l'ennemi par l'équipe Characters
- * (ex. `{ ...createGuardian(x, y), brain: createAdaptiveGuardianBrain() }`).
+ * le pilote le crée dans l'OrchestratedStore (src/bots/deps.ts) au
+ * premier tick — jamais dans le GameState.
  * Toutes les fonctions de gestion du bouclier de gardienBot.ts
  * (takeShieldHit, manageShield, tickShieldCooldown, isExplosionBlocked)
  * restent utilisables telles quelles (AdaptiveGuardianState extends).
@@ -63,7 +63,7 @@ export interface AdaptiveGuardianBrain {
   player: AdaptiveMemory
 }
 
-/** Crée un brain de gardien adaptatif (à rattacher à l'entité). */
+/** Crée un brain de gardien adaptatif (porté par l'entité du magasin orchestré). */
 export function createAdaptiveGuardianBrain(): AdaptiveGuardianBrain {
   return { player: createAdaptiveMemory() }
 }
@@ -107,7 +107,9 @@ function awayFromPlayer(
   player: { x: number; y: number },
 ): { dx: number; dy: number } {
   const toward = dirToward(from, player)
-  return { dx: -toward.dx, dy: -toward.dy }
+  // Le négatif d'un composant nul est -0 : `+ 0` le ramène à 0, un
+  // vecteur de direction ne doit pas exposer de composant « -0 ».
+  return { dx: -toward.dx + 0, dy: -toward.dy + 0 }
 }
 
 /* ============================================================

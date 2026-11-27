@@ -18,7 +18,7 @@
  *        (l'axe le plus proche) — il prépare sa charge au lieu de
  *        l'attendre par hasard. Nécessite le nouveau dep
  *        `moveTowards` (voir AdaptiveSprinterDeps).
- *   P2 — Feinte : en début de partie (FEINT_PHASE_SECONDS), la
+ *   P2 — Feinte : en début de partie (FEINT_MS), la
  *        charge n'est déclenchée que si l'alignement + ligne de vue
  *        est SOUTENU sur FEINT_ALIGNED_TICKS ticks consécutifs —
  *        un joueur qui traverse la rangée ne gaspille plus une
@@ -31,17 +31,19 @@
  *        pu être détruit par une autre source, auquel cas la
  *        re-charge est réautorisée au tick suivant).
  *
- * ⚠️ NOUVEAU DEP (à faire valider par l'équipe Core) :
- * `moveTowards` dans AdaptiveSprinterDeps — fait avancer le Sprinter
- * vers une position cible en contournant les obstacles (même rôle
- * que `BomberDeps.moveTowards`). Les autres deps restent ceux de
- * SprinterDeps, aucun n'est redéfini ici.
+ * `moveTowards`, le nouveau dep d'AdaptiveSprinterDeps, est
+ * implémenté dans src/bots/deps.ts (BFS partagé + déplacement Core,
+ * même recette que `BomberDeps.moveTowards`) — la dépendance Core
+ * #226 est couverte depuis le périmètre Bots, à valider par
+ * Core/Rules. Les autres deps restent ceux de SprinterDeps, aucun
+ * n'est redéfini ici.
  *
  * Contrat (même que sprinterBot.ts) : `updateAdaptiveSprinter` est
  * appelé à chaque tick du Game Core, mutue le Sprinter en place et
  * délègue le reste via les deps. Le brain est porté par l'entité
- * (`AdaptiveSprinter.brain`) : à rattacher à la création de
- * l'ennemi par l'équipe qui instancie les Sprinters (Characters).
+ * (`AdaptiveSprinter.brain`) : le pilote le crée dans
+ * l'OrchestratedStore (src/bots/deps.ts) au premier tick — jamais
+ * dans le GameState.
  *
  * Les stats et la création du monstre relèvent de l'équipe
  * Characters — ce fichier n'en définit aucune.
@@ -67,8 +69,8 @@ type GameState = BotGameState
  * 1. CONSTANTES DE COMPORTEMENT
  * ============================================================ */
 
-/** Durée (s) de la phase de feinte (P2). */
-const FEINT_PHASE_SECONDS = 10
+/** Durée (ms) de la phase de feinte (P2). */
+const FEINT_MS = 10_000
 /** Ticks consécutifs d'alignement + LOS requis pour charger pendant la feinte (P2). */
 const FEINT_ALIGNED_TICKS = 3
 
@@ -79,9 +81,9 @@ const FEINT_ALIGNED_TICKS = 3
 /**
  * Deps du Sprinter adaptatif : SprinterDeps inchangé + `moveTowards`.
  *
- * ⚠️ `moveTowards` est un NOUVEAU dep à implémenter par Core
- * (même rôle que `BomberDeps.moveTowards`) : avance le Sprinter vers
- * `target` en contournant les obstacles, à `sprinter.speed`.
+ * `moveTowards` (P1) : avance le Sprinter vers `target` en
+ * contournant les obstacles (même rôle que
+ * `BomberDeps.moveTowards`) — implémenté dans src/bots/deps.ts.
  */
 export interface AdaptiveSprinterDeps extends SprinterDeps {
   /** Avance le Sprinter vers `target` en contournant les obstacles (P1). */
@@ -101,7 +103,7 @@ export interface AdaptiveSprinterDeps extends SprinterDeps {
 export interface AdaptiveSprinterBrain {
   /** Observation du joueur (fenêtre glissante). */
   player: AdaptiveMemory
-  /** Temps de partie écoulé (s) — pilote la phase de feinte (P2). */
+  /** Temps de partie écoulé (ms) — pilote la phase de feinte (P2). */
   time: number
   /** Ticks consécutifs d'alignement + ligne de vue (P2). */
   alignedTicks: number
@@ -109,7 +111,7 @@ export interface AdaptiveSprinterBrain {
   lastWallDir: Direction | null
 }
 
-/** Crée un brain de fonceur adaptatif (à rattacher à l'entité). */
+/** Crée un brain de fonceur adaptatif (porté par l'entité du magasin orchestré). */
 export function createAdaptiveSprinterBrain(): AdaptiveSprinterBrain {
   return {
     player: createAdaptiveMemory(),
@@ -247,7 +249,7 @@ export function updateAdaptiveSprinter(
       // normalement — rien ne le trahit.
       sprinter.brain.alignedTicks++
       const requiredTicks =
-        sprinter.brain.time < FEINT_PHASE_SECONDS ? FEINT_ALIGNED_TICKS : 1
+        sprinter.brain.time < FEINT_MS ? FEINT_ALIGNED_TICKS : 1
       if (sprinter.brain.alignedTicks < requiredTicks) {
         deps.patrol(sprinter, state, dt)
         return

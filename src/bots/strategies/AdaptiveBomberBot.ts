@@ -26,17 +26,18 @@
  *        travailler, au lieu de boucler sans fin
  *        (approche → bombe → retrait → approche…).
  *   B3 — Rampe d'agression : la prudence diminue au fil du temps.
- *        Pendant RAMP_SECONDS, le Bomber évite ses bombes comme la
+ *        Pendant RAMP_MS, le Bomber évite ses bombes comme la
  *        base ; ensuite, il est immunisé de toute façon, donc il ne
  *        perd plus de temps en retraite et reprend la chasse même
  *        à proximité de ses bombes.
  *
  * Contrat (même que bomberBot.ts) : `updateAdaptiveBomber` est
  * appelé à chaque tick du Game Core, mutue le Bomber en place et
- * délègue tout le reste via `BomberDeps` (implémentés par Core /
- * Bombs-Objects — aucun n'est redéfini ici). Le brain est porté par
- * l'entité (`AdaptiveBomber.brain`) : à rattacher à la création de
- * l'ennemi par l'équipe qui instancie les Bombers (Characters).
+ * délègue tout le reste via `BomberDeps` (implémentés dans
+ * src/bots/deps.ts — aucun n'est redéfini ici). Le brain est porté
+ * par l'entité (`AdaptiveBomber.brain`) : le pilote le crée dans
+ * l'OrchestratedStore (src/bots/deps.ts) au premier tick — jamais
+ * dans le GameState.
  *
  * Les stats et la création du monstre relèvent de l'équipe
  * Characters — ce fichier n'en définit aucune.
@@ -63,8 +64,8 @@ type GameState = BotGameState
  * 1. CONSTANTES DE COMPORTEMENT
  * ============================================================ */
 
-/** Temps de partie (s) après lequel le Bomber n'évite plus ses bombes (B3). */
-const RAMP_SECONDS = 60
+/** Temps de partie (ms) après lequel le Bomber n'évite plus ses bombes (B3). */
+const RAMP_MS = 60_000
 
 /* ============================================================
  * 2. BRAIN (mémoire portée par l'entité)
@@ -73,11 +74,11 @@ const RAMP_SECONDS = 60
 /** Cerveau de l'artificier adaptatif : observation du joueur + horloge. */
 export interface AdaptiveBomberBrain {
   player: AdaptiveMemory
-  /** Temps de partie écoulé (s) — pilote la rampe d'agression (B3). */
+  /** Temps de partie écoulé (ms) — pilote la rampe d'agression (B3). */
   time: number
 }
 
-/** Crée un brain d'artificier adaptatif (à rattacher à l'entité). */
+/** Crée un brain d'artificier adaptatif (porté par l'entité du magasin orchestré). */
 export function createAdaptiveBomberBrain(): AdaptiveBomberBrain {
   return {
     player: createAdaptiveMemory(),
@@ -116,11 +117,11 @@ export function updateAdaptiveBomber(
 
   switch (bomber.mode) {
     case 'retreating': {
-      // B3 : après RAMP_SECONDS, le Bomber est immunisé de toute
+      // B3 : après RAMP_MS, le Bomber est immunisé de toute
       // façon — il ne perd plus de temps en retraite.
       if (
         deps.isNearOwnBombs(state, bomber) &&
-        bomber.brain.time < RAMP_SECONDS
+        bomber.brain.time < RAMP_MS
       ) {
         deps.avoidOwnBombs(bomber, state, dt)
       } else {
