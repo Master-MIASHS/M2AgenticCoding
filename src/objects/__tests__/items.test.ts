@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Effect } from '../../../types/Effect';
 import { EFFECT_DURATIONS } from '../config';
 
-// Config mockée avec des valeurs distinctes des vraies (9/7 au lieu de 15) :
-// une durée en dur dans items.ts ferait échouer les tests (cf. #203).
+// Config mockée avec des valeurs distinctes des vraies (9/7/8 au lieu de
+// 15/15/10) : une durée en dur dans items.ts ferait échouer les tests
+// (cf. #203).
 vi.mock('../config', () => ({
-  EFFECT_DURATIONS: { speed: 9, shield: 7, ability: 10 },
+  EFFECT_DURATIONS: { speed: 9, shield: 7, ability: 8 },
 }));
 import {
   BOOST_EFFECTS,
@@ -49,6 +50,16 @@ describe('catalogue de boosts', () => {
     expect(BOOST_EFFECTS.shield.duration).toBeGreaterThan(0);
   });
 
+  it('wall_pass accorde la capacité canPassDestructible pendant EFFECT_DURATIONS.ability (mockée à 8) (#160)', () => {
+    expect(BOOST_EFFECTS.wall_pass).toEqual({
+      stat: 'ability',
+      value: 'canPassDestructible',
+      duration: EFFECT_DURATIONS.ability,
+    });
+    // La durée doit être lue dans la config, pas codée en dur.
+    expect(BOOST_EFFECTS.wall_pass.duration).toBe(8);
+  });
+
   it('createBoostItem construit un Item cohérent avec le catalogue', () => {
     const item = createBoostItem('item-1', { x: 3, y: 4 }, 'range_up');
     expect(item).toEqual({
@@ -56,6 +67,16 @@ describe('catalogue de boosts', () => {
       position: { x: 3, y: 4 },
       itemType: 'boost',
       effect: BOOST_EFFECTS.range_up,
+    });
+  });
+
+  it('createBoostItem construit un item wall_pass cohérent avec le catalogue', () => {
+    const item = createBoostItem('item-1', { x: 3, y: 4 }, 'wall_pass');
+    expect(item).toEqual({
+      id: 'item-1',
+      position: { x: 3, y: 4 },
+      itemType: 'boost',
+      effect: BOOST_EFFECTS.wall_pass,
     });
   });
 

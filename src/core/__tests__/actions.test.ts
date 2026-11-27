@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyMap } from '../../generation/grid';
 import { TileType } from '../../../types/Map';
 import type { GameState } from '../../../types/GameState';
+import { applyEffect, type Character } from '../../characters/characterModel';
+import { BOOST_EFFECTS } from '../../objects/items';
 import { movePlayer, placeBomb, resolveExplosion, tick } from '../actions';
 
 function createState(): GameState {
@@ -137,5 +139,97 @@ describe('tick with chain reactions', () => {
 
     const fromExisting = tick({ ...createState(), tick: 4 });
     expect(fromExisting.tick).toBe(5);
+  });
+});
+
+describe('tick — timers de capacités des joueurs (wall-pass, discussion #6)', () => {
+  function stateWithWallPass(ticksLeft: number): GameState {
+    const state = createState();
+    state.players[0].abilities = { canPassDestructible: true };
+    state.players[0].abilityTimers = { canPassDestructible: ticksLeft };
+    return state;
+  }
+
+  it("décrémente le timer d'un tick par tick, la capacité reste active", () => {
+    const afterOne = tick(stateWithWallPass(3));
+    expect(afterOne.players[0].abilityTimers).toEqual({ canPassDestructible: 2 });
+    expect(afterOne.players[0].abilities?.canPassDestructible).toBe(true);
+
+    const afterTwo = tick(afterOne);
+    expect(afterTwo.players[0].abilityTimers).toEqual({ canPassDestructible: 1 });
+    expect(afterTwo.players[0].abilities?.canPassDestructible).toBe(true);
+  });
+
+  it('retire la capacité quand le timer atteint 0 : flag à false, clé de timer absente', () => {
+    const next = tick(stateWithWallPass(1));
+    expect(next.players[0].abilities).toEqual({ canPassDestructible: false });
+    expect(next.players[0].abilityTimers).toBeUndefined();
+  });
+
+  it('fait expirer plusieurs capacités indépendamment', () => {
+    const state = createState();
+    state.players[0].abilities = { canPassDestructible: true, canKickBombs: true };
+    state.players[0].abilityTimers = { canPassDestructible: 1, canKickBombs: 3 };
+
+    const next = tick(state);
+
+    expect(next.players[0].abilities).toEqual({ canPassDestructible: false, canKickBombs: true });
+    expect(next.players[0].abilityTimers).toEqual({ canKickBombs: 2 });
+  });
+
+  it('ne touche pas les ennemis : leurs capacités (enemyConfig) sont permanentes', () => {
+    const state = stateWithWallPass(1);
+    state.enemies = [
+      {
+        id: 'ghost-1',
+        type: 'ghost',
+        difficulty: 'Facile',
+        position: { x: 3, y: 3 },
+        stats: { speed: 0.5, hp: 1, damage: 1 },
+        abilities: ['can_pass_through_destructible_wall'],
+        alive: true,
+      },
+    ];
+
+    const next = tick(state);
+
+    // La capacité du joueur expire, l'ennemi est retourné tel quel.
+    expect(next.players[0].abilities?.canPassDestructible).toBe(false);
+    expect(next.enemies).toBe(state.enemies);
+    expect(next.enemies?.[0].abilities).toEqual(['can_pass_through_destructible_wall']);
+  });
+
+  it("ne mute pas l'état reçu", () => {
+    const state = stateWithWallPass(2);
+    tick(state);
+    expect(state.players[0].abilityTimers).toEqual({ canPassDestructible: 2 });
+    expect(state.players[0].abilities).toEqual({ canPassDestructible: true });
+  });
+
+  it('re-ramassage : réappliquer le boost wall_pass remet le timer à la durée pleine', () => {
+    let state = stateWithWallPass(10);
+    // 7 ticks passés : il reste 3 ticks de boost.
+    for (let i = 0; i < 7; i += 1) {
+      state = tick(state);
+    }
+    expect(state.players[0].abilityTimers).toEqual({ canPassDestructible: 3 });
+
+    // Ramassage : l'effet du catalogue est réappliqué via applyEffect.
+    const reboosted = applyEffect(state.players[0] as Character, BOOST_EFFECTS.wall_pass);
+    state = {
+      ...state,
+      players: state.players.map((p) => (p.id === reboosted.id ? reboosted : p)),
+    };
+    expect(state.players[0].abilityTimers).toEqual({
+      canPassDestructible: BOOST_EFFECTS.wall_pass.duration,
+    });
+
+    // 9 ticks plus tard le boost est toujours actif : s'il n'avait pas été
+    // rafraîchi, il aurait expiré au 3e tick.
+    for (let i = 0; i < 9; i += 1) {
+      state = tick(state);
+    }
+    expect(state.players[0].abilityTimers).toEqual({ canPassDestructible: 1 });
+    expect(state.players[0].abilities?.canPassDestructible).toBe(true);
   });
 });

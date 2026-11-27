@@ -166,3 +166,64 @@ describe('enemies (#199)', () => {
     expect(resolveGameRules(state)).toBe(state);
   });
 });
+
+describe('wall-pass (boost canPassDestructible, discussion #6)', () => {
+  it('laisse entrer dans un mur destructible SANS le détruire', () => {
+    const state = createState();
+    state.map.tiles[1][2] = TileType.WALL_DESTRUCTIBLE; // (x: 2, y: 1), à droite de p1
+    state.players[0].abilities = { canPassDestructible: true };
+
+    const next = movePlayer(state, 'p1', 'right');
+
+    expect(next.players[0].position).toEqual({ x: 2, y: 1 });
+    // Le mur est traversé sans être détruit (comportement du Ghost).
+    expect(next.map.tiles[1][2]).toBe(TileType.WALL_DESTRUCTIBLE);
+    // Et l'état d'origine n'est pas muté non plus.
+    expect(state.map.tiles[1][2]).toBe(TileType.WALL_DESTRUCTIBLE);
+    expect(state.players[0].position).toEqual({ x: 1, y: 1 });
+  });
+
+  it('le joueur peut repartir de la case de mur destructible où il est entré', () => {
+    const state = createState();
+    state.map.tiles[1][2] = TileType.WALL_DESTRUCTIBLE;
+    state.players[0].abilities = { canPassDestructible: true };
+    const onWall = movePlayer(state, 'p1', 'right');
+    expect(onWall.players[0].position).toEqual({ x: 2, y: 1 });
+
+    const back = movePlayer(onWall, 'p1', 'left');
+
+    expect(back.players[0].position).toEqual({ x: 1, y: 1 });
+    expect(back.map.tiles[1][2]).toBe(TileType.WALL_DESTRUCTIBLE);
+  });
+
+  it("reste bloqué par un mur destructible sans la capacité (ou avec le flag à false)", () => {
+    const state = createState();
+    state.map.tiles[1][2] = TileType.WALL_DESTRUCTIBLE;
+
+    expect(canMoveTo(state, 'p1', { x: 2, y: 1 })).toBe(false);
+    expect(movePlayer(state, 'p1', 'right')).toBe(state);
+
+    state.players[0].abilities = { canPassDestructible: false };
+    expect(canMoveTo(state, 'p1', { x: 2, y: 1 })).toBe(false);
+    expect(movePlayer(state, 'p1', 'right')).toBe(state);
+  });
+
+  it('ne laisse pas traverser un mur SOLIDE, même avec la capacité', () => {
+    const state = createState();
+    state.map.tiles[1][2] = TileType.WALL;
+    state.players[0].abilities = { canPassDestructible: true };
+
+    expect(canMoveTo(state, 'p1', { x: 2, y: 1 })).toBe(false);
+    expect(movePlayer(state, 'p1', 'right')).toBe(state);
+  });
+
+  it('ne concerne que le joueur qui a la capacité', () => {
+    const state = createState();
+    state.map.tiles[1][2] = TileType.WALL_DESTRUCTIBLE; // à droite de p1
+    state.map.tiles[3][2] = TileType.WALL_DESTRUCTIBLE; // à gauche de p2
+    state.players[0].abilities = { canPassDestructible: true };
+
+    expect(canMoveTo(state, 'p1', { x: 2, y: 1 })).toBe(true);
+    expect(canMoveTo(state, 'p2', { x: 2, y: 3 })).toBe(false);
+  });
+});
