@@ -15,13 +15,17 @@
  *
  *  - Ghost et Tracker respectent le contrat `BotStrategy`
  *    (`decide(state, monsterId)` → `BotAction`) et figurent donc
- *    dans ce registre, aux côtés des six ennemis RL sous leurs
- *    clés `rl-*`.
+ *    dans ce registre : la version de base sous clés nues, la
+ *    version adaptative (#198) sous clés `adaptive-*`, et les six
+ *    ennemis RL (#243) sous clés `rl-*`.
  *  - Bomber, Sprinter, Gardien et Slime passent par la voie
  *    ORCHESTRÉE du pilote : ils mutent leur entité et reçoivent
  *    leur comportement par dépendances (src/bots/deps.ts), ou
  *    travaillent sur un état propre (bouclier, cap en vecteur) que
- *    `BotEntity` ne porte pas. Voir `ORCHESTRATED_BOT_TYPES`.
+ *    `BotEntity` ne porte pas. Voir `ORCHESTRATED_BOT_TYPES`. Leurs
+ *    versions adaptatives (#198) n'y figurent pas non plus : le
+ *    pilote les reconnaît à leur clé `adaptive-*` et choisit la
+ *    version (voir src/bots/deps.ts).
  *
  * Dans les deux cas, l'appelant ne voit qu'un point d'entrée :
  * `stepEnemies` (src/bots/driver.ts).
@@ -33,21 +37,34 @@ import type { BotDefinition, BotEntity, BotStrategy } from '../../types/BotStrat
 import type { Position } from '../../types/Position'
 import { GHOST_DEFINITION } from './strategies/GhostBot'
 import { TRACKER_DEFINITION } from './strategies/trackerBot'
+import { ADAPTIVE_GHOST_DEFINITION } from './strategies/AdaptiveGhostBot'
+import { ADAPTIVE_TRACKER_DEFINITION } from './strategies/AdaptiveTrackerBot'
 import { RL_DEFINITIONS } from './rl/definitions'
 
-/** Ennemis pilotables dès aujourd'hui, indexés par type. */
+/**
+ * Ennemis pilotables dès aujourd'hui, indexés par type.
+ *
+ * Chaque ennemi peut exister dans plusieurs modes, chacun avec sa
+ * clé : le registre n'a qu'une case par type, et le projet a
+ * plusieurs comportements pour un même `ghost` — base, adaptatif
+ * (#198), RL (#243). Remplacer la case ferait gagner le dernier
+ * fusionné et rendrait les autres inatteignables : les clés
+ * préfixées évitent ça sans toucher aux entrées des autres équipes,
+ * et traduisent dans le code les modes de jeu décrits en #154 et
+ * #155.
+ *
+ * La version adaptative est un sur-ensemble strict du comportement
+ * de base (sans historique d'observation, elle se comporte comme la
+ * base), et sa création d'entité attache le brain d'observation.
+ */
 export const BOT_REGISTRY: Readonly<Record<string, BotDefinition>> = {
   // Mode normal : clés nues.
   [GHOST_DEFINITION.type]: GHOST_DEFINITION,
   [TRACKER_DEFINITION.type]: TRACKER_DEFINITION,
-  // Mode RL : clés préfixées `rl-`.
-  //
-  // Le registre n'a qu'une case par type, et le projet a désormais
-  // plusieurs comportements pour un même `ghost` — base, adaptatif
-  // (#198), RL. Remplacer la case ferait gagner le dernier fusionné et
-  // rendrait les autres inatteignables : les clés préfixées évitent ça
-  // sans toucher aux entrées des autres équipes, et traduisent enfin
-  // dans le code les modes de jeu décrits en #154 et #155.
+  // Mode adaptatif (#198) : clés préfixées `adaptive-`.
+  [ADAPTIVE_GHOST_DEFINITION.type]: ADAPTIVE_GHOST_DEFINITION,
+  [ADAPTIVE_TRACKER_DEFINITION.type]: ADAPTIVE_TRACKER_DEFINITION,
+  // Mode RL (#243) : clés préfixées `rl-`.
   ...Object.fromEntries(RL_DEFINITIONS.map((d) => [d.type, d])),
 }
 
@@ -71,6 +88,13 @@ export const BOTS_NOT_WIRED: Readonly<Record<string, string>> = {
  * `SprinterDeps`, désormais implémentées dans src/bots/deps.ts. Ils ne
  * figurent donc plus dans `BOTS_NOT_WIRED`, mais ils ne sont pas non plus
  * dans `BOT_REGISTRY` : ils n'ont pas la même forme.
+ *
+ * La liste porte les types de base. Chacun a aussi sa version
+ * adaptative (#198), sous sa clé `adaptive-*` : le pilote résout la
+ * clé avec `baseTypeOf`, y reconnaît l'un de ces quatre, et choisit
+ * la version en conséquence — le brain d'observation des versions
+ * adaptatives est créé par le pilote dans le magasin orchestré
+ * (src/bots/deps.ts) au premier tick, jamais dans le GameState.
  */
 export const ORCHESTRATED_BOT_TYPES: readonly string[] = [
   'bomber',
