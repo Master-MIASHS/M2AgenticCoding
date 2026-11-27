@@ -1,6 +1,9 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type Phaser from 'phaser';
 import { describe, expect, it, vi } from 'vitest';
-import { AUDIO_KEYS, AudioManager, detectAudioCues } from '../audio';
+import { AUDIO_KEYS, AudioManager, detectAudioCues, preloadAudio } from '../audio';
 import type { GameState } from '../../../types/GameState';
 import { TileType } from '../../../types/Map';
 
@@ -95,5 +98,42 @@ describe('AudioManager', () => {
     manager.destroy();
     manager.update(makeState({ bombs: [bomb] }));
     expect(scene.sound.play).not.toHaveBeenCalled();
+  });
+});
+
+const makeLoadingScene = (cached: string[]) => {
+  const scene = {
+    cache: { audio: { exists: vi.fn((key: string) => cached.includes(key)) } },
+    load: { audio: vi.fn() },
+  };
+  preloadAudio(scene as unknown as Phaser.Scene);
+  return scene;
+};
+
+describe('preloadAudio', () => {
+  it('charge les trois sons', () => {
+    const { load } = makeLoadingScene([]);
+    expect(load.audio.mock.calls.map(([key]) => key).sort()).toEqual(
+      Object.values(AUDIO_KEYS).sort(),
+    );
+  });
+
+  it('ne recharge pas une clé déjà présente dans le cache', () => {
+    const { load } = makeLoadingScene([AUDIO_KEYS.explosion]);
+    expect(load.audio).toHaveBeenCalledTimes(2);
+    expect(load.audio).not.toHaveBeenCalledWith(AUDIO_KEYS.explosion, expect.anything());
+  });
+
+  it('référence des fichiers WAV présents dans public/assets/', () => {
+    const publicDir = fileURLToPath(new URL('../../../public', import.meta.url));
+    const paths = makeLoadingScene([]).load.audio.mock.calls.map(([, path]) => path as string);
+    expect(paths).toHaveLength(3);
+    for (const path of paths) {
+      const file = join(publicDir, path);
+      expect(existsSync(file), file).toBe(true);
+      const header = readFileSync(file).subarray(0, 12);
+      expect(header.toString('ascii', 0, 4)).toBe('RIFF');
+      expect(header.toString('ascii', 8, 12)).toBe('WAVE');
+    }
   });
 });

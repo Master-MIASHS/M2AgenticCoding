@@ -1,10 +1,7 @@
 import type Phaser from 'phaser';
 import type { GameState } from '../../types/GameState';
 
-/**
- * Clés attendues dans le cache audio de Phaser, à précharger depuis GameScene.preload()
- * quand les fichiers existeront.
- */
+/** Clés des sons dans le cache audio de Phaser, préchargés par preloadAudio(). */
 export const AUDIO_KEYS = {
   bombPlaced: 'bomb-placed',
   explosion: 'explosion',
@@ -12,6 +9,22 @@ export const AUDIO_KEYS = {
 } as const;
 
 export type AudioCue = (typeof AUDIO_KEYS)[keyof typeof AUDIO_KEYS];
+
+/** Fichiers générés par src/render/sounds/generate-sounds.mjs. */
+export const AUDIO_ASSET_PATHS: Record<AudioCue, string> = {
+  [AUDIO_KEYS.bombPlaced]: '/assets/sfx-bomb-placed.wav',
+  [AUDIO_KEYS.explosion]: '/assets/sfx-explosion.wav',
+  [AUDIO_KEYS.playerDeath]: '/assets/sfx-player-death.wav',
+};
+
+/** Charge chaque son de AUDIO_KEYS qui n'est pas déjà dans le cache audio. */
+export function preloadAudio(scene: Phaser.Scene): void {
+  for (const key of Object.values(AUDIO_KEYS)) {
+    if (!scene.cache.audio.exists(key)) {
+      scene.load.audio(key, AUDIO_ASSET_PATHS[key]);
+    }
+  }
+}
 
 // TODO: ramassage de bonus — un bonus qui disparaît de `GameState.items` a pu être
 // ramassé ou expiré (`despawnTimer`), et l'état ne permet pas de les distinguer.
