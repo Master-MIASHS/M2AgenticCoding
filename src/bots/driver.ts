@@ -141,7 +141,8 @@ export function toBotGameState(state: GameState, tick?: number): BotGameState {
  * qu'on ajoute donc ici.
  */
 export function canEnemyMoveTo(state: GameState, enemyId: string, position: Position): boolean {
-  if (!canMoveTo(state, enemyId, position)) return false
+  // Un ennemi peut entrer sur la case d'un joueur vivant : c'est le contact (#232, #244).
+  if (!canMoveTo(state, enemyId, position, { blockedByPlayers: false })) return false
 
   return !enemiesOf(state).some(
     (autre) =>
