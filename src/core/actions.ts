@@ -48,6 +48,33 @@ export function movePlayer(state: GameState, playerId: string, direction: Direct
 }
 
 /**
+ * Déplace un ennemi d'une case dans la direction donnée (#232). Symétrique
+ * à `movePlayer`, à une différence près : un ennemi peut entrer sur la
+ * case d'un joueur vivant pour initier le contact (sans ça, seul le
+ * joueur pouvait attaquer en marchant sur un ennemi), mais ne peut pas en
+ * superposer un autre. Retourne l'état inchangé si l'ennemi n'existe pas,
+ * est mort, si la partie est finie ou si la case cible est bloquée.
+ */
+export function moveEnemy(state: GameState, enemyId: string, direction: Direction): GameState {
+  const enemy = state.enemies?.find((candidate) => candidate.id === enemyId);
+  if (!enemy || !enemy.alive || state.status !== 'playing') {
+    return state;
+  }
+  const offset = OFFSETS[direction];
+  const next: Position = {
+    x: enemy.position.x + offset.x,
+    y: enemy.position.y + offset.y,
+  };
+  if (!canMoveTo(state, enemyId, next, { blockedByPlayers: false, blockedByEnemies: true })) {
+    return state;
+  }
+  const enemies = state.enemies!.map((candidate) =>
+    candidate.id === enemyId ? { ...candidate, position: next } : candidate,
+  );
+  return resolveGameRules({ ...state, enemies });
+}
+
+/**
  * Pose une bombe sur la case du joueur (si cette case n'a pas déjà
  * une bombe). La bombe explose au bout de BOMB_FUSION ticks.
  */
@@ -129,10 +156,14 @@ export function resolveExplosion(state: GameState, bombId: string): GameState {
 }
 
 /**
- * Avance la partie d'un tick : décompte les timers des bombes, puis fait
- * exploser en une seule réaction en chaîne toutes celles arrivées à 0.
- * Les explosions sont transitoires : seules celles du tick courant
- * figurent dans l'état retourné.
+ * Avance la partie d'un tick : décompte les timers des bombes, fait
+ * exploser en une seule réaction en chaîne toutes celles arrivées à 0, et
+ * avance le compteur `tick` (dont certaines stratégies de bots ont besoin,
+ * #199). Les explosions sont transitoires : seules celles du tick courant
+ * figurent dans l'état retourné. Le déplacement des ennemis (#199 point 2)
+ * est piloté depuis l'extérieur (voir #208, Bots) ; les dégâts (explosion
+ * et contact) et la fin de manche sont calculés par `resolveGameRules`,
+ * appelée en dernier.
  */
 export function tick(state: GameState): GameState {
   if (state.status !== 'playing') {
@@ -142,7 +173,10 @@ export function tick(state: GameState): GameState {
   const bombs = state.bombs.map((bomb) => ({ ...bomb, timer: bomb.timer - 1 }));
   const triggeredIds = bombs.filter((bomb) => bomb.timer <= 0).map((bomb) => bomb.id);
 
-  const next = detonate({ ...state, bombs, explosions: [] }, triggeredIds);
+  const next = detonate(
+    { ...state, bombs, explosions: [], tick: (state.tick ?? 0) + 1 },
+    triggeredIds,
+  );
 
   return resolveGameRules(next);
 }

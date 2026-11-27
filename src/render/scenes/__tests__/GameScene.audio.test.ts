@@ -3,9 +3,12 @@ import type { GameState } from '../../../../types/GameState'
 import { TileType } from '../../../../types/Map'
 
 // Phaser a besoin d'un vrai canvas : Scene est remplacée par une doublure qui
-// garde seulement l'émetteur d'événements dont GameScene dépend pour shutdown().
+// garde seulement ce dont GameScene dépend (chargeur pour preload(), émetteur
+// d'événements pour shutdown()).
 const fakes = vi.hoisted(() => {
   class FakeScene {
+    readonly textures = { exists: () => true }
+    readonly load = { image: vi.fn() }
     private readonly handlers = new Map<string, { fn: () => void; ctx: unknown }>()
     readonly events = {
       once: (event: string, fn: () => void, ctx: unknown) => this.handlers.set(event, { fn, ctx }),
@@ -32,13 +35,22 @@ const fakes = vi.hoisted(() => {
       destroy = vi.fn()
     }
 
-  return { FakeScene, FakeAudioManager, fakeRenderer }
+  return {
+    FakeScene,
+    FakeAudioManager,
+    fakeRenderer,
+    preloadAudio: vi.fn(),
+    preloadItemTexture: vi.fn(),
+  }
 })
 
 vi.mock('phaser', () => ({
   default: { Scene: fakes.FakeScene, Scenes: { Events: { SHUTDOWN: 'shutdown' } } },
 }))
-vi.mock('../../audio', () => ({ AudioManager: fakes.FakeAudioManager }))
+vi.mock('../../audio', () => ({
+  AudioManager: fakes.FakeAudioManager,
+  preloadAudio: fakes.preloadAudio,
+}))
 vi.mock('../../renderers/PlayerRenderer', () => ({
   PLAYER_ASSET_PATH: '',
   PLAYER_TEXTURE_KEY: '',
@@ -48,13 +60,17 @@ vi.mock('../../renderers/BombRenderer', () => ({
   BombRenderer: fakes.fakeRenderer(),
   preloadBombTexture: vi.fn(),
 }))
+vi.mock('../../renderers/EnemyRenderer', () => ({
+  EnemyRenderer: fakes.fakeRenderer(),
+  preloadEnemyTexture: vi.fn(),
+}))
 vi.mock('../../renderers/ExplosionRenderer', () => ({
   ExplosionRenderer: fakes.fakeRenderer(),
   preloadExplosionTexture: vi.fn(),
 }))
 vi.mock('../../renderers/ItemRenderer', () => ({
   ItemRenderer: fakes.fakeRenderer(),
-  preloadItemTexture: vi.fn(),
+  preloadItemTexture: fakes.preloadItemTexture,
 }))
 
 const { GameScene } = await import('../GameScene')
@@ -76,6 +92,16 @@ function createScene() {
 describe('GameScene — AudioManager', () => {
   beforeEach(() => {
     fakes.FakeAudioManager.instances = []
+    vi.clearAllMocks()
+  })
+
+  it('précharge les sons dans preload(), après les textures', () => {
+    const scene = new GameScene()
+    scene.preload()
+    expect(fakes.preloadAudio).toHaveBeenCalledExactlyOnceWith(scene)
+    expect(fakes.preloadAudio.mock.invocationCallOrder[0]).toBeGreaterThan(
+      fakes.preloadItemTexture.mock.invocationCallOrder[0],
+    )
   })
 
   it('crée l’AudioManager dans create(), lié à la scène', () => {
