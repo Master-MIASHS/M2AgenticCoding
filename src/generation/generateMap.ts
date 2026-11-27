@@ -3,15 +3,16 @@ import type { Rng } from './rng';
 import { createRng } from './rng';
 import { isMapFullyAccessible, scatterDestructibleWalls } from './grid';
 import { generateRandomMap } from './algorithms/random';
+import { generateDfsMap } from './algorithms/dfs';
 import { generatePrimMap } from './algorithms/prim';
 
 /**
  * Difficultés réellement disponibles aujourd'hui dans generateMap().
  *
  * Le projet en prévoit 4 au total : Facile (automate cellulaire), Moyen
- * (Prim), Difficile (DFS), Aléatoire (random, ce fichier). Seules
- * "random" et "prim" sont câblées pour l'instant — les deux autres
- * algorithmes sont encore en cours d'intégration. Exposer un type plus
+ * (Prim), Difficile (DFS), Aléatoire (random, ce fichier). Sont câblées :
+ * "random", "prim" (Moyen, algorithms/prim.ts) et "dfs" (Difficile, algorithms/dfs.ts) —
+ * l'automate cellulaire est encore en cours d'intégration. Exposer un type plus
  * large que ce qui est réellement branché donnerait un faux contrat public
  * aux équipes qui consomment generateMap().
  *
@@ -19,7 +20,7 @@ import { generatePrimMap } from './algorithms/prim';
  * d'une valeur et dispatch() gagne un cas de plus — un changement ciblé à
  * chaque fois, pas une réécriture.
  */
-export type Difficulty = 'random' | 'prim';
+export type Difficulty = 'random' | 'prim' | 'dfs';
 
 export interface GenerateMapOptions {
   width: number;
@@ -103,11 +104,12 @@ export function generateMap({ width, height, difficulty, seed }: GenerateMapOpti
  * seulement si cet algo gère vraiment ses propres murs cassables (sinon le
  * laisser au passage commun).
  */
+// 'dfs' n'y est pas : le labyrinthe DFS n'en pose aucun, le passage commun les ajoute.
 const DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS = new Set<Difficulty>(['random', 'prim']);
 
 /**
  * Filet de sécurité à l'exécution : même si le type Difficulty n'autorise
- * que "random" et "prim" aujourd'hui côté TypeScript, cette fonction reste défensive
+ * que "random", "prim" et "dfs" aujourd'hui côté TypeScript, cette fonction reste défensive
  * si une valeur invalide arrive quand même au runtime (JS non typé côté
  * appelant, JSON, etc.) — elle échoue alors avec un message explicite
  * plutôt que de laisser passer un comportement silencieusement incorrect.
@@ -119,6 +121,10 @@ function dispatch(difficulty: Difficulty, opts: { width: number; height: number;
 
     case 'prim':
       return generatePrimMap(opts);
+
+    // Labyrinthe sans mur cassable : le passage commun en ajoute ensuite.
+    case 'dfs':
+      return generateDfsMap(opts);
 
     default:
       throw new Error(
