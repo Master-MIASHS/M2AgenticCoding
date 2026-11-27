@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import type { GameState } from '../../../types/GameState';
+import { TileType } from '../../../types/Map';
+import type { Character } from '../../characters/characterModel';
+import { createEmptyMap } from '../../generation/grid';
+import { createBoostItem, createHeartItem } from '../../objects/items';
+import { movePlayer } from '../actions';
+
+function createState(): GameState {
+  return {
+    map: createEmptyMap(5, 5),
+    players: [
+      { id: 'p1', position: { x: 1, y: 1 }, direction: 'down', speed: 1, alive: true },
+      { id: 'p2', position: { x: 4, y: 4 }, direction: 'down', speed: 1, alive: true },
+    ],
+    bombs: [],
+    explosions: [],
+    items: [],
+    status: 'playing',
+  };
+}
+
+const player = (state: GameState, id: string) => state.players.find((p) => p.id === id) as Character;
+
+describe('movePlayer : ramassage des items', () => {
+  it('ramasse l’item de la case d’arrivée, applique son effet et le retire', () => {
+    const state = createState();
+    state.items = [createBoostItem('i1', { x: 2, y: 1 }, 'range_up')];
+
+    const next = movePlayer(state, 'p1', 'right');
+
+    expect(next.items).toEqual([]);
+    expect(player(next, 'p1').bombRange).toBe(1);
+    expect(player(next, 'p1').position).toEqual({ x: 2, y: 1 });
+  });
+
+  it('ne touche ni aux autres joueurs ni aux items des autres cases', () => {
+    const state = createState();
+    const other = createBoostItem('i2', { x: 0, y: 0 }, 'bomb_up');
+    state.items = [createBoostItem('i1', { x: 2, y: 1 }, 'range_up'), other];
+
+    const next = movePlayer(state, 'p1', 'right');
+
+    expect(next.items).toEqual([other]);
+    expect(next.players[1]).toBe(state.players[1]);
+  });
+
+  it('ne ramasse rien quand le déplacement est refusé', () => {
+    const state = createState();
+    state.map.tiles[1][2] = TileType.WALL;
+    state.items = [createBoostItem('i1', { x: 2, y: 1 }, 'range_up')];
+
+    expect(movePlayer(state, 'p1', 'right')).toBe(state);
+  });
+
+  it('laisse le joueur tel quel quand la case d’arrivée est vide', () => {
+    const state = createState();
+    state.items = [createBoostItem('i1', { x: 4, y: 0 }, 'range_up')];
+
+    const next = movePlayer(state, 'p1', 'right');
+
+    expect(next.items).toEqual(state.items);
+    expect(player(next, 'p1').health).toBeUndefined();
+  });
+
+  it('garde les points de vie existants quand un cœur est ramassé', () => {
+    const state = createState();
+    state.players[0] = { ...state.players[0], health: 2, maxHealth: 3 } as Character;
+    state.items = [createHeartItem('i1', { x: 2, y: 1 }, 1)];
+
+    const next = movePlayer(state, 'p1', 'right');
+
+    expect(player(next, 'p1').health).toBe(3);
+  });
+
+  it('ne modifie pas l’état d’origine', () => {
+    const state = createState();
+    state.items = [createBoostItem('i1', { x: 2, y: 1 }, 'speed_up')];
+    const before = JSON.parse(JSON.stringify(state));
+
+    movePlayer(state, 'p1', 'right');
+
+    expect(state).toEqual(before);
+  });
+
+  it('fonctionne sans liste d’items', () => {
+    const state = createState();
+    delete state.items;
+
+    expect(movePlayer(state, 'p1', 'right').players[0].position).toEqual({ x: 2, y: 1 });
+  });
+});

@@ -6,13 +6,18 @@ import type { GameMap } from '../../types/Map';
 import { TileType } from '../../types/Map';
 import type { Player } from '../../types/Player';
 import type { Position } from '../../types/Position';
+import { applyEffect, type Character } from '../characters/characterModel';
 import { resolveChainReaction } from '../objects/explosion';
+import { collectItems } from '../objects/items';
+import { samePosition } from '../shared/position';
 import { canMoveTo, resolveGameRules } from './rules';
 
 /** Portée par défaut d'une bombe (cases de chaque côté du centre). */
 const BOMB_RANGE = 3;
 /** Nombre de ticks avant qu'une bombe posée n'explose. */
 const BOMB_FUSION = 3;
+/** Points de vie d'un joueur qui n'en a pas encore : le Core tue en un coup. */
+const DEFAULT_HEALTH = 1;
 
 /** Décalage de case pour chaque direction. */
 const OFFSETS: Record<Direction, Position> = {
@@ -21,6 +26,28 @@ const OFFSETS: Record<Direction, Position> = {
   down: { x: 0, y: 1 },
   left: { x: -1, y: 0 },
 };
+
+/**
+ * Fait ramasser au joueur les items de sa case (Bombs/Objects, #158) et les
+ * retire de la partie. Les effets sont appliqués par `applyEffect` (Characters,
+ * #149), qui a besoin de points de vie : un joueur sans `health` en reçoit
+ * `DEFAULT_HEALTH`. La durée des effets temporaires n'est pas encore gérée.
+ */
+function collectPlayerItems(state: GameState, playerId: string): GameState {
+  const player = state.players.find((p) => p.id === playerId);
+  const items = state.items ?? [];
+  if (!player || !items.some((item) => samePosition(item.position, player.position))) {
+    return state;
+  }
+  const { health = DEFAULT_HEALTH, maxHealth = DEFAULT_HEALTH } = player as Partial<Character>;
+  const character: Character = { ...player, health, maxHealth };
+  const collected = collectItems(items, character, applyEffect);
+  return {
+    ...state,
+    players: state.players.map((p) => (p.id === playerId ? collected.target : p)),
+    items: collected.items,
+  };
+}
 
 /**
  * Déplace un joueur d'une case dans la direction donnée.
@@ -44,7 +71,7 @@ export function movePlayer(state: GameState, playerId: string, direction: Direct
   const players: Player[] = state.players.map((p) =>
     p.id === playerId ? { ...p, position: next, direction } : p,
   );
-  return resolveGameRules({ ...state, players });
+  return resolveGameRules(collectPlayerItems({ ...state, players }, playerId));
 }
 
 /**
