@@ -102,6 +102,37 @@ describe('resolveExplosion', () => {
 
     expect(resolveExplosion(state, 'unknown')).toBe(state);
   });
+
+  it('drops items when a destructible wall is destroyed (35% chance per wall)', () => {
+    const state = createState();
+    // Place un mur destructible dans la zone d'explosion de la bombe.
+    state.map.tiles[1][2] = TileType.WALL_DESTRUCTIBLE;
+    state.bombs = [
+      { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 1 }, range: 2, timer: 0 },
+    ];
+
+    // On teste sur plusieurs ticks pour vérifier que l'item apparaît
+    // éventuellement (35% de chance par mur). Sur 20 essais, la probabilité
+    // de ne jamais tomber est (0.65)^20 ≈ 0.002, donc quasi sûr.
+    let itemDropped = false;
+    for (let i = 0; i < 20 && !itemDropped; i++) {
+      const freshState = createState();
+      freshState.map.tiles[1][2] = TileType.WALL_DESTRUCTIBLE;
+      freshState.bombs = [
+        { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 1 }, range: 2, timer: 0 },
+      ];
+      freshState.tick = i; // seed différente par essai
+      const next = resolveExplosion(freshState, 'b1');
+      // Le mur doit être détruit
+      expect(next.map.tiles[1][2]).toBe(TileType.FLOOR);
+      if (next.items && next.items.length > 0) {
+        itemDropped = true;
+        expect(next.items[0].position).toEqual({ x: 2, y: 1 });
+        expect(['boost', 'heart']).toContain(next.items[0].itemType);
+      }
+    }
+    expect(itemDropped).toBe(true);
+  });
 });
 
 describe('tick with chain reactions', () => {
