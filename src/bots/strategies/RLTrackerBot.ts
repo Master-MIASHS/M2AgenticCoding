@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * RLtrackerBot — Tracker / Traqueur, version apprentissage
+ * RLTrackerBot — Tracker / Traqueur, version apprentissage
  * ------------------------------------------------------------
  * Pendant du `trackerBot.ts` du mode normal (difficulté : Moyen).
  *

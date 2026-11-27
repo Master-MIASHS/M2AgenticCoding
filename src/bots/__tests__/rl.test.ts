@@ -44,9 +44,9 @@ import {
   RL_BOMBER_ACTIONS,
   RLBomberBotStrategy,
   rlBomberReward,
-} from '../strategies/RLbomberBot'
-import { RL_SLIME_REWARDS } from '../strategies/RLslimeBot'
-import { RL_TRACKER_REWARDS, TRACKER_BOOST_THRESHOLD } from '../strategies/RLtrackerBot'
+} from '../strategies/RLBomberBot'
+import { RL_SLIME_REWARDS } from '../strategies/RLSlimeBot'
+import { RL_TRACKER_REWARDS, TRACKER_BOOST_THRESHOLD } from '../strategies/RLTrackerBot'
 import { createInitialState } from '../../core/state'
 import { tick } from '../../core/actions'
 import type { Direction } from '../../../types/Direction'

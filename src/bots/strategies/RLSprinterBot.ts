@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * RLsprinterBot — Sprinter / Fonceur, version apprentissage
+ * RLSprinterBot — Sprinter / Fonceur, version apprentissage
  * ------------------------------------------------------------
  * Pendant du `sprinterBot.ts` du mode normal (difficulté : Difficile).
  *

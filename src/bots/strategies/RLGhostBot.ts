@@ -19,7 +19,7 @@
  *   - La LENTEUR (0.5). `movePlayer` avance d'une case par tick pour
  *     tout le monde.
  *
- * Conséquence assumée : à ce stade, RLGhostBot et RLtrackerBot
+ * Conséquence assumée : à ce stade, RLGhostBot et RLTrackerBot
  * apprennent la même tâche, avec des barèmes légèrement différents.
  * Les différencier vraiment demande que le Core implémente d'abord
  * vitesse et traversée de murs — ce n'est pas au mode RL de

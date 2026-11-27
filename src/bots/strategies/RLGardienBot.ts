@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * RLgardienBot — Gardien, version apprentissage
+ * RLGardienBot — Gardien, version apprentissage
  * ------------------------------------------------------------
  * Pendant du `gardienBot.ts` du mode normal (difficulté : moyen à
  * difficile).

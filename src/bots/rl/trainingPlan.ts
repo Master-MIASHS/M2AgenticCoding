@@ -14,12 +14,12 @@
  * ============================================================
  */
 
-import { RL_BOMBER_DEFINITION } from '../strategies/RLbomberBot'
-import { RL_GARDIEN_DEFINITION } from '../strategies/RLgardienBot'
+import { RL_BOMBER_DEFINITION } from '../strategies/RLBomberBot'
+import { RL_GARDIEN_DEFINITION } from '../strategies/RLGardienBot'
 import { RL_GHOST_DEFINITION } from '../strategies/RLGhostBot'
-import { RL_SLIME_DEFINITION } from '../strategies/RLslimeBot'
-import { RL_SPRINTER_DEFINITION } from '../strategies/RLsprinterBot'
-import { RL_TRACKER_DEFINITION } from '../strategies/RLtrackerBot'
+import { RL_SLIME_DEFINITION } from '../strategies/RLSlimeBot'
+import { RL_SPRINTER_DEFINITION } from '../strategies/RLSprinterBot'
+import { RL_TRACKER_DEFINITION } from '../strategies/RLTrackerBot'
 import { bomberEpisode, guardianEpisode, pursuitEpisode, scriptedOpponents } from './scenarios'
 import type { GameState } from '../../../types/GameState'
 import type { Episode } from './train'

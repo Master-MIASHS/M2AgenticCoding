@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * RLslimeBot — Slime, version apprentissage
+ * RLSlimeBot — Slime, version apprentissage
  * ------------------------------------------------------------
  * Pendant du `slimeBot.ts` du mode normal (difficulté : Facile).
  *

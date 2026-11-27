@@ -34,12 +34,12 @@ import type {
   BotStrategy,
 } from '../../../types/BotStrategy'
 import type { Position } from '../../../types/Position'
-import { RLBomberBotStrategy } from '../strategies/RLbomberBot'
-import { RLGardienBotStrategy } from '../strategies/RLgardienBot'
+import { RLBomberBotStrategy } from '../strategies/RLBomberBot'
+import { RLGardienBotStrategy } from '../strategies/RLGardienBot'
 import { RLGhostBotStrategy } from '../strategies/RLGhostBot'
-import { RLSlimeBotStrategy } from '../strategies/RLslimeBot'
-import { RLSprinterBotStrategy } from '../strategies/RLsprinterBot'
-import { RLTrackerBotStrategy } from '../strategies/RLtrackerBot'
+import { RLSlimeBotStrategy } from '../strategies/RLSlimeBot'
+import { RLSprinterBotStrategy } from '../strategies/RLSprinterBot'
+import { RLTrackerBotStrategy } from '../strategies/RLTrackerBot'
 import type { RLBotStrategy } from './types'
 
 /** Préfixe des clés du mode RL dans le registre partagé. */

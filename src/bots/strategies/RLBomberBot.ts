@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * RLbomberBot — Bomber / Artificier, version apprentissage
+ * RLBomberBot — Bomber / Artificier, version apprentissage
  * ------------------------------------------------------------
  * Pendant du `bomberBot.ts` du mode normal. Là où celui-ci suit une
  * machine à états écrite à la main ('hunting' / 'retreating'), celui-ci
