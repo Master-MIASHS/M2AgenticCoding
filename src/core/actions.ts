@@ -6,18 +6,16 @@ import type { GameMap } from '../../types/Map';
 import { TileType } from '../../types/Map';
 import type { Player } from '../../types/Player';
 import type { Position } from '../../types/Position';
-import { applyEffect, type Character } from '../characters/characterModel';
 import { resolveChainReaction } from '../objects/explosion';
+import { canMoveTo, resolveGameRules } from './rules';
+import { applyEffect, type Character } from '../characters/characterModel';
 import { collectItems } from '../objects/items';
 import { samePosition } from '../shared/position';
-import { canMoveTo, resolveGameRules } from './rules';
 
 /** Portée par défaut d'une bombe (cases de chaque côté du centre). */
 const BOMB_RANGE = 3;
 /** Nombre de ticks avant qu'une bombe posée n'explose. */
 const BOMB_FUSION = 3;
-/** Points de vie d'un joueur qui n'en a pas encore : le Core tue en un coup. */
-const DEFAULT_HEALTH = 1;
 
 /** Décalage de case pour chaque direction. */
 const OFFSETS: Record<Direction, Position> = {
@@ -26,6 +24,9 @@ const OFFSETS: Record<Direction, Position> = {
   down: { x: 0, y: 1 },
   left: { x: -1, y: 0 },
 };
+
+/** Points de vie d'un joueur qui n'en a pas encore : le Core tue en un coup. */
+const DEFAULT_HEALTH = 1;
 
 /**
  * Fait ramasser au joueur les items de sa case (Bombs/Objects, #158) et les
