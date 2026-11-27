@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyMap } from '../../generation/grid';
 import { TileType } from '../../../types/Map';
 import type { GameState } from '../../../types/GameState';
-import { movePlayer, tick } from '../actions';
+import { moveEnemy, movePlayer, tick } from '../actions';
 import { canMoveTo, isHitByExplosion, resolveGameRules } from '../rules';
 
 function createState(): GameState {
@@ -31,6 +31,21 @@ describe('collisions', () => {
     expect(canMoveTo(state, 'p1', { x: 3, y: 3 })).toBe(false);
     expect(canMoveTo(state, 'p1', { x: -1, y: 1 })).toBe(false);
     expect(canMoveTo(state, 'p1', { x: 1, y: 0 })).toBe(true);
+  });
+
+  it('respects blockedByPlayers/blockedByEnemies options (#232)', () => {
+    const state = createState();
+    state.enemies = [
+      { id: 'ghost-1', type: 'ghost', difficulty: 'Facile', position: { x: 0, y: 1 }, stats: { speed: 0.5, hp: 1, damage: 1 }, abilities: [], alive: true },
+    ];
+
+    // Un ennemi (blockedByPlayers: false) peut entrer sur la case d'un joueur vivant.
+    expect(canMoveTo(state, 'ghost-1', { x: 3, y: 3 }, { blockedByPlayers: false })).toBe(true);
+    // ... mais pas sur celle d'un autre ennemi vivant (blockedByEnemies: true).
+    expect(canMoveTo(state, 'ghost-2', { x: 0, y: 1 }, { blockedByEnemies: true })).toBe(false);
+    // Les valeurs par défaut reproduisent le comportement historique de movePlayer.
+    expect(canMoveTo(state, 'p1', { x: 3, y: 3 })).toBe(false);
+    expect(canMoveTo(state, 'p1', { x: 0, y: 1 })).toBe(true);
   });
 
   it('lets a player leave a bomb but prevents entering its cell again', () => {
@@ -164,5 +179,56 @@ describe('enemies (#199)', () => {
     state.enemies = [];
 
     expect(resolveGameRules(state)).toBe(state);
+  });
+});
+
+describe('moveEnemy (#232)', () => {
+  it('moves a living enemy one cell in the given direction', () => {
+    const state = createState();
+    state.enemies = [ghostAt(0, 0)];
+
+    const next = moveEnemy(state, 'ghost-1', 'right');
+
+    expect(next.enemies?.[0].position).toEqual({ x: 1, y: 0 });
+    expect(state.enemies?.[0].position).toEqual({ x: 0, y: 0 });
+  });
+
+  it('lets an enemy enter a living player cell and initiate contact', () => {
+    const state = createState();
+    state.players = [state.players[0]]; // p1 à (1, 1)
+    state.enemies = [ghostAt(0, 1)];
+
+    const next = moveEnemy(state, 'ghost-1', 'up'); // (0, 1) -> (0, 0), pas de contact
+
+    expect(next.enemies?.[0].position).toEqual({ x: 0, y: 0 });
+
+    const onPlayer = moveEnemy(state, 'ghost-1', 'right'); // (0, 1) -> (1, 1) = p1
+
+    expect(onPlayer.enemies?.[0].position).toEqual({ x: 1, y: 1 });
+    expect(onPlayer.players[0].alive).toBe(false);
+    expect(onPlayer.status).toBe('lost');
+  });
+
+  it('does not let two enemies overlap', () => {
+    const state = createState();
+    state.enemies = [ghostAt(0, 1), { ...ghostAt(1, 1), id: 'ghost-2' }];
+
+    expect(moveEnemy(state, 'ghost-1', 'right')).toBe(state);
+  });
+
+  it('is blocked by a hard wall, like movePlayer', () => {
+    const state = createState();
+    state.map.tiles[0][1] = TileType.WALL;
+    state.enemies = [ghostAt(0, 0)];
+
+    expect(moveEnemy(state, 'ghost-1', 'right')).toBe(state);
+  });
+
+  it('ignores dead or missing enemies', () => {
+    const state = createState();
+    state.enemies = [ghostAt(0, 0, false)];
+
+    expect(moveEnemy(state, 'ghost-1', 'right')).toBe(state);
+    expect(moveEnemy(state, 'missing-enemy', 'right')).toBe(state);
   });
 });

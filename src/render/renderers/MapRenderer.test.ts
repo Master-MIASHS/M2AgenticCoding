@@ -108,7 +108,7 @@ describe('MapRenderer', () => {
       [0, 1, 2, 3].map((x) => mapTileFrame(gameState.map, { x, y: 0 })),
     )
     expect(MAP_TILE_FRAMES.floor).toContain(images[0].frame)
-    expect(MAP_TILE_FRAMES.wall).toContain(images[1].frame)
+    expect(MAP_TILE_FRAMES.wallFront).toContain(images[1].frame)
     expect(images[2].frame).toBe(MAP_TILE_FRAMES.crate)
     expect(images[3].frame).toBe(MAP_TILE_FRAMES.spawn[0])
     for (const image of images) {

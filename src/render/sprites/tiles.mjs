@@ -1,12 +1,18 @@
 /**
- * Sprite sheet des cases de la carte : frames de 32 × 32 px, 5 colonnes et 4 lignes.
+ * Sprite sheet des cases de la carte : frames de 32 × 32 px, 9 colonnes et 8 lignes.
  *
  * - ligne 0 : sol en herbe, 4 variantes (colonnes 0 à 3), puis le même sol assombri
  *   en haut par l'ombre d'un bloc posé juste au-dessus (colonne 4) ;
- * - ligne 1 : mur indestructible, bloc de pierre bleue vu de trois quarts, 3 variantes ;
- * - ligne 2 : caisse destructible posée sur l'herbe (colonne 0), puis 4 étapes de
+ * - lignes 1 à 3 : mur indestructible dont on voit la face avant (pas de mur juste
+ *   en dessous), une ligne par variante. Colonne = 4 s'il y a un mur au-dessus
+ *   + 2 s'il y en a un à gauche + 1 s'il y en a un à droite ;
+ * - lignes 4 et 5 : dessus de mur, quand un mur continue juste en dessous ; ligne 4
+ *   sans mur au-dessus, ligne 5 avec. Colonne = 3 × bord gauche + bord droit, où
+ *   chaque bord vaut 0 (pas de mur), 1 (mur dont on voit la face avant) ou
+ *   2 (dessus de mur) ;
+ * - ligne 6 : caisse destructible posée sur l'herbe (colonne 0), puis 4 étapes de
  *   bris (colonnes 1 à 4), dessinées sur fond transparent pour passer par-dessus le sol ;
- * - ligne 3 : point d'apparition, plateforme lumineuse en 2 frames (colonnes 0 et 1).
+ * - ligne 7 : point d'apparition, plateforme lumineuse en 2 frames (colonnes 0 et 1).
  *
  * Toutes les cases sont opaques, sauf les étapes de bris. Disposition lue par
  * src/render/renderers/mapTiles.ts : à garder synchronisée.
@@ -123,6 +129,41 @@ function drawGrass(variant, { shadowed = false } = {}) {
 }
 
 // ── Mur indestructible : bloc de pierre bleue ───────────────────────────────
+//
+// Les murs voisins se raccordent. Un mur qui a un autre mur juste en dessous ne
+// montre que son dessus, qui se prolonge dans la case du dessous : une colonne de
+// murs forme une bande continue, comme une rangée. Les bords éclairés (haut,
+// gauche) et ombrés (droite) du dessus ne sont tracés que là où le mur s'arrête,
+// pour que les angles se rejoignent sans trait.
+
+/** Ce qui borde un dessus de mur à gauche ou à droite (colonne de la ligne 4 ou 5). */
+const WALL_SIDES = ['open', 'front', 'top']
+
+/**
+ * Première ligne où tracer le bord du dessus, selon ce qui le borde : rien (bord
+ * entier), la face avant d'un mur voisin (sous son propre dessus), ou le dessus
+ * d'un mur voisin (pas de bord, les deux dessus se rejoignent).
+ */
+const EDGE_FROM = { open: 0, front: WALL_TOP_HEIGHT, top: Infinity }
+
+/**
+ * Dessus de pierre, éclairé par le haut à gauche, fait de dalles posées dans le
+ * sens du mur : `isJoint(x, y)` dit où passent les joints entre deux dalles.
+ */
+function stoneTopColor(x, y, { topEdge, leftFrom, rightFrom, isJoint }) {
+  if ((y === 0 && topEdge) || (x === 0 && y >= leftFrom)) return STONE_WALL.topLight
+  if (x === FRAME_SIZE - 1 && y >= rightFrom) return STONE_WALL.topShadow
+  if (isJoint(x, y)) return STONE_WALL.topShadow
+  const grain = noise(x, y, 41) % 23
+  if (grain === 0) return STONE_WALL.topLight
+  if (grain === 1) return STONE_WALL.topShadow
+  return STONE_WALL.top
+}
+
+/** Joint du dessus d'un mur à face avant : une seule dalle par case, jointe à celle de la case voisine. */
+function isBandJoint(x) {
+  return x === FRAME_SIZE - 1
+}
 
 /** Rangées de pierres de la face avant : [première ligne, dernière ligne, joints verticaux]. */
 const BRICK_ROWS = [
@@ -131,13 +172,16 @@ const BRICK_ROWS = [
   [25, 30, [15]],
 ]
 
-function wallColor(x, y) {
+function wallColor(x, y, { up, left, right }) {
   if (y < WALL_TOP_HEIGHT) {
-    // Face supérieure, éclairée par le haut.
+    // Face supérieure : son bord bas marque l'arête avec la face avant.
     if (y === WALL_TOP_HEIGHT - 1) return STONE_WALL.topShadow
-    if (y === 0 || x === 0) return STONE_WALL.topLight
-    if (x === FRAME_SIZE - 1) return STONE_WALL.topShadow
-    return noise(x, y, 41) % 17 === 0 ? STONE_WALL.topLight : STONE_WALL.top
+    return stoneTopColor(x, y, {
+      topEdge: !up,
+      leftFrom: left ? EDGE_FROM.top : EDGE_FROM.open,
+      rightFrom: right ? EDGE_FROM.top : EDGE_FROM.open,
+      isJoint: isBandJoint,
+    })
   }
   if (y === FRAME_SIZE - 1 || x === FRAME_SIZE - 1) return STONE_WALL.mortar
   if (y === 17 || y === 24) return STONE_WALL.mortar
@@ -153,24 +197,52 @@ function wallColor(x, y) {
 /** Fissure de la variante 1 : points successifs, de haut en bas. */
 const CRACK = [[21, 11], [21, 12], [22, 13], [22, 14], [21, 15], [21, 16], [20, 19], [21, 20], [21, 21], [22, 22]]
 
-function drawWall(variant) {
+/** Mur dont on voit la face avant ; `neighbours` dit où il touche un autre mur. */
+function drawWall(variant, neighbours) {
   const frame = createImage(FRAME_SIZE, FRAME_SIZE)
-  paint(frame, wallColor)
+  paint(frame, (x, y) => wallColor(x, y, neighbours))
   if (variant === 1) {
     for (const [x, y] of CRACK) {
       setPixel(frame, x, y, STONE_WALL.mortar)
     }
   }
   if (variant === 2) {
-    // Coin écorné et petit éclat de pierre sur le dessus.
-    fillRect(frame, 1, 1, 3, 2, STONE_WALL.topShadow)
-    setPixel(frame, 1, 3, STONE_WALL.topShadow)
+    // Coin écorné, seulement s'il est à l'air libre, et petit éclat de pierre sur le dessus.
+    if (!neighbours.up && !neighbours.left) {
+      fillRect(frame, 1, 1, 3, 2, STONE_WALL.topShadow)
+      setPixel(frame, 1, 3, STONE_WALL.topShadow)
+    }
     setPixel(frame, 20, 4, STONE_WALL.topShadow)
     setPixel(frame, 21, 4, STONE_WALL.topLight)
     setPixel(frame, 9, 27, STONE_WALL.frontLight)
     setPixel(frame, 10, 27, STONE_WALL.frontDark)
   }
   return frame
+}
+
+/** Dessus d'un mur qui continue juste en dessous ; `left` et `right` sont des WALL_SIDES. */
+function drawWallTop({ up, left, right }) {
+  const frame = createImage(FRAME_SIZE, FRAME_SIZE)
+  // Dalles de 16 px de haut le long de la colonne ; à côté du dessus d'un mur à
+  // face avant, un joint vertical le sépare des dalles de ce mur.
+  const isJoint = (x, y) =>
+    y === 15 || y === FRAME_SIZE - 1 || (x === FRAME_SIZE - 1 && right === 'front' && y < WALL_TOP_HEIGHT)
+  paint(frame, (x, y) =>
+    stoneTopColor(x, y, { topEdge: !up, leftFrom: EDGE_FROM[left], rightFrom: EDGE_FROM[right], isJoint }),
+  )
+  return frame
+}
+
+/** Ligne de murs à face avant d'une variante : les 8 combinaisons de voisins haut, gauche, droite. */
+function wallRow(variant) {
+  return [0, 1, 2, 3, 4, 5, 6, 7].map((mask) =>
+    drawWall(variant, { up: (mask & 4) !== 0, left: (mask & 2) !== 0, right: (mask & 1) !== 0 }),
+  )
+}
+
+/** Ligne de dessus de mur : les 9 combinaisons de bords gauche et droit. */
+function wallTopRow(up) {
+  return WALL_SIDES.flatMap((left) => WALL_SIDES.map((right) => drawWallTop({ up, left, right })))
 }
 
 // ── Caisse destructible ─────────────────────────────────────────────────────
@@ -308,7 +380,9 @@ function drawSpawn(step) {
 export function drawTileSheet() {
   return assembleSheet([
     [0, 1, 2, 3].map((variant) => drawGrass(variant)).concat(drawGrass(0, { shadowed: true })),
-    [0, 1, 2].map(drawWall),
+    ...[0, 1, 2].map(wallRow),
+    wallTopRow(false),
+    wallTopRow(true),
     [drawCrate(), ...[0, 1, 2, 3].map(drawCrateBreaking)],
     [0, 1].map(drawSpawn),
   ])

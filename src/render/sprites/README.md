@@ -76,16 +76,19 @@ Ligne 7 : nuage de disparition, commun à tous les ennemis, en 5 étapes (colonn
 
 Chaque ennemi est dessiné par une fonction de `enemies.mjs`, à partir d'ellipses ombrées comme la bombe. Pour ajouter un type, ajouter sa fonction et son nom à `ENEMY_ORDER`, juste avant `unknown`, puis la ligne correspondante dans `ENEMY_ROWS` (`EnemyRenderer.ts`).
 
-### `tiles.png` : 5 colonnes × 4 lignes
+### `tiles.png` : 9 colonnes × 8 lignes
 
 | Ligne | Contenu |
 | --- | --- |
 | 0 | sol en herbe, 4 variantes (colonnes 0 à 3) ; colonne 4 : le même sol, assombri par l'ombre d'un bloc posé sur la case du dessus |
-| 1 | mur indestructible, bloc de pierre bleue vu de trois quarts, 3 variantes |
-| 2 | caisse destructible posée sur l'herbe (colonne 0), puis 4 étapes de bris (colonnes 1 à 4) sur fond transparent, à afficher par-dessus le sol qui la remplace |
-| 3 | point d'apparition, plateforme lumineuse en 2 frames à alterner |
+| 1 à 3 | mur indestructible dont on voit la face avant (pas de mur juste en dessous), bloc de pierre bleue vu de trois quarts, une ligne par variante ; colonne = 4 s'il y a un mur au-dessus + 2 à gauche + 1 à droite |
+| 4 et 5 | dessus de mur, quand un mur continue juste en dessous : ligne 4 sans mur au-dessus, ligne 5 avec ; colonne = 3 × bord gauche + bord droit (0 : pas de mur, 1 : mur à face avant, 2 : dessus de mur) |
+| 6 | caisse destructible posée sur l'herbe (colonne 0), puis 4 étapes de bris (colonnes 1 à 4) sur fond transparent, à afficher par-dessus le sol qui la remplace |
+| 7 | point d'apparition, plateforme lumineuse en 2 frames à alterner |
 
-Toutes les cases sont opaques, sauf les étapes de bris. `src/render/renderers/mapTiles.ts` donne les numéros de frame (`MAP_TILE_FRAMES`), le préchargement (`preloadMapTiles`) et la frame d'une case de la carte (`mapTileFrame`), avec les variantes et l'ombre sous les blocs. `MapRenderer.ts` affiche chaque case avec cette frame.
+Les murs voisins se raccordent : un mur posé sur un autre ne montre que son dessus, en dalles de pierre, si bien qu'une colonne de murs forme une bande continue, comme une rangée. Les bords du dessus ne sont tracés que là où le mur s'arrête, pour que les angles se rejoignent sans trait.
+
+Toutes les cases sont opaques, sauf les étapes de bris. `src/render/renderers/mapTiles.ts` donne les numéros de frame (`MAP_TILE_FRAMES`), le préchargement (`preloadMapTiles`) et la frame d'une case de la carte (`mapTileFrame`), avec les variantes, les raccords entre murs et l'ombre sous les blocs. `MapRenderer.ts` affiche chaque case avec cette frame.
 
 ## Modifier les sprites
 
