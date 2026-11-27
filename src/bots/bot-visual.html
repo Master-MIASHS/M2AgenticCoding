@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/>
+  <title>BOOM! — Visualiseur de bots (IA_characters)</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:#111827;color:#e5e7eb;font-family:monospace;padding:16px;user-select:none}
+    h1{color:#f87171;margin-bottom:12px;font-size:20px}
+
+    .layout{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+
+    /* ── SIDEBAR ── */
+    .sidebar{width:300px;flex-shrink:0;display:flex;flex-direction:column;gap:10px}
+    .panel{background:#1f2937;border:1px solid #374151;border-radius:8px;padding:12px}
+    .panel h3{font-size:13px;color:#9ca3af;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}
+
+    .bot-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #374151;font-size:13px}
+    .bot-row:last-child{border-bottom:none}
+    .bot-row label{display:flex;align-items:center;gap:6px;cursor:pointer;flex:1}
+    .bot-icon{width:26px;height:26px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:14px}
+    .bot-info{font-size:11px;color:#6b7280;margin-top:2px;line-height:1.4}
+    .bot-state{font-size:11px;color:#f59e0b}
+    .group-h{font-size:10px;color:#6b7280;text-transform:uppercase;letter-spacing:.06em;margin:10px 0 4px}
+
+    input[type=checkbox]{accent-color:#f87171;width:14px;height:14px}
+
+    /* ── CONTROLS ── */
+    .controls{display:flex;flex-direction:column;gap:6px}
+    button{padding:7px 14px;border:1px solid #374151;border-radius:6px;background:#374151;
+           color:#e5e7eb;cursor:pointer;font-size:13px;font-family:monospace;transition:.15s}
+    button:hover{background:#4b5563}
+    button.active{background:#dc2626;border-color:#dc2626}
+    select{padding:6px 10px;border-radius:6px;background:#374151;color:#e5e7eb;
+           border:1px solid #4b5563;font-size:13px;font-family:monospace;width:100%}
+    .row{display:flex;gap:6px;align-items:center}
+    label.inline{font-size:12px;color:#9ca3af;white-space:nowrap}
+    input[type=range]{flex:1;accent-color:#f87171}
+
+    /* ── GRID ── */
+    #grid{display:inline-grid;gap:2px;background:#0f172a;padding:6px;border-radius:8px;line-height:1}
+    .cell{width:36px;height:36px;border-radius:3px;display:flex;align-items:center;
+          justify-content:center;font-size:17px;transition:background .1s}
+    .floor   {background:#1e293b}
+    .wall    {background:#334155}
+    .destruct{background:#78350f}
+    .spawn   {background:#172554}
+    /* bots (id = noms des fichiers src/bots/strategies) */
+    .ghost   {background:#5b21b6}
+    .slime   {background:#166534}
+    .gardien {background:#1e40af}
+    .bomber  {background:#92400e}
+    .sprinter{background:#854d0e}
+    .tracker {background:#9d174d}
+    /* player */
+    .player  {background:#065f46}
+    /* effects */
+    .bomb-cell{background:#7c2d12}
+    .explo   {background:#dc2626;animation:flash .2s}
+    @keyframes flash{0%{background:#fef08a}100%{background:#dc2626}}
+
+    /* ── INFOBAR ── */
+    .infobar{margin-top:8px;font-size:12px;color:#6b7280;padding:6px 8px;
+             background:#1f2937;border-radius:6px}
+    .infobar b{color:#e5e7eb}
+
+    /* ── LOG ── */
+    #log{background:#0f172a;border-radius:6px;padding:8px;height:140px;
+         overflow-y:auto;font-size:11px;line-height:1.6}
+    .l{color:#6b7280}
+    .l.ev{color:#fbbf24}
+    .l.ok{color:#34d399}
+  </style>
+</head>
+<body>
+<h1>BOOM! — Visualiseur de bots
+  <span style="font-size:12px;color:#6b7280">· les 6 bots de base exécutent les vraies stratégies (src/bots/strategies) + le vrai Core (src/core) · dev server requis (npm run dev)</span>
+</h1>
+
+<div class="layout">
+
+  <!-- ══ SIDEBAR ══════════════════════════════════════════════════ -->
+  <div class="sidebar">
+
+    <div class="panel">
+      <h3>Bots actifs (stratégies réelles)</h3>
+      <div id="botList"></div>
+    </div>
+
+    <div class="panel controls">
+      <h3>Carte</h3>
+      <select id="mapSel">
+        <option value="main" selected>Main (generateMap 10×10)</option>
+        <option value="open">Ouverte 15×13</option>
+        <option value="classic">Classique 15×13</option>
+        <option value="maze">Dense 15×13</option>
+      </select>
+
+      <h3 style="margin-top:8px">Contrôles</h3>
+      <div class="row">
+        <button id="btnReset">↺ Reset</button>
+        <button id="btnStep">⏭ +1 tick</button>
+      </div>
+      <button id="btnPlay" class="active">⏸ Pause</button>
+      <button id="btnBomb">💣 Bombe du joueur (Espace)</button>
+      <div class="row">
+        <label class="inline">Vitesse</label>
+        <input type="range" id="speed" min="80" max="800" value="300" step="20"/>
+        <span id="speedLbl" style="font-size:11px;color:#9ca3af;min-width:40px">300ms</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Journal</h3>
+      <div id="log"></div>
+    </div>
+  </div>
+
+  <!-- ══ MAIN ═════════════════════════════════════════════════════ -->
+  <div>
+    <div id="grid"></div>
+    <div class="infobar">
+      Tick&nbsp;<b id="tickD">0</b>&nbsp;&nbsp;|&nbsp;&nbsp;
+      Joueur&nbsp;<b id="posD">(7,6)</b>&nbsp;&nbsp;|&nbsp;&nbsp;
+      Statut&nbsp;<b id="statusD">playing</b>&nbsp;&nbsp;|&nbsp;&nbsp;
+      Déplacer&nbsp;<b>← ↑ ↓ →</b>&nbsp;ou&nbsp;<b>WASD</b>&nbsp;·&nbsp;
+      <b>Espace</b>&nbsp;= bombe (portée 3, détonation 3 ticks — règles du Core : décompte puis détonation)
+    </div>
+  </div>
+
+</div>
+
+<script type="module" src="./bot-visual.ts"></script>
+</body>
+</html>

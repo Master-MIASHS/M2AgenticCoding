@@ -68,6 +68,7 @@ Lit le `GameState` et affiche la partie : scènes Phaser, sprites, animations, c
 
 | Nom — Prénom | Identifications GitHub (pseudo + mails)                                                                    |
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
+| BOUEKE Omer Bokassa | `Bokassa09` — bouekeomerbocassa@gmail.com |
 | BERTHOU Lucas| `Crunch68` — lucas.berthou3@gmail.com                                                                      |
 | Aimane Okha  | `aimaneok` — ayman.okha@gmail.com ; `evoloftgames` — evoloftgames@gmail.com (même personne, identité Git) |
 
@@ -86,10 +87,11 @@ Génération procédurale des cartes (random, DFS/backtracking, Prim, automates 
 
 Modèle des personnages (position, direction, vitesse, état), mouvement et statistiques. Aucun `Phaser.Sprite` ici — le lien passe par le `CharacterRenderer` côté Rendering.
 
-| Nom — Prénom          | Identifications GitHub (pseudo + mails) |
-| --------------------- | --------------------------------------- |
-| El Alaoui Youssef     | `YoussefElAlaoui10`                     |
-| Gomis Melanie (nom ?) | `Melanie-Gomis`                         |
+
+| Nom — Prénom          | Identifications GitHub (pseudo + mails)                    |
+| --------------------- | ---------------------------------------------------------- |
+| El Alaoui Youssef     | `YoussefElAlaoui10`                                        |
+| Gomis Mélanie         | `Melanie-Gomis` — melanie.gomis@etu.univ-montp3.fr         |
 | Yanis Bencharif       | `yanis624`                              |
 
 ### 5. Bombs / Objects — `src/objects/`
@@ -100,7 +102,7 @@ Bombes, explosions, chaînes d'explosions, blocs destructibles et bonus. Travail
 | ------------------------ | ------------------------------------------------------- |
 | Ruiz Maximiliano         | `Ruiz-Maximiliano`                                      |
 | Romanet Clement          | `Clemroro` — 62404393+Clemroro@users.noreply.github.com |
-| (nom ?)                  | `CedAndreww`                                            |
+| Randriamarotia Cédric    | `CedAndreww` — andrewcedric2@icloud.com                 |
 
 ### 6. Svelte / Application — `src/app/`
 
@@ -123,5 +125,4 @@ Tests unitaires / property / intégration de tous les modules, pipeline CI GitHu
 
 > **Note** : identifications issues de l'historique git du dépôt (nom + email des auteurs de commits), des profils GitHub et des déclarations dans les discussions — état au 21/09/2026. Les « ? » sont à confirmer.
 >
-> - `Bokassa09` : collaborateur du dépôt, aucune activité visible pour l'instant.
 > - Encadrement : Maximilien Servajean (`maximiliense`).

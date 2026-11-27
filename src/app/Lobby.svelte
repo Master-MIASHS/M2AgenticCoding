@@ -1,20 +1,24 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { levels, type GameConfig } from './levels';
+  import { LEVELS, findLevel, type Level, type GameConfig } from './levels';
+
   type Props = {
-    onStart: (config: GameConfig) => void;
-    onBack: () => void;
+    onStart?: (config: GameConfig) => void;
     initialConfig?: GameConfig;
   };
-  let { onStart, onBack, initialConfig }: Props = $props();
+
+  let { onStart = () => undefined, initialConfig }: Props = $props();
+
+  const levels = LEVELS;
 
   const playerCounts = [1, 2] as const;
 
-  let selectedLevel = $state<string>(untrack(() => initialConfig?.levelId ?? levels[0].id));
+  // Restaure la dernière partie au montage, puis laisse les choix locaux modifiables.
+  let selectedLevel = $state(untrack(() => findLevel(initialConfig?.levelId ?? '')?.id ?? levels[0].id));
   let selectedPlayerCount = $state<1 | 2>(untrack(() => initialConfig?.playerCount ?? 1));
   let isReady = $state(false);
 
-  function getSelectedLevel() {
+  function getSelectedLevel(): Level {
     return levels.find((level) => level.id === selectedLevel) ?? levels[0];
   }
 
@@ -28,9 +32,8 @@
   }
 </script>
 
-<main class="lobby" aria-labelledby="lobby-title">
+<section class="lobby" aria-labelledby="lobby-title">
   <header class="lobby__header">
-    <button class="btn btn--secondary" type="button" onclick={onBack}>Retour à l'accueil</button>
     <p class="lobby__eyebrow">Configuration de partie</p>
     <h1 id="lobby-title">Lobby</h1>
     <p>Choisis le niveau et le nombre de joueurs avant de commencer.</p>
@@ -57,7 +60,7 @@
                 />
                 <span class="lobby__level-heading">
                   <strong>{level.name}</strong>
-                  <span>{level.size}</span>
+                  <span>{level.difficulty}</span>
                 </span>
                 <span class="lobby__level-description">{level.description}</span>
               </label>
@@ -102,8 +105,8 @@
           <dd>{getSelectedLevel().name}</dd>
         </div>
         <div>
-          <dt>Taille</dt>
-          <dd>{getSelectedLevel().size}</dd>
+          <dt>Difficulté</dt>
+          <dd>{getSelectedLevel().difficulty}</dd>
         </div>
         <div>
           <dt>Joueurs</dt>
@@ -118,14 +121,14 @@
       {/if}
     </aside>
   </div>
-</main>
+</section>
 
 <style>
   .lobby {
     max-width: 60rem;
     margin: 0 auto;
     padding: 3rem 1.5rem;
-    color: var(--color-text);
+    color: #172033;
   }
 
   .lobby__header {
@@ -136,7 +139,7 @@
     margin: 0;
     font-size: 0.875rem;
     font-weight: 700;
-    color: var(--color-text-dim);
+    color: #57637a;
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
@@ -147,7 +150,7 @@
 
   .lobby__header > p:last-child {
     margin: 0;
-    color: var(--color-text-dim);
+    color: #57637a;
   }
 
   .lobby__content {
@@ -189,7 +192,6 @@
     border: 2px solid #d8dfeb;
     border-radius: 0.75rem;
     background: #fff;
-    color: #172033;
     transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
   }
 

@@ -1,0 +1,86 @@
+/**
+ * Tests du registre d'ennemis — équipe Bots/IA
+ *
+ * Le registre vivait dans GhostBot.ts et ne connaissait que le Ghost,
+ * ce qui obligeait tout appelant à importer un fichier de bot
+ * particulier. Il est désormais centralisé dans src/bots/registry.ts.
+ *
+ * Ces tests verrouillent surtout une chose : quand un ennemi n'est pas
+ * branché, le registre le dit AVEC SA RAISON au lieu d'échouer
+ * silencieusement — c'est ce qui rend l'état réel de l'intégration
+ * lisible par le Game Core.
+ */
+
+import { describe, expect, it } from 'vitest'
+
+import {
+  BOTS_NOT_WIRED,
+  BOT_REGISTRY,
+  ORCHESTRATED_BOT_TYPES,
+  botDefinitionFor,
+  registeredBotTypes,
+  spawnBot,
+  strategyFor,
+} from '../registry'
+
+describe('ennemis enregistrés', () => {
+  it('expose le Ghost et le Tracker', () => {
+    expect(registeredBotTypes()).toEqual(['ghost', 'tracker'])
+  })
+
+  it('donne une stratégie utilisable pour chacun', () => {
+    for (const type of registeredBotTypes()) {
+      const strategy = strategyFor(type)
+      expect(typeof strategy.decide).toBe('function')
+    }
+  })
+
+  it('crée une entité cohérente avec le type demandé', () => {
+    for (const type of registeredBotTypes()) {
+      const entity = spawnBot(type, `${type}-1`, { x: 3, y: 4 })
+
+      expect(entity.id).toBe(`${type}-1`)
+      expect(entity.type).toBe(type)
+      expect(entity.position).toEqual({ x: 3, y: 4 })
+      expect(entity.alive).toBe(true)
+    }
+  })
+
+  it('ne partage pas la position passée au spawn', () => {
+    const position = { x: 1, y: 1 }
+    const entity = spawnBot('ghost', 'g1', position)
+
+    position.x = 99
+    expect(entity.position.x).toBe(1)
+  })
+
+  it('aligne chaque définition sur sa propre clé', () => {
+    for (const [key, definition] of Object.entries(BOT_REGISTRY)) {
+      expect(definition.type).toBe(key)
+    }
+  })
+})
+
+describe('couverture des six ennemis', () => {
+  it('BOTS_NOT_WIRED est vide : les six sont jouables', () => {
+    // Les quatre derniers l'ont été par la voie orchestrée du pilote, qui
+    // conserve leur état propre (mode, bouclier, direction en vecteur).
+    expect(Object.keys(BOTS_NOT_WIRED)).toEqual([])
+  })
+
+  it('les six types se répartissent entre les deux voies', () => {
+    const tous = [...registeredBotTypes(), ...ORCHESTRATED_BOT_TYPES].sort()
+    expect(tous).toEqual(['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'])
+  })
+
+  it('aucun type n’est dans les deux voies à la fois', () => {
+    for (const type of ORCHESTRATED_BOT_TYPES) {
+      expect(registeredBotTypes(), type).not.toContain(type)
+    }
+  })
+
+  it('signale un type réellement inconnu', () => {
+    expect(() => strategyFor('dragon')).toThrow(/inconnu/)
+    expect(botDefinitionFor('dragon')).toBeNull()
+  })
+})
