@@ -40,6 +40,15 @@ import type { GameState } from '../../types/GameState'
 import type { Position } from '../../types/Position'
 import { canMoveTo, resolveGameRules } from '../core/rules'
 import {
+  BOMB_DEFAULT_DAMAGE,
+  BOMB_DEFAULT_RANGE,
+  BOMB_FUSION_TICKS,
+  BOMB_MAX_PER_PLAYER,
+} from '../objects/config'
+import { ENEMY_CONFIGS } from '../characters/enemyConfig'
+import type { EnemyType } from '../characters/enemyConfig'
+import { baseTypeOf, isAdaptiveKey } from './rl/definitions'
+import {
   createDepsContext,
   createOrchestratedStore,
   isOrchestratedType,
@@ -121,7 +130,15 @@ export function toBotGameState(state: GameState, tick?: number): BotGameState {
     ),
   }))
 
-  return { map: state.map, players, monsters, tick: tick ?? state.tick ?? 0 }
+  return {
+    map: state.map,
+    players,
+    monsters,
+    tick: tick ?? state.tick ?? 0,
+    // Sans les bombes, une stratégie ne peut pas voir le danger.
+    bombs: state.bombs,
+    explosions: state.explosions,
+  }
 }
 
 /**
@@ -165,8 +182,11 @@ export function applyEnemyMove(
   const cible = neighbour(enemy.position, direction)
   if (!canEnemyMoveTo(state, enemyId, cible)) return state
 
+  // On met aussi à jour l'orientation, comme `movePlayer` le fait pour un
+  // joueur : c'est la mémoire dont les stratégies se servent pour ne pas
+  // faire demi-tour indéfiniment.
   const enemies = enemiesOf(state).map((e) =>
-    e.id === enemyId ? { ...e, position: cible } : e,
+    e.id === enemyId ? { ...e, position: cible, direction } : e,
   )
 
   return resolveGameRules({ ...state, enemies })
@@ -176,11 +196,14 @@ export function applyEnemyMove(
 export type AdaptiveBrain = AdaptiveGhostBrain | AdaptiveTrackerBrain
 
 /**
- * Fabriques des brains adaptatifs, par type d'ennemi.
+ * Fabriques des brains adaptatifs, par type de BASE d'ennemi.
  *
  * Le pilote est le seul endroit qui CRÉE un brain : les stratégies ne
  * font que le muter. C'est ce qui garantit qu'aucune référence brain
  * n'est partagée avec le `GameState` — voir `adaptiveBrains`.
+ *
+ * La clé du registre porte le préfixe `adaptive-` ; on la résout avec
+ * `baseTypeOf` avant de venir ici, comme pour toute lecture par type.
  */
 const ADAPTIVE_BRAIN_FACTORIES: Readonly<Record<string, () => AdaptiveBrain>> = {
   ghost: createAdaptiveGhostBrain,
@@ -188,18 +211,81 @@ const ADAPTIVE_BRAIN_FACTORIES: Readonly<Record<string, () => AdaptiveBrain>> = 
 }
 
 /**
+ * Nombre de bombes qu'un ennemi peut avoir posées en même temps.
+ *
+ * La valeur vient de sa fiche dans `src/characters/enemyConfig.ts` — le
+ * Bomber a `bombCapacity: 1` — et retombe sur la capacité par défaut de
+ * Bombs/Objects quand la fiche ne dit rien. Un ennemi RL porte une clé
+ * préfixée (`rl-bomber`), d'où le passage par `baseTypeOf` : les deux
+ * modes jouent le même personnage, avec les mêmes limites.
+ */
+function bombCapacityOf(enemy: BotEntity): number {
+  const fiche = ENEMY_CONFIGS[baseTypeOf(enemy.type) as EnemyType]
+  return fiche?.bombCapacity ?? BOMB_MAX_PER_PLAYER
+}
+
+/**
+ * Fait poser une bombe à un ennemi, et renvoie le nouvel état.
+ *
+ * ⚠️ DÉFAUT CORRIGÉ ICI. `placeBomb` du Core ne cherche le poseur que dans
+ * `state.players` : appelé avec l'identifiant d'un ennemi, il ne faisait
+ * RIEN, silencieusement. Le Bomber était donc inoffensif depuis le passage
+ * à `state.enemies` — vérifié, zéro bombe posée en vingt ticks — et aucun
+ * test ne le voyait, faute de tester la pose.
+ *
+ * Les valeurs ne sont pas inventées : mèche et portée par défaut viennent
+ * de `src/objects/config.ts`, la configuration centrale de Bombs/Objects,
+ * qui prévoit explicitement que « les ennemis surchargent ces valeurs par
+ * défaut avec leurs propres stats ». On lit donc la portée et les dégâts de
+ * la fiche de l'ennemi quand elle les précise.
+ *
+ * À remplacer par une action du Core (`placeBombForEnemy`) dès qu'elle
+ * existera — demandé dans #199, comme `moveEnemy`.
+ */
+export function applyEnemyBomb(state: GameState, enemyId: string): GameState {
+  if (state.status !== 'playing') return state
+
+  const enemy = enemiesOf(state).find((e) => e.id === enemyId)
+  if (!enemy || !enemy.alive) return state
+
+  // Une seule bombe par case, comme le fait le Core pour un joueur.
+  const occupee = state.bombs.some(
+    (b) => b.position.x === enemy.position.x && b.position.y === enemy.position.y,
+  )
+  if (occupee) return state
+
+  // ...et pas plus de bombes actives que sa fiche ne l'autorise. Sans ce
+  // plafond, un Bomber pouvait en semer une sur chaque case traversée,
+  // alors que `bombCapacity: 1` lui en accorde une seule : la case libre
+  // suffisait, personne ne comptait les bombes déjà posées.
+  const posees = state.bombs.filter((b) => b.ownerId === enemyId).length
+  if (posees >= bombCapacityOf(enemy)) return state
+
+  const bombe = {
+    id: crypto.randomUUID(),
+    ownerId: enemyId,
+    position: { ...enemy.position },
+    range: enemy.stats.range ?? BOMB_DEFAULT_RANGE,
+    timer: BOMB_FUSION_TICKS,
+    damage: enemy.stats.damage ?? BOMB_DEFAULT_DAMAGE,
+  }
+
+  return { ...state, bombs: [...state.bombs, bombe] }
+}
+
+/**
  * Mémoire du pilote entre deux ticks.
  *
  * Le Bomber, le Sprinter, le Gardien et le Slime gardent un état propre
  * que `BotEntity` ne porte pas : mode de leur machine à états, bouclier et
- * cooldown, cap en vecteur. Ils vivent dans leur version ADAPTATIVE : leur
- * brain d'observation est créé par le pilote au premier tick et porté par
- * l'entité du magasin (`orchestrated`) — jamais dans le `GameState`. Les
- * versions adaptatives du Ghost et du Tracker y gardent aussi leur brain
- * d'observation (cloné, voir `adaptiveBrains`). L'appelant conserve donc
- * ce magasin d'un tick au suivant — sans lui, ces ennemis
- * repartiraient de zéro à chaque tour et leurs mémoires ne serviraient
- * à rien.
+ * cooldown, cap en vecteur. Leur version adaptative (#198, clé
+ * `adaptive-*`) va plus loin : son brain d'observation est créé par le
+ * pilote au premier tick et porté par l'entité du magasin (`orchestrated`)
+ * — jamais dans le `GameState`. Les versions adaptatives du Ghost et du
+ * Tracker y gardent aussi leur brain d'observation (cloné, voir
+ * `adaptiveBrains`). L'appelant conserve donc ce magasin d'un tick au
+ * suivant — sans lui, ces ennemis repartiraient de zéro à chaque tour et
+ * leurs mémoires ne serviraient à rien.
  */
 export interface EnemyMemory {
   readonly orchestrated: OrchestratedStore
@@ -292,7 +378,11 @@ export function stepEnemies(state: GameState, options: StepEnemiesOptions = {}):
     // chaque décision : il vit donc dans la mémoire du pilote (voir
     // EnemyMemory.adaptiveBrains), pas dans l'entité. On l'attache à la
     // vue, que la stratégie consomme — l'état du Core reste intact.
-    const fabrique = ADAPTIVE_BRAIN_FACTORIES[enemy.type]
+    // Seules les clés `adaptive-*` en ont : les clés nues et `rl-*`
+    // n'en portent pas, et on ne doit pas en créer.
+    const fabrique = isAdaptiveKey(enemy.type)
+      ? ADAPTIVE_BRAIN_FACTORIES[baseTypeOf(enemy.type)]
+      : undefined
     if (fabrique) {
       let brain = memoire.adaptiveBrains.get(enemy.id)
       if (!brain) {
@@ -305,6 +395,10 @@ export function stepEnemies(state: GameState, options: StepEnemiesOptions = {}):
     }
 
     const action = definition.strategy.decide(vue, enemy.id)
+
+    if (action.bomb) {
+      courant = applyEnemyBomb(courant, enemy.id)
+    }
     if (action.direction !== 'none') {
       courant = applyEnemyMove(courant, enemy.id, action.direction)
     }

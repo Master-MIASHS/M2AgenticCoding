@@ -47,10 +47,12 @@ import type { BotDefinition, BotRandom, BotStrategy } from '../../../types/BotSt
 import type { GameState, Monster, MonsterAction } from './GhostBot'
 import {
   GHOST_DEFINITION,
+  GHOST_TYPE,
   canMonsterEnterTile,
   canPassThroughDestructibleWalls,
   createGhost,
 } from './GhostBot'
+import { adaptiveKey } from '../rl/definitions'
 import type { Position } from '../../../types/Position'
 import {
   DIRECTION_OFFSETS,
@@ -91,17 +93,24 @@ export function createAdaptiveGhostBrain(): AdaptiveGhostBrain {
   }
 }
 
+/**
+ * Type du Ghost adaptatif dans le registre partagé : le Ghost de base
+ * garde `ghost`, la version adaptative (#198) porte son préfixe
+ * `adaptive-` (voir src/bots/rl/definitions.ts).
+ */
+export const ADAPTIVE_GHOST_TYPE = adaptiveKey(GHOST_TYPE)
+
 /** Ghost adaptatif : un Ghost qui porte son brain (créé avec l'entité). */
 export interface AdaptiveGhostMonster extends Monster {
   brain: AdaptiveGhostBrain
 }
 
-/** Fabrique un Ghost adaptatif : entité de base + brain. */
+/** Fabrique un Ghost adaptatif : entité de base + brain, type préfixé. */
 export function createAdaptiveGhost(
   id: string,
   position: Position,
 ): AdaptiveGhostMonster {
-  return { ...createGhost(id, position), brain: createAdaptiveGhostBrain() }
+  return { ...createGhost(id, position), type: ADAPTIVE_GHOST_TYPE, brain: createAdaptiveGhostBrain() }
 }
 
 /* ============================================================
@@ -250,13 +259,14 @@ export const AdaptiveGhostBotStrategy: BotStrategy = {
 
 /**
  * Définition du Ghost adaptatif pour le registre partagé
- * (src/bots/registry.ts) : même type et stats que le Ghost de base,
- * la création attache le brain à l'entité et la stratégie est
- * adaptative — sans historique d'observation, le comportement est
- * celui de la base.
+ * (src/bots/registry.ts) : exposée sous la clé `adaptive-ghost`, la
+ * clé `ghost` restant celle du Ghost de base. Mêmes stats, la création
+ * attache le brain à l'entité et la stratégie est adaptative — sans
+ * historique d'observation, le comportement est celui de la base.
  */
 export const ADAPTIVE_GHOST_DEFINITION: BotDefinition = {
   ...GHOST_DEFINITION,
+  type: ADAPTIVE_GHOST_TYPE,
   create: createAdaptiveGhost,
   strategy: AdaptiveGhostBotStrategy,
 }

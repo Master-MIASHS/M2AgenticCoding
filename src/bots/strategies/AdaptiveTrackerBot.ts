@@ -53,7 +53,8 @@ import type {
 } from '../../../types/BotStrategy'
 import type { Position } from '../../../types/Position'
 import type { TrackerAction, TrackerEntity } from './trackerBot'
-import { TRACKER_DEFINITION, createTracker } from './trackerBot'
+import { TRACKER_DEFINITION, TRACKER_TYPE, createTracker } from './trackerBot'
+import { adaptiveKey } from '../rl/definitions'
 import {
   DIRECTION_OFFSETS,
   canEnterTile,
@@ -250,17 +251,34 @@ export function decideAdaptiveTrackerAction(
  * partagé entre eux. Même signature que TrackerBotStrategy.
  * ============================================================ */
 
-/** Traqueur adaptatif : un Tracker qui porte son brain. */
-export interface AdaptiveTrackerMonster extends TrackerEntity {
+/**
+ * Type du Tracker adaptatif dans le registre partagé : le Tracker de
+ * base garde `tracker`, la version adaptative (#198) porte son
+ * préfixe `adaptive-` (voir src/bots/rl/definitions.ts).
+ */
+export const ADAPTIVE_TRACKER_TYPE = adaptiveKey(TRACKER_TYPE)
+
+/**
+ * Traqueur adaptatif : un Tracker qui porte son brain.
+ *
+ * `TrackerEntity.type` est littéral (`'tracker'`) : on l'écarte pour
+ * porter le type préfixé, le reste de la fiche est conservé tel quel.
+ */
+export interface AdaptiveTrackerMonster extends Omit<TrackerEntity, 'type'> {
+  type: typeof ADAPTIVE_TRACKER_TYPE
   brain: AdaptiveTrackerBrain
 }
 
-/** Fabrique un Tracker adaptatif : entité de base + brain. */
+/** Fabrique un Tracker adaptatif : entité de base + brain, type préfixé. */
 export function createAdaptiveTracker(
   id: string,
   position: Position,
 ): AdaptiveTrackerMonster {
-  return { ...createTracker(id, position), brain: createAdaptiveTrackerBrain() }
+  return {
+    ...createTracker(id, position),
+    type: ADAPTIVE_TRACKER_TYPE,
+    brain: createAdaptiveTrackerBrain(),
+  }
 }
 
 export const AdaptiveTrackerBotStrategy: BotStrategy = {
@@ -288,13 +306,15 @@ export const AdaptiveTrackerBotStrategy: BotStrategy = {
 
 /**
  * Définition du Tracker adaptatif pour le registre partagé
- * (src/bots/registry.ts) : même type et stats que le Tracker de
- * base, la création attache le brain à l'entité et la stratégie est
- * adaptative — sans historique d'observation, le comportement est
- * celui de la base.
+ * (src/bots/registry.ts) : exposée sous la clé `adaptive-tracker`, la
+ * clé `tracker` restant celle du Tracker de base. Mêmes stats, la
+ * création attache le brain à l'entité et la stratégie est adaptative
+ * — sans historique d'observation, le comportement est celui de la
+ * base.
  */
 export const ADAPTIVE_TRACKER_DEFINITION: BotDefinition = {
   ...TRACKER_DEFINITION,
+  type: ADAPTIVE_TRACKER_TYPE,
   create: createAdaptiveTracker,
   strategy: AdaptiveTrackerBotStrategy,
 }

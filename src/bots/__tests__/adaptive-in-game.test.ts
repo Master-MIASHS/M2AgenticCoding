@@ -10,13 +10,16 @@
  *     mémoire du pilote, jamais dans l'entité ;
  *  2. les ennemis continuent d'approcher le joueur.
  *
- * Deux voies sont couvertes :
+ * Deux voies sont couvertes, sur les versions ADAPTATIVES (clés
+ * `adaptive-*`, mode #198) :
  *  - Ghost et Tracker, par le contrat `BotStrategy` (`spawnBot` crée
- *    l'entité, le brain est cloné dans `EnemyMemory.adaptiveBrains`) ;
+ *    l'entité sous sa clé `adaptive-`, le brain est cloné dans
+ *    `EnemyMemory.adaptiveBrains`) ;
  *  - Bomber, Sprinter, Gardien et Slime, par la voie orchestrée :
  *    `spawnBot` ne les connaît pas, l'entité est un littéral
- *    `BotEntity` simple — le brain est créé dans le magasin orchestré
- *    de la mémoire du pilote au premier tick.
+ *    `BotEntity` simple sous sa clé `adaptive-` — le brain est créé
+ *    dans le magasin orchestré de la mémoire du pilote au premier
+ *    tick.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -28,14 +31,14 @@ import type { Player } from '../../../types/Player'
 import type { Position } from '../../../types/Position'
 import { tick } from '../../core/actions'
 import { createInitialState } from '../../core/state'
+import { baseTypeOf } from '../rl/definitions'
 import { createEnemyMemory, stepEnemies, type AdaptiveBrain } from '../driver'
-import type { OrchestratedStore, OrchestratedType } from '../deps'
 import { spawnBot } from '../registry'
 
-const TYPES_ADAPTATIFS = ['ghost', 'tracker'] as const
+const TYPES_ADAPTATIFS = ['adaptive-ghost', 'adaptive-tracker'] as const
 
-/** Les quatre types pilotés par la voie orchestrée du pilote. */
-const TYPES_ORCHESTRES: readonly OrchestratedType[] = ['bomber', 'sprinter', 'gardien', 'slime']
+/** Les quatre types adaptatifs pilotés par la voie orchestrée du pilote. */
+const TYPES_ORCHESTRES = ['adaptive-bomber', 'adaptive-sprinter', 'adaptive-gardien', 'adaptive-slime'] as const
 
 /**
  * `spawnBot` ne connaît que Ghost et Tracker : les quatre types
@@ -56,12 +59,18 @@ function ennemiOrchestre(type: string, id: string, position: Position): BotEntit
   }
 }
 
-/** Où le pilote garde l'état de chaque type orchestré. */
-const MAGASIN: Record<OrchestratedType, keyof Omit<OrchestratedStore, 'rotations'>> = {
-  bomber: 'bombers',
-  sprinter: 'sprinters',
-  gardien: 'guardians',
-  slime: 'slimes',
+/**
+ * Où le pilote garde l'état de chaque type orchestré : les versions
+ * adaptatives ont leur magasin dédié (seules elles portent un brain).
+ */
+const MAGASIN: Record<
+  string,
+  'adaptiveBombers' | 'adaptiveSprinters' | 'adaptiveGuardians' | 'adaptiveSlimes'
+> = {
+  'adaptive-bomber': 'adaptiveBombers',
+  'adaptive-sprinter': 'adaptiveSprinters',
+  'adaptive-gardien': 'adaptiveGuardians',
+  'adaptive-slime': 'adaptiveSlimes',
 }
 
 /**
@@ -70,8 +79,8 @@ const MAGASIN: Record<OrchestratedType, keyof Omit<OrchestratedStore, 'rotations
  * s'agresse jamais dans ces tests. Les autres partent de (1,1) vers
  * (9,7), comme les tests ci-dessus.
  */
-function departOrchestre(type: OrchestratedType): { ennemi: Position; joueur: Position } {
-  return type === 'slime'
+function departOrchestre(type: string): { ennemi: Position; joueur: Position } {
+  return baseTypeOf(type) === 'slime'
     ? { ennemi: { x: 2, y: 2 }, joueur: { x: 6, y: 4 } }
     : { ennemi: { x: 1, y: 1 }, joueur: { x: 9, y: 7 } }
 }
