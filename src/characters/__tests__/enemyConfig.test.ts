@@ -47,11 +47,22 @@ describe('ENEMY_CONFIGS', () => {
     expect(tracker.bombCapacity).toBeUndefined();
   });
 
+  it('aligne le Gardien sur la table de design #15 (vitesse 0.75, PV 2)', () => {
+    const { gardien } = ENEMY_CONFIGS;
+    expect(gardien.speed).toBe(0.75);
+    expect(gardien.health).toBe(2);
+  });
+
   it("n'utilise plus les champs supprimés (attackRange, size, canSummonSlimes)", () => {
     for (const cfg of Object.values(ENEMY_CONFIGS)) {
       expect(cfg).not.toHaveProperty('attackRange');
       expect(cfg).not.toHaveProperty('size');
       expect(cfg.abilities).not.toHaveProperty('canSummonSlimes');
     }
+  });
+
+  it('aligne le Ghost sur la table de design #15 (vitesse 0.5, discussion #103)', () => {
+    const { ghost } = ENEMY_CONFIGS;
+    expect(ghost.speed).toBe(0.5);
   });
 });

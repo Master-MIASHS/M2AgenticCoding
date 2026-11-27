@@ -6,10 +6,14 @@ import type { Player } from '../../types/Player'
 import { generateMap } from '../generation/generateMap'
 import { LEVELS, findLevel } from './levels'
 
-// generateMap n'a pas encore de paramètre de difficulté : le niveau ne joue que
-// sur la taille. Un niveau inconnu retombe sur le premier.
+// Chaque niveau connaît sa taille (voir ./levels.ts), mais Level.difficulty
+// est un libellé d'affichage pour le Lobby ('Facile', 'Moyen', 'Difficile'),
+// pas une valeur du type Difficulty de generateMap.ts. Tant que 'random' est
+// la seule difficulté réellement câblée côté Generation/Maps, tous les
+// niveaux y passent, quelle que soit leur taille ou leur libellé affiché.
 export function createMapForLevel(levelId: string): GameMap {
-  return generateMap((findLevel(levelId) ?? LEVELS[0]).size)
+  const level = findLevel(levelId) ?? LEVELS[0]
+  return generateMap({ ...level.size, difficulty: 'random' })
 }
 
 export function createPlayers(map: GameMap, playerCount: number): Player[] {

@@ -281,7 +281,7 @@ type MapType = 'main' | 'open' | 'classic' | 'maze';
 function buildMap(type: MapType): GameMap {
   if (type === 'main') {
     // Le vrai generateMap de src/generation/generateMap.ts (10×10).
-    return generateMap({ width: 10, height: 10 });
+    return generateMap({ width: 10, height: 10, difficulty: 'random' });
   }
   const w = 15, h = 13;
   const map = createEmptyMap(w, h);
