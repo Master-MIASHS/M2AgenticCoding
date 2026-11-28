@@ -24,4 +24,18 @@ export interface Player {
   bombCapacity?: number;
   /** Portée des bombes posées par ce joueur, en cases de chaque côté du centre. */
   bombRange?: number;
+  /**
+   * Capacités actives du joueur (boosts, ex. `canPassDestructible` pour le
+   * wall-pass, discussion #6). Posée à `true` par `applyEffect` (stat
+   * `'ability'`, côté Characters) et à `false` quand un boost temporaire
+   * expire (`tick()`, Core).
+   */
+  abilities?: Record<string, boolean>;
+  /**
+   * Ticks restants par capacité TEMPORAIRE (boost appliqué avec une
+   * `duration`). Décrémentée à chaque `tick()` (Core) : à 0, la capacité
+   * est désactivée (voir `abilities`) et sa clé retirée de cette table.
+   * Absente = aucune capacité temporaire en cours.
+   */
+  abilityTimers?: Record<string, number>;
 }
