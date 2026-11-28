@@ -3,20 +3,25 @@
  * Les six ennemis RL, au format du registre partagé
  * ------------------------------------------------------------
  * Chaque bot RL est exposé sous une clé PRÉFIXÉE : `rl-ghost`,
- * `rl-tracker`, etc.
+ * `rl-tracker`, etc. Le mode adaptatif (#198) a sa propre famille
+ * de clés (`adaptive-ghost`, `adaptive-tracker`) : les deux
+ * préfixes cohabitent ici, et `baseTypeOf` les résout tous deux.
  *
  * ── Pourquoi des clés distinctes ──────────────────────────────
  *
  * `BOT_REGISTRY` est indexé par type d'ennemi, et il n'y a qu'une
- * case par type. Or le projet a maintenant trois comportements pour
- * un même `ghost` : celui de base, l'adaptatif (#198) et le RL.
- * Chacun en remplaçant la case, le dernier fusionné gagnerait et les
- * deux autres deviendraient inatteignables.
+ * case par type. Or le projet a trois comportements pour un même
+ * `ghost` : celui de base, l'adaptatif (#198) et le RL. Chacun en
+ * remplaçant la case, le dernier fusionné gagnerait et les deux
+ * autres deviendraient inatteignables.
  *
- * Les modes de jeu existaient déjà dans les issues (#154 Adaptatif,
- * #155 RL) mais pas dans le code : les clés préfixées les y
- * introduisent, sans mécanisme nouveau à inventer et sans toucher aux
- * entrées des autres équipes.
+ * Chaque mode non de base porte donc son préfixe de clé : `adaptive-*`
+ * pour le mode #154, `rl-*` pour le mode #155 — introduits dans le
+ * code sans mécanisme nouveau à inventer et sans toucher aux entrées
+ * des autres équipes. `baseTypeOf` est le point de résolution unique :
+ * quelle que soit la clé, il ramène son type de base, et c'est lui que
+ * le pilote (src/bots/driver.ts) et le magasin orchestré
+ * (src/bots/deps.ts) consultent pour choisir la version.
  *
  * ── Pourquoi un adaptateur ───────────────────────────────────
  *
@@ -45,9 +50,20 @@ import type { RLBotStrategy } from './types'
 /** Préfixe des clés du mode RL dans le registre partagé. */
 export const RL_KEY_PREFIX = 'rl-'
 
+/** Préfixe des clés du mode adaptatif (#198) dans le registre partagé. */
+export const ADAPTIVE_KEY_PREFIX = 'adaptive-'
+
+/** Tous les préfixes de mode, dans l'ordre où on les reconnaît. */
+const MODE_KEY_PREFIXES: readonly string[] = [RL_KEY_PREFIX, ADAPTIVE_KEY_PREFIX]
+
 /** Clé de registre d'un ennemi RL, à partir de son type de base. */
 export function rlKey(baseType: string): string {
   return `${RL_KEY_PREFIX}${baseType}`
+}
+
+/** Clé de registre d'un ennemi adaptatif, à partir de son type de base. */
+export function adaptiveKey(baseType: string): string {
+  return `${ADAPTIVE_KEY_PREFIX}${baseType}`
 }
 
 /** Vrai si cette clé désigne un ennemi du mode RL. */
@@ -55,9 +71,24 @@ export function isRlKey(key: string): boolean {
   return key.startsWith(RL_KEY_PREFIX)
 }
 
-/** Type de base d'un ennemi RL (`rl-ghost` → `ghost`). */
+/** Vrai si cette clé désigne un ennemi du mode adaptatif (#198). */
+export function isAdaptiveKey(key: string): boolean {
+  return key.startsWith(ADAPTIVE_KEY_PREFIX)
+}
+
+/**
+ * Type de base d'une clé du registre, quel que soit son mode.
+ *
+ * `rl-ghost` → `ghost`, `adaptive-ghost` → `ghost`, `ghost` →
+ * `ghost`. Un type de base n'est jamais préfixé, donc le premier
+ * préfixe qui matche fait foi ; sans aucun, la clé est déjà un
+ * type de base et elle est renvoyée telle quelle.
+ */
 export function baseTypeOf(key: string): string {
-  return isRlKey(key) ? key.slice(RL_KEY_PREFIX.length) : key
+  for (const prefix of MODE_KEY_PREFIXES) {
+    if (key.startsWith(prefix)) return key.slice(prefix.length)
+  }
+  return key
 }
 
 /**

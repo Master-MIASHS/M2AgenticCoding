@@ -154,3 +154,90 @@ describe('applyEffect', () => {
     expect(() => applyEffect(createCharacter(player, 1), { stat: 'speed', value: Number.NaN })).toThrow();
   });
 });
+
+describe('applyEffect — capacités temporaires (abilityTimers)', () => {
+  it('débloque la capacité ET pose le timer quand la durée est présente', () => {
+    const c = createCharacter(player, 1);
+    const passed = applyEffect(c, { stat: 'ability', value: 'canPassDestructible', duration: 10 });
+    expect(passed.abilities).toEqual({ canPassDestructible: true });
+    expect(passed.abilityTimers).toEqual({ canPassDestructible: 10 });
+  });
+
+  it('ne pose pas de timer sans durée (capacité permanente)', () => {
+    const c = createCharacter(player, 1);
+    const kicker = applyEffect(c, { stat: 'ability', value: 'canKickBombs' });
+    expect(kicker.abilities).toEqual({ canKickBombs: true });
+    expect(kicker.abilityTimers).toBeUndefined();
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    'ignore une durée invalide (%s) : capacité permanente, pas de timer',
+    (duration) => {
+      const c = applyEffect(createCharacter(player, 1), {
+        stat: 'ability',
+        value: 'canKickBombs',
+        duration,
+      });
+      expect(c.abilities).toEqual({ canKickBombs: true });
+      expect(c.abilityTimers).toBeUndefined();
+    },
+  );
+
+  it("supprime le timer d'une application temporaire quand la capacité redevient permanente", () => {
+    // Temporaire (10 ticks) → presque expirée (2 restants) → re-appliquée
+    // SANS durée : permanente. Le timer résiduel doit disparaître, sinon
+    // `tickAbilityTimers` (Core) l'expirerait et désactiverait la capacité.
+    const first = applyEffect(createCharacter(player, 1), {
+      stat: 'ability',
+      value: 'canPassDestructible',
+      duration: 10,
+    });
+    const mid = { ...first, abilityTimers: { canPassDestructible: 2 } };
+    const permanent = applyEffect(mid, { stat: 'ability', value: 'canPassDestructible' });
+    expect(permanent.abilities).toEqual({ canPassDestructible: true });
+    expect(permanent.abilityTimers).toBeUndefined();
+  });
+
+  it('ne supprime que le timer de la capacité concernée au passage à permanent', () => {
+    const first = applyEffect(createCharacter(player, 1), {
+      stat: 'ability',
+      value: 'canKickBombs',
+      duration: 4,
+    });
+    const mid = applyEffect(first, { stat: 'ability', value: 'canPassDestructible', duration: 10 });
+    const permanent = applyEffect(mid, { stat: 'ability', value: 'canKickBombs' });
+    expect(permanent.abilities).toEqual({ canKickBombs: true, canPassDestructible: true });
+    expect(permanent.abilityTimers).toEqual({ canPassDestructible: 10 });
+  });
+
+  it("rafraîchit le timer à la durée pleine lors d'une re-application (re-ramassage)", () => {
+    const first = applyEffect(createCharacter(player, 1), {
+      stat: 'ability',
+      value: 'canPassDestructible',
+      duration: 10,
+    });
+    // Simule un boost presque expiré (7 ticks passés : il reste 3).
+    const mid = { ...first, abilityTimers: { canPassDestructible: 3 } };
+    const refreshed = applyEffect(mid, { stat: 'ability', value: 'canPassDestructible', duration: 10 });
+    expect(refreshed.abilityTimers).toEqual({ canPassDestructible: 10 });
+    expect(refreshed.abilities).toEqual({ canPassDestructible: true });
+  });
+
+  it("ne touche pas les autres timers lors d'une re-application", () => {
+    const first = applyEffect(createCharacter(player, 1), {
+      stat: 'ability',
+      value: 'canKickBombs',
+      duration: 4,
+    });
+    const mid = { ...first, abilityTimers: { canKickBombs: 2 } };
+    const next = applyEffect(mid, { stat: 'ability', value: 'canPassDestructible', duration: 10 });
+    expect(next.abilityTimers).toEqual({ canKickBombs: 2, canPassDestructible: 10 });
+  });
+
+  it("ne modifie pas l'objet d'origine", () => {
+    const c = createCharacter(player, 1);
+    applyEffect(c, { stat: 'ability', value: 'canPassDestructible', duration: 10 });
+    expect(c.abilities).toBeUndefined();
+    expect(c.abilityTimers).toBeUndefined();
+  });
+});

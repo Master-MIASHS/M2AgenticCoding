@@ -23,12 +23,22 @@ import {
   spawnableBotTypes,
   strategyFor,
 } from '../registry'
-import { rlRegistryKeys } from '../rl/definitions'
+import { baseTypeOf, rlRegistryKeys } from '../rl/definitions'
 
 describe('ennemis enregistrés', () => {
   it('expose le Ghost et le Tracker du mode normal', () => {
     expect(registeredBotTypes()).toContain('ghost')
     expect(registeredBotTypes()).toContain('tracker')
+  })
+
+  it('expose les versions adaptatives de Ghost et Tracker sous des clés préfixées', () => {
+    // Comme le mode RL : le registre n'a qu'une case par type, donc la
+    // version adaptative (#198) porte sa propre clé au lieu de
+    // remplacer la version de base.
+    for (const cle of ['adaptive-ghost', 'adaptive-tracker']) {
+      expect(registeredBotTypes(), cle).toContain(cle)
+      expect(typeof strategyFor(cle).decide).toBe('function')
+    }
   })
 
   it('expose les six ennemis du mode RL sous des clés préfixées', () => {
@@ -50,9 +60,12 @@ describe('ennemis enregistrés', () => {
   })
 
   it('ne fait pas se marcher dessus les modes', () => {
-    // 'ghost' et 'rl-ghost' coexistent et résolvent vers deux stratégies
-    // différentes : c'est tout l'intérêt des clés distinctes.
+    // 'ghost', 'adaptive-ghost' et 'rl-ghost' coexistent et résolvent
+    // vers trois définitions différentes : c'est tout l'intérêt des
+    // clés distinctes.
+    expect(botDefinitionFor('ghost')).not.toBe(botDefinitionFor('adaptive-ghost'))
     expect(botDefinitionFor('ghost')).not.toBe(botDefinitionFor('rl-ghost'))
+    expect(botDefinitionFor('adaptive-ghost')).not.toBe(botDefinitionFor('rl-ghost'))
     expect(botDefinitionFor('rl-ghost')).not.toBeNull()
   })
 
@@ -97,8 +110,12 @@ describe('couverture des six ennemis', () => {
   })
 
   it('les six types de base se répartissent entre les deux voies', () => {
-    // On ne compte que le mode normal : les clés `rl-*` sont un autre mode.
-    const base = [...registeredBotTypes().filter((t) => !t.startsWith('rl-')), ...ORCHESTRATED_BOT_TYPES].sort()
+    // On ne compte que le mode de base : les clés `adaptive-*` et `rl-*`
+    // sont d'autres modes des mêmes ennemis.
+    const base = [
+      ...registeredBotTypes().filter((t) => baseTypeOf(t) === t),
+      ...ORCHESTRATED_BOT_TYPES,
+    ].sort()
     expect(base).toEqual(['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'])
   })
 
