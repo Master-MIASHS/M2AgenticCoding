@@ -93,6 +93,11 @@ export interface BotEntity {
    * - le Sprinter en a besoin pour savoir s'il garde son cap.
    */
   direction?: Direction;
+  /**
+   * Variante de l'ennemi : `'adaptative'` quand un brain d'observation
+   * est attaché à la création. Champ absent pour les bots de base.
+   */
+  variant?: 'adaptative';
 }
 
 /** Ce qu'une stratégie a besoin de savoir d'un joueur. */
