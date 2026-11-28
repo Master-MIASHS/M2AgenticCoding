@@ -5,8 +5,11 @@ import type { GameState } from '../../types/GameState';
 import type { GameMap } from '../../types/Map';
 import { TileType } from '../../types/Map';
 import type { Player } from '../../types/Player';
+import type { Item } from '../../types/Item';
 import type { Position } from '../../types/Position';
+import { createRng } from '../generation/rng';
 import { resolveChainReaction } from '../objects/explosion';
+import { maybeDropItem } from '../objects/itemDrop';
 import { canMoveTo, resolveGameRules } from './rules';
 
 /** Portée par défaut d'une bombe (cases de chaque côté du centre). */
@@ -142,11 +145,32 @@ function detonate(state: GameState, triggeredIds: string[]): GameState {
     damage: bomb.damage,
   }));
 
+  // Apparition d'items : chaque mur détruit a une chance de lâcher un item
+  // (Bombs/Objects, #93). Le PRNG est seedé par le tick pour être
+  // déterministe (même partie → mêmes drops).
+  const rng = createRng((state.tick ?? 0) + 1);
+  const droppedItems: Item[] = [];
+  const seenWalls = new Set<string>();
+  for (const position of destructibleHit) {
+    const key = `${position.x},${position.y}`;
+    if (seenWalls.has(key)) {
+      continue;
+    }
+    seenWalls.add(key);
+    if (state.map.tiles[position.y]?.[position.x] === TileType.WALL_DESTRUCTIBLE) {
+      const item = maybeDropItem(crypto.randomUUID(), position, rng);
+      if (item) {
+        droppedItems.push(item);
+      }
+    }
+  }
+
   return {
     ...state,
     map: destroyWalls(state.map, destructibleHit),
     bombs: state.bombs.filter((bomb) => !explodedIds.has(bomb.id)),
     explosions: [...state.explosions, ...explosions],
+    items: [...(state.items ?? []), ...droppedItems],
   };
 }
 
