@@ -72,6 +72,19 @@ describe('reachableCells', () => {
     ]);
   });
 
+  it("rejette sans exception un départ aux coordonnées non entières", () => {
+    const tiles = makeGrid(['###', '#S.', '###']);
+    // y non entier : `visited[y]` serait undefined et `visited[y][x]` leverait
+    // une TypeError avant la correction (l'ancienne implémentation en ligne
+    // de isMapFullyAccessible rejetait ce cas silencieusement).
+    const starts = [{ x: 1.5, y: 1 }, { x: 1, y: 1.5 }, { x: 1, y: 1 }];
+    expect(() => reachableCells(tiles, starts)).not.toThrow();
+    expect(reachableCells(tiles, starts)).toEqual([
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+    ]);
+  });
+
   it('part de tous les points de départ passés', () => {
     const tiles = makeGrid(['#####', '#S.S#', '#####']);
     // BFS : (1,1) puis (3,1) (départs), puis (2,1) découvert depuis (1,1).

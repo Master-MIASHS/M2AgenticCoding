@@ -115,8 +115,8 @@ export function isWalkableTile(tiles: Tile[][], pos: Position): boolean {
  * Cases franchissables atteignables depuis `starts` sans traverser de mur,
  * par parcours en largeur. Déterministe : les voisins sont explorés dans un
  * ordre fixe (droite, gauche, bas, haut), et le résultat est dans l'ordre de
- * parcours. Les points de départ non franchissables (mur, hors carte) sont
- * ignorés silencieusement.
+ * parcours. Les points de départ non franchissables (mur, hors carte) ou aux
+ * coordonnées non entières sont ignorés silencieusement, sans exception.
  *
  * Utilisée par `isMapFullyAccessible` (validité des cartes générées) et par
  * l'app pour placer les ennemis en solo sur des cases accessibles (#253).
@@ -129,7 +129,12 @@ export function reachableCells(tiles: Tile[][], starts: readonly Position[]): Po
   const queue: Position[] = [];
 
   for (const start of starts) {
+    // Les coordonnées non entières sont rejetées avant toute lecture de
+    // `visited[y][x]`, qui leverait sinon une TypeError (même comportement
+    // que l'ancienne implémentation en ligne de isMapFullyAccessible).
     if (
+      !Number.isInteger(start.x) ||
+      !Number.isInteger(start.y) ||
       !isInBounds(start, width, height) ||
       visited[start.y][start.x] ||
       !isWalkableTile(tiles, start)

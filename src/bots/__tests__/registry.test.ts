@@ -126,8 +126,9 @@ describe('couverture des six ennemis', () => {
   })
 
   it('spawnBot crée une entité pour chacun des six types de base', () => {
-    // On ne compte que le mode normal : les clés `rl-*` sont un autre mode (cf. #243).
-    const base = spawnableBotTypes().filter((t) => !t.startsWith('rl-'))
+    // On ne compte que le mode normal : les clés `rl-*` (cf. #243) et
+    // `adaptive-*` sont d'autres modes des mêmes ennemis.
+    const base = spawnableBotTypes().filter((t) => baseTypeOf(t) === t)
     expect(base.sort()).toEqual(['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'])
     for (const type of base) {
       const entity = spawnBot(type, `${type}-1`, { x: 3, y: 4 })
