@@ -105,6 +105,15 @@ describe('resolveExplosion', () => {
     expect(resolveExplosion(state, 'unknown')).toBe(state);
   });
 
+  it('records the bomb owner on the produced explosion', () => {
+    const state = createState();
+    state.bombs = [{ id: 'b1', ownerId: 'player-1', position: { x: 1, y: 1 }, range: 1, timer: 0 }];
+
+    const next = resolveExplosion(state, 'b1');
+
+    expect(next.explosions[0].ownerId).toBe('player-1');
+  });
+
   it('drops items when a destructible wall is destroyed (35% chance per wall)', () => {
     const state = createState();
     // Place un mur destructible dans la zone d'explosion de la bombe.

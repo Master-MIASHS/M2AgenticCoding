@@ -143,6 +143,7 @@ function detonate(state: GameState, triggeredIds: string[]): GameState {
     range: bomb.range,
     cells: zone.cells,
     damage: bomb.damage,
+    ownerId: bomb.ownerId,
   }));
 
   // Apparition d'items : chaque mur détruit a une chance de lâcher un item
