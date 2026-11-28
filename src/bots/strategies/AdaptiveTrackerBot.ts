@@ -267,6 +267,8 @@ export const ADAPTIVE_TRACKER_TYPE = adaptiveKey(TRACKER_TYPE)
 export interface AdaptiveTrackerMonster extends Omit<TrackerEntity, 'type'> {
   type: typeof ADAPTIVE_TRACKER_TYPE
   brain: AdaptiveTrackerBrain
+  /** Marqueur de la version adaptative (#256), miroir de `BotEntity.variant`. */
+  variant: 'adaptative'
 }
 
 /** Fabrique un Tracker adaptatif : entité de base + brain, type préfixé. */
@@ -278,6 +280,9 @@ export function createAdaptiveTracker(
     ...createTracker(id, position),
     type: ADAPTIVE_TRACKER_TYPE,
     brain: createAdaptiveTrackerBrain(),
+    // #256 : marque la version adaptative (champ optionnel sur BotEntity,
+    // absent sur les bots de base) — c'est ce que lit le rendu (#250).
+    variant: 'adaptative',
   }
 }
 

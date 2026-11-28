@@ -515,6 +515,7 @@ function nouveauBomberAdaptatif(id: string, position: Position): AdaptiveBomber 
   return {
     ...nouveauBomber(id, position),
     brain: createAdaptiveBomberBrain(),
+    variant: 'adaptative',
   }
 }
 
@@ -540,6 +541,7 @@ function nouveauSprinterAdaptatif(id: string, position: Position): AdaptiveSprin
   return {
     ...nouveauSprinter(id, position),
     brain: createAdaptiveSprinterBrain(),
+    variant: 'adaptative',
   }
 }
 
@@ -632,6 +634,7 @@ export function stepOrchestratedEnemy(
         gardien = {
           ...createGuardian(joueur.position.x, joueur.position.y, tourniquet(store, enemy.id)),
           brain: createAdaptiveGuardianBrain(),
+          variant: 'adaptative',
         }
         store.adaptiveGuardians.set(enemy.id, gardien)
       }
@@ -697,6 +700,7 @@ export function stepOrchestratedEnemy(
       slime = {
         ...createSlime(joueur.position.x, joueur.position.y, tourniquet(store, enemy.id)),
         brain: createAdaptiveSlimeBrain(),
+        variant: 'adaptative',
       }
       store.adaptiveSlimes.set(enemy.id, slime)
     }

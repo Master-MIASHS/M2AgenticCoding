@@ -22,7 +22,7 @@ import {
   spawnBot,
   strategyFor,
 } from '../registry'
-import { baseTypeOf, rlRegistryKeys } from '../rl/definitions'
+import { baseTypeOf, isAdaptiveKey, rlRegistryKeys } from '../rl/definitions'
 
 describe('ennemis enregistrés', () => {
   it('expose le Ghost et le Tracker du mode normal', () => {
@@ -83,6 +83,23 @@ describe('ennemis enregistrés', () => {
       expect(entity.type).toBe(type)
       expect(entity.position).toEqual({ x: 3, y: 4 })
       expect(entity.alive).toBe(true)
+    }
+  })
+
+  it('pose le marqueur adaptatif sur les entités adaptatives, et sur elles seules (#256)', () => {
+    // Contrat de #256 : `variant: 'adaptative'` est renseigné à la
+    // création des ennemis adaptatifs — c'est ce que le rendu lit pour
+    // les distinguer des ennemis de base (#250) — et reste absent sur
+    // tous les autres modes (de base, RL), y compris sur le littéral
+    // des quatre types orchestrés.
+    for (const type of registeredBotTypes()) {
+      const entite = spawnBot(type, `e-${type}`, { x: 2, y: 3 })
+
+      if (isAdaptiveKey(type)) {
+        expect(entite.variant, type).toBe('adaptative')
+      } else {
+        expect(entite.variant, type).toBeUndefined()
+      }
     }
   })
 

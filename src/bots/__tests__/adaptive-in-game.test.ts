@@ -178,6 +178,26 @@ describe.each(TYPES_ORCHESTRES)('ennemi orchestré « %s » en partie', (type) =
     ).toBeGreaterThan(1)
   })
 
+  it('pose le marqueur adaptatif sur l’entité du magasin piloté (#256)', () => {
+    const { ennemi: position, joueur: positionJoueur } = departOrchestre(type)
+    const state = createInitialState(
+      carte(11, 9),
+      [joueur('humain', positionJoueur.x, positionJoueur.y)],
+      [ennemiOrchestre(type, `ennemi-${type}`, position)],
+    )
+
+    const memory = createEnemyMemory()
+    for (let t = 0; t < 2; t += 1) {
+      stepEnemies(state, { tick: t, memory })
+    }
+
+    // L'entité du GameState ne porte pas le champ (le pilote garde son
+    // état propre, jamais dans l'état) : c'est l'exemplaire du magasin
+    // orchestré, créé au premier tick, qui porte le marqueur — miroir
+    // de `BotEntity.variant` (#256).
+    expect(memory.orchestrated[MAGASIN[type]].get(`ennemi-${type}`)?.variant).toBe('adaptative')
+  })
+
   it('se rapproche du joueur sur quelques ticks', () => {
     const { ennemi: position, joueur: positionJoueur } = departOrchestre(type)
     const memory = createEnemyMemory()

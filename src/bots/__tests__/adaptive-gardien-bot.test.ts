@@ -45,6 +45,7 @@ function gardienAdaptatif(
     ...createGuardian(x, y, fixedRandom(0)),
     direction: { ...direction },
     brain: createAdaptiveGuardianBrain(),
+    variant: 'adaptative',
   }
 }
 

@@ -110,7 +110,14 @@ export function createAdaptiveGhost(
   id: string,
   position: Position,
 ): AdaptiveGhostMonster {
-  return { ...createGhost(id, position), type: ADAPTIVE_GHOST_TYPE, brain: createAdaptiveGhostBrain() }
+  return {
+    ...createGhost(id, position),
+    type: ADAPTIVE_GHOST_TYPE,
+    brain: createAdaptiveGhostBrain(),
+    // #256 : marque la version adaptative (champ optionnel sur BotEntity,
+    // absent sur les bots de base) — c'est ce que lit le rendu (#250).
+    variant: 'adaptative',
+  }
 }
 
 /* ============================================================
