@@ -12,8 +12,18 @@ export function isInBounds(map: GameMap, position: Position): boolean {
   return position.x >= 0 && position.x < map.width && position.y >= 0 && position.y < map.height;
 }
 
-function blocksMovement(tile: Tile | undefined): boolean {
-  return tile === TileType.WALL || tile === TileType.WALL_DESTRUCTIBLE;
+function blocksMovement(tile: Tile | undefined, canPassDestructible = false): boolean {
+  // Le mur SOLIDE bloque toujours, avec ou sans capacité.
+  if (tile === TileType.WALL) {
+    return true;
+  }
+  // Un mur destructible bloque tout le monde, sauf un joueur qui a la
+  // capacité `canPassDestructible` (boost wall-pass, discussion #6) : il
+  // entre dans la case SANS détruire le mur. Le Ghost a la même capacité
+  // sur sa fiche (`enemyConfig`), mais le pilote des bots la masque en
+  // jeu tant que le Core ne l'honore que pour les joueurs (voir
+  // CAPACITES_NON_HONOREES_PAR_LE_CORE dans bots/driver.ts).
+  return tile === TileType.WALL_DESTRUCTIBLE && !canPassDestructible;
 }
 
 export interface CanMoveToOptions {
@@ -46,7 +56,9 @@ export function canMoveTo(
   }
 
   // Une grille partielle est autorisée par le contrat actuel de GameMap.
-  if (blocksMovement(state.map.tiles[position.y]?.[position.x])) {
+  const tile = state.map.tiles[position.y]?.[position.x];
+  const player = state.players.find((p) => p.id === moverId);
+  if (blocksMovement(tile, player?.abilities?.canPassDestructible === true)) {
     return false;
   }
 
