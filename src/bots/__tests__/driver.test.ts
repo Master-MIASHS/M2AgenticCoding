@@ -275,6 +275,13 @@ describe('applyEnemyMove', () => {
     expect(next.players[0].alive).toBe(false)
   })
 
+  it('exception : un bot RL ne peut pas entrer sur la case d’un joueur (politiques entraînées avant #244)', () => {
+    const rl = { ...ennemi('ghost', 2, 2), type: 'rl-ghost' }
+    const state = createInitialState(carte(9, 5), [joueur('humain', 3, 2)], [rl])
+
+    expect(canEnemyMoveTo(state, rl.id, { x: 3, y: 2 })).toBe(false)
+  })
+
   it('laisse le Core appliquer les dégâts quand le joueur marche sur l’ennemi', () => {
     // #207 : un joueur sur la même case qu'un ennemi vivant meurt. Ce n'est
     // pas le pilote qui le décide — c'est `resolveGameRules`.
