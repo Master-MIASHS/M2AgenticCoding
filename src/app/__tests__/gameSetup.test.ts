@@ -112,4 +112,35 @@ describe('gameSetup (adaptateur provisoire Lobby → partie)', () => {
     )
     expect(createEnemies(map, 1)).toEqual([])
   })
+
+  it('si moins de six cases admissibles, les ennemis restent distincts et n’excèdent pas les cases disponibles', () => {
+    const map = createMapForLevel('training-ground')
+    const [player] = createPlayers(map, 1)
+
+    // Unique zone accessible depuis le joueur : un couloir de 5 cases + 1 branche,
+    // dont seules les 3 cases les plus éloignées sont à ≥ MIN_ENEMY_DISTANCE.
+    const dirX = player.position.x < map.width / 2 ? 1 : -1
+    const open = new Set<string>(
+      [1, 2, 3, 4, 5].map((d) => `${player.position.x + dirX * d},${player.position.y}`),
+    )
+    open.add(`${player.position.x + dirX * 5},${player.position.y + 1}`)
+    map.tiles = map.tiles.map((row, y) =>
+      row.map((tile, x) => {
+        if (x === player.position.x && y === player.position.y) return tile
+        return open.has(`${x},${y}`) ? TileType.FLOOR : TileType.WALL
+      }),
+    )
+    map.spawnPoints = [player.position]
+
+    const enemies = createEnemies(map, 1)
+
+    expect(enemies).toHaveLength(3)
+    expect(new Set(enemies.map((e) => `${e.position.x},${e.position.y}`)).size).toBe(enemies.length)
+    for (const enemy of enemies) {
+      expect(map.tiles[enemy.position.y][enemy.position.x]).toBe(TileType.FLOOR)
+      const distance =
+        Math.abs(enemy.position.x - player.position.x) + Math.abs(enemy.position.y - player.position.y)
+      expect(distance).toBeGreaterThanOrEqual(MIN_ENEMY_DISTANCE)
+    }
+  })
 })
