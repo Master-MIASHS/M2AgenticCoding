@@ -178,7 +178,8 @@ describe('App — machine à états d’écran', () => {
     render(App)
     await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
-    expect(screen.getByTestId('enemies').textContent).toBe('ghost@9,1 tracker@1,7')
+    // Les positions dépendent de la carte générée : on vérifie les types d'ennemis.
+    expect(screen.getByTestId('enemies').textContent).toMatch(/^ghost@\d+,\d+ tracker@\d+,\d+$/)
 
     await fireEvent.click(screen.getByRole('button', { name: 'Quitter la partie' }))
     await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))

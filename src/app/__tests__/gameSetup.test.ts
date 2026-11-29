@@ -21,6 +21,17 @@ describe('gameSetup (adaptateur provisoire Lobby → partie)', () => {
     }
   })
 
+  it('utilise l’automate cellulaire pour le niveau Facile', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(7)
+    try {
+      expect(createMapForLevel('training-ground')).toEqual(
+        generateMap({ width: 11, height: 9, difficulty: 'cellular', seed: 7 }),
+      )
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('utilise Prim pour le niveau Moyen', () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(7)
     try {
