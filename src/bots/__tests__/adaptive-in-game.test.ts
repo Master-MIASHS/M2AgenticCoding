@@ -8,7 +8,10 @@
  *
  *  1. l'état reçu par le pilote n'est PAS muté — le brain vit dans la
  *     mémoire du pilote, jamais dans l'entité ;
- *  2. les ennemis continuent d'approcher le joueur.
+ *  2. les ennemis continuent d'approcher le joueur ;
+ *  3. le marqueur `variant` (#256) est conservé là où le rendu le lira
+ *     (#250) : entité du GameState (Ghost/Tracker) ou magasin du pilote
+ *     (orchestrés).
  *
  * Deux voies sont couvertes, sur les versions ADAPTATIVES (clés
  * `adaptive-*`, mode #198) :
@@ -126,6 +129,26 @@ describe.each(TYPES_ADAPTATIFS)('ennemi adaptatif « %s » en partie', (type) =>
     expect(porteur.brain?.player.samples).toHaveLength(0)
     // …alors que l'exemplaire du pilote a observé le joueur.
     expect(memory.adaptiveBrains.get(`ennemi-${type}`)?.player.samples.length).toBeGreaterThan(1)
+  })
+
+  it('conserve le marqueur adaptatif sur l’entité du GameState après des ticks (#256)', () => {
+    let state = createInitialState(
+      carte(11, 9),
+      [joueur('humain', 9, 7)],
+      [spawnBot(type, `ennemi-${type}`, { x: 1, y: 1 })],
+    )
+
+    const memory = createEnemyMemory()
+    for (let t = 0; t < 6; t += 1) {
+      state = stepEnemies(state, { tick: t, memory })
+    }
+
+    // Le rendu lit `BotEntity.variant` dans le GameState (#250) : le
+    // pilote déplace l'ennemi par copie (`{ ...e, position }`), le
+    // marqueur doit survivre aux ticks — le test du registre ne couvre
+    // que le spawn frais.
+    const entite = state.enemies!.find((e) => e.id === `ennemi-${type}`)!
+    expect(entite.variant).toBe('adaptative')
   })
 
   it('se rapproche du joueur sur quelques ticks', () => {

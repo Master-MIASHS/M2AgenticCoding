@@ -103,6 +103,8 @@ export const ADAPTIVE_GHOST_TYPE = adaptiveKey(GHOST_TYPE)
 /** Ghost adaptatif : un Ghost qui porte son brain (créé avec l'entité). */
 export interface AdaptiveGhostMonster extends Monster {
   brain: AdaptiveGhostBrain
+  /** Marqueur de la version adaptative (#256), miroir de `BotEntity.variant`. */
+  variant: 'adaptative'
 }
 
 /** Fabrique un Ghost adaptatif : entité de base + brain, type préfixé. */
