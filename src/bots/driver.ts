@@ -47,7 +47,7 @@ import {
 } from '../objects/config'
 import { ENEMY_CONFIGS } from '../characters/enemyConfig'
 import type { EnemyType } from '../characters/enemyConfig'
-import { baseTypeOf } from './rl/definitions'
+import { baseTypeOf, isAdaptiveKey } from './rl/definitions'
 import {
   createDepsContext,
   createOrchestratedStore,
@@ -57,6 +57,14 @@ import {
 import type { OrchestratedStore } from './deps'
 import { botDefinitionFor, strategyFor } from './registry'
 import { neighbour } from './shared'
+import {
+  createAdaptiveGhostBrain,
+  type AdaptiveGhostBrain,
+} from './strategies/AdaptiveGhostBot'
+import {
+  createAdaptiveTrackerBrain,
+  type AdaptiveTrackerBrain,
+} from './strategies/AdaptiveTrackerBot'
 
 /**
  * Capacités que les fiches d'ennemis annoncent mais que le Core
@@ -185,6 +193,24 @@ export function applyEnemyMove(
   return resolveGameRules({ ...state, enemies })
 }
 
+/** Un brain adaptatif (Ghost ou Tracker), muté en place à chaque décision. */
+export type AdaptiveBrain = AdaptiveGhostBrain | AdaptiveTrackerBrain
+
+/**
+ * Fabriques des brains adaptatifs, par type de BASE d'ennemi.
+ *
+ * Le pilote est le seul endroit qui CRÉE un brain : les stratégies ne
+ * font que le muter. C'est ce qui garantit qu'aucune référence brain
+ * n'est partagée avec le `GameState` — voir `adaptiveBrains`.
+ *
+ * La clé du registre porte le préfixe `adaptive-` ; on la résout avec
+ * `baseTypeOf` avant de venir ici, comme pour toute lecture par type.
+ */
+const ADAPTIVE_BRAIN_FACTORIES: Readonly<Record<string, () => AdaptiveBrain>> = {
+  ghost: createAdaptiveGhostBrain,
+  tracker: createAdaptiveTrackerBrain,
+}
+
 /**
  * Nombre de bombes qu'un ennemi peut avoir posées en même temps.
  *
@@ -253,17 +279,34 @@ export function applyEnemyBomb(state: GameState, enemyId: string): GameState {
  *
  * Le Bomber, le Sprinter, le Gardien et le Slime gardent un état propre
  * que `BotEntity` ne porte pas : mode de leur machine à états, bouclier et
- * cooldown, cap en vecteur. L'appelant conserve donc ce magasin d'un tick
- * au suivant — sans lui, ces quatre ennemis repartiraient de zéro à chaque
- * tour et leurs machines à états ne serviraient à rien.
+ * cooldown, cap en vecteur. Leur version adaptative (#198, clé
+ * `adaptive-*`) va plus loin : son brain d'observation est créé par le
+ * pilote au premier tick et porté par l'entité du magasin (`orchestrated`)
+ * — jamais dans le `GameState`. Les versions adaptatives du Ghost et du
+ * Tracker y gardent aussi leur brain d'observation (cloné, voir
+ * `adaptiveBrains`). L'appelant conserve donc ce magasin d'un tick au
+ * suivant — sans lui, ces ennemis repartiraient de zéro à chaque tour et
+ * leurs mémoires ne serviraient à rien.
  */
 export interface EnemyMemory {
   readonly orchestrated: OrchestratedStore
+  /**
+   * Le Ghost et le Tracker adaptatifs MUTENT leur brain à chaque
+   * décision (observation du joueur, compteur de stagnation). Or
+   * l'entité vit dans `state.enemies`, que le Core traite comme
+   * immuable : un brain partagé serait muté en cachette à chaque tick.
+   *
+   * Le pilote garde donc un exemplaire PAR IDENTIFIANT ici, et l'attache
+   * à la vue consommée par la stratégie. Si l'entité porte déjà un brain
+   * (`createAdaptiveGhost` / `createAdaptiveTracker`), on en clone un —
+   * jamais la référence — au premier tick.
+   */
+  readonly adaptiveBrains: Map<string, AdaptiveBrain>
 }
 
 /** Crée la mémoire à passer à `stepEnemies` tout au long d'une partie. */
 export function createEnemyMemory(): EnemyMemory {
-  return { orchestrated: createOrchestratedStore() }
+  return { orchestrated: createOrchestratedStore(), adaptiveBrains: new Map() }
 }
 
 export interface StepEnemiesOptions {
@@ -330,6 +373,26 @@ export function stepEnemies(state: GameState, options: StepEnemiesOptions = {}):
     if (!definition) {
       if (options.onUnknownType === 'throw') strategyFor(enemy.type)
       continue
+    }
+
+    // Les versions adaptatives de Ghost et Tracker mutent leur brain à
+    // chaque décision : il vit donc dans la mémoire du pilote (voir
+    // EnemyMemory.adaptiveBrains), pas dans l'entité. On l'attache à la
+    // vue, que la stratégie consomme — l'état du Core reste intact.
+    // Seules les clés `adaptive-*` en ont : les clés nues et `rl-*`
+    // n'en portent pas, et on ne doit pas en créer.
+    const fabrique = isAdaptiveKey(enemy.type)
+      ? ADAPTIVE_BRAIN_FACTORIES[baseTypeOf(enemy.type)]
+      : undefined
+    if (fabrique) {
+      let brain = memoire.adaptiveBrains.get(enemy.id)
+      if (!brain) {
+        const porteur = enemy as { brain?: AdaptiveBrain }
+        brain = porteur.brain ? structuredClone(porteur.brain) : fabrique()
+        memoire.adaptiveBrains.set(enemy.id, brain)
+      }
+      const vueMonstre = vue.monsters.find((m) => m.id === enemy.id)
+      if (vueMonstre) (vueMonstre as { brain?: AdaptiveBrain }).brain = brain
     }
 
     const action = definition.strategy.decide(vue, enemy.id)
