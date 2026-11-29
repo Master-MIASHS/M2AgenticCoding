@@ -242,7 +242,7 @@ export function resolveGameRules(state: GameState): GameState {
       if (alreadyDamaged(explosion.id, enemy.id)) {
         continue;
       }
-      const hp = current.stats.hp - (explosion.damage ?? BOMB_DEFAULT_DAMAGE);
+      const hp = Math.max(0, current.stats.hp - (explosion.damage ?? BOMB_DEFAULT_DAMAGE));
       current = { ...current, stats: { ...current.stats, hp }, alive: hp > 0 };
       markDamaged(explosion.id, enemy.id);
       changed = true;
