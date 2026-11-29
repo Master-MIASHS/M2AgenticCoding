@@ -54,11 +54,11 @@ import {
 } from './GhostBot'
 import { adaptiveKey } from '../rl/definitions'
 import type { Position } from '../../../types/Position'
+import { isInBounds } from '../../core/rules'
 import {
   DIRECTION_OFFSETS,
   firstStepTowards,
   findNearestPlayer,
-  isInsideMap,
   manhattan,
   monsterById,
   pickDirection,
@@ -123,10 +123,10 @@ export function createAdaptiveGhost(
 /* ============================================================
  * 2. DÉCISION
  * ------------------------------------------------------------
- * La géométrie (manhattan, isInsideMap), la lecture d'état
+ * La géométrie (manhattan), la lecture d'état
  * (findNearestPlayer, monsterById), l'aléa injecté (pickDirection)
- * et le BFS de repli (firstStepTowards) viennent de ../shared —
- * plus de copies locales.
+ * et le BFS de repli (firstStepTowards) viennent de ../shared, la
+ * vérification de bord (isInBounds) du Core — plus de copies locales.
  *
  * L'ordre des directions est celui de DIRECTION_OFFSETS, identique à
  * GhostBot.ts : le tie-breaking du glouton est donc le même que la
@@ -212,7 +212,7 @@ export function decideAdaptiveGhostAction(
     // La visée prédictive peut être hors carte ou dans un mur :
     // dans ce cas, le BFS vise la position réelle du joueur.
     const bfsTarget =
-      isInsideMap(state.map, aim) && canMonsterEnterTile(state.map, aim, monster)
+      isInBounds(state.map, aim) && canMonsterEnterTile(state.map, aim, monster)
         ? aim
         : target
     // Le BFS partagé contourne les WALL ; les WALL_DESTRUCTIBLE restent

@@ -55,12 +55,12 @@ import type { Position } from '../../../types/Position'
 import type { TrackerAction, TrackerEntity } from './trackerBot'
 import { TRACKER_DEFINITION, TRACKER_TYPE, createTracker } from './trackerBot'
 import { adaptiveKey } from '../rl/definitions'
+import { isInBounds } from '../../core/rules'
 import {
   DIRECTION_OFFSETS,
   canEnterTile,
   firstStepTowards,
   findNearestPlayer,
-  isInsideMap,
   manhattan,
   monsterById,
   pickDirection,
@@ -119,9 +119,10 @@ export function createAdaptiveTrackerBrain(): AdaptiveTrackerBrain {
 /* ============================================================
  * 4. AIDES LOCALES
  * ============================================================
- * canEnterTile / isInsideMap / manhattan / findNearestPlayer /
+ * canEnterTile / manhattan / findNearestPlayer /
  * monsterById / pickDirection / firstStepTowards viennent de
- * ../shared — plus de copies locales. L'ordre des directions est
+ * ../shared, isInBounds (bord de grille) du Core — plus de copies
+ * locales. L'ordre des directions est
  * celui de DIRECTION_OFFSETS, comme la base : le tie-breaking du
  * glouton et du BFS est le même que trackerBot.ts.
  * ============================================================ */
@@ -212,7 +213,7 @@ export function decideAdaptiveTrackerAction(
   // (lead ∝ vitesse mesurée, horizon 1 tick : le traqueur est
   // rapide), et que la visée n'est pas sortie de la carte.
   const predicted = predictPosition(target, obs.dominantDirection, predictLead(obs))
-  const aim = isInsideMap(state.map, predicted) ? predicted : target
+  const aim = isInBounds(state.map, predicted) ? predicted : target
 
   // Le BFS partagé contourne les murs (le Tracker ne traverse aucun).
   const step = firstStepTowards(state.map, monster.position, aim)

@@ -12,9 +12,9 @@
  * (`canMoveTo`, `isHitByExplosion`). Ce fichier ne contient que de
  * la géométrie de grille et la lecture de l'état.
  *
- * Note : `src/core/rules.ts` possède un `isInBounds` équivalent,
- * mais il n'est pas exporté. D'où `isInsideMap` ici — à remplacer
- * par l'import du Core le jour où celui-ci l'exposera.
+ * La vérification de bord de grille est importée du Core
+ * (`isInBounds`, `src/core/rules.ts`) : une seule source, pas de
+ * copie locale qui pourrait diverger (cf. issue #194).
  * ============================================================
  */
 
@@ -29,6 +29,7 @@ import type { Direction } from '../../types/Direction'
 import type { GameMap } from '../../types/Map'
 import { TileType } from '../../types/Map'
 import type { Position } from '../../types/Position'
+import { isInBounds } from '../core/rules'
 
 /** Les 4 directions dans un ordre canonique, et leur décalage de case. */
 export const DIRECTION_OFFSETS: readonly { dir: Direction; dx: number; dy: number }[] = [
@@ -41,13 +42,6 @@ export const DIRECTION_OFFSETS: readonly { dir: Direction; dx: number; dy: numbe
 /** Distance de Manhattan entre deux cases. */
 export function manhattan(a: Position, b: Position): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
-}
-
-/** La case est-elle dans les limites de la carte ? */
-export function isInsideMap(map: GameMap, position: Position): boolean {
-  return (
-    position.x >= 0 && position.x < map.width && position.y >= 0 && position.y < map.height
-  )
 }
 
 /** Case voisine dans une direction donnée. */
@@ -77,7 +71,7 @@ export function canEnterTile(
   position: Position,
   options: { passThroughDestructible?: boolean } = {},
 ): boolean {
-  if (!isInsideMap(map, position)) return false
+  if (!isInBounds(map, position)) return false
 
   const tile = tileAt(map, position)
   if (tile === TileType.WALL) return false

@@ -27,12 +27,11 @@
 
 import { createInitialState } from '../core/state';
 import { movePlayer, placeBomb, tick as coreTick } from '../core/actions';
-import { isHitByExplosion } from '../core/rules';
+import { isHitByExplosion, isInBounds } from '../core/rules';
 import {
   DIRECTION_OFFSETS,
   canEnterTile,
   findNearestPlayer,
-  isInsideMap,
   manhattan,
   neighbour,
   tileAt,
@@ -464,7 +463,7 @@ function sprinterDeps(): SprinterDeps {
       log('⚡ Sprinter détruit un bloc !', 'ev');
     },
     isBlocked: (_state, cell) =>
-      !isInsideMap(core.map, cell)
+      !isInBounds(core.map, cell)
       || tileAtPos(cell) === TileType.WALL
       || tileAtPos(cell) === TileType.WALL_DESTRUCTIBLE
       || core.bombs.some((b) => b.position.x === cell.x && b.position.y === cell.y),
@@ -537,7 +536,7 @@ function applyDemoWallBreak(map: GameMap, bomb: Bomb): GameMap {
   for (const { dx, dy } of DIRECTION_OFFSETS) {
     for (let i = 1; i <= bomb.range; i++) {
       const pos = { x: bomb.position.x + dx * i, y: bomb.position.y + dy * i };
-      if (!isInsideMap(map, pos)) break;
+      if (!isInBounds(map, pos)) break;
       const t = map.tiles[pos.y]?.[pos.x];
       if (t === TileType.WALL) { tiles[pos.y][pos.x] = TileType.FLOOR; changed = true; break; }
       if (t === TileType.WALL_DESTRUCTIBLE) break;
