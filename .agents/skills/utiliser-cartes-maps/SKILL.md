@@ -38,8 +38,8 @@ interface GameMap { width: number; height: number; tiles: Tile[][]; spawnPoints:
 ## 3. Obtenir une carte
 
 - Dans le jeu : `generateMap()` (`src/generation/generateMap.ts`), seul point d'entrée.
-  - Aujourd'hui sur `main` : `generateMap({ width, height })`, carte statique, appelée par `src/app/gameSetup.ts`.
-  - **À venir avec #114 :** `generateMap({ width, height, difficulty, seed? })`, qui choisit l'algorithme selon la difficulté. Ne code pas contre une autre signature.
+  - Signature actuelle : `generateMap({ width, height, difficulty, seed? })`, appelée par `src/app/gameSetup.ts`.
+  - `difficulty` est obligatoire : `'random'`, `'cellular'`, `'prim'` ou `'dfs'`. Ne code pas contre une autre signature.
 - Niveaux du Lobby :
 
 | `levelId` | Difficulté | Algorithme prévu |
@@ -50,6 +50,43 @@ interface GameMap { width: number; height: number; tiles: Tile[][]; spawnPoints:
 
 - Dans les tests : `createEmptyMap` puis `setTile` (`src/generation/grid.ts`). Jamais `Math.random`.
 
+### Difficile : DFS / backtracking
+
+Le niveau `volcanic-labyrinth` est raccordé à `difficulty: 'dfs'` dans
+`src/app/gameSetup.ts` (intégration #225, reprise de #192). Depuis un module
+de `src/app/`, par exemple :
+
+```ts
+import { generateMap } from '../generation/generateMap';
+
+const map = generateMap({
+  width: 15,
+  height: 13,
+  difficulty: 'dfs',
+  seed: 42,
+});
+```
+
+- Dimensions DFS : entiers >= 5 pour chaque axe ; dimensions paires, impaires
+  et rectangulaires acceptées.
+- Le DFS brut (`algorithms/dfs.ts`) retourne exactement 4 `SPAWN` distincts,
+  mutuellement accessibles, et une bordure en `WALL`. Son graphe traversable
+  est connecté et sans cycle, avec un chemin unique entre deux cases.
+- Le jeu passe par `generateMap`, pas directement par `generateDfsMap` : le
+  DFS ne place pas de murs cassables lui-même. Le passage commun
+  `scatterDestructibleWalls` en ajoute sur des cases `FLOOR` uniquement si les
+  4 spawns restent reliés sans casser de mur. Certaines graines peuvent donc
+  ne recevoir aucun mur cassable ; la connexité de toutes les cases de sol
+  du labyrinthe brut n'est pas une garantie de cette étape de placement.
+- `generateMap` fournit au DFS le RNG partagé `createRng(seed)`
+  (`src/generation/rng.ts`). Mêmes dimensions, difficulté et seed donnent la
+  même carte. Sans seed explicite, la graine vient de `Date.now()`.
+- Pour tester uniquement l'algorithme : `generateDfsMap({ width, height,
+  rng: createRng(42) })`. Recréer le RNG pour chaque génération à comparer,
+  car chaque appel consomme son état. Les tests dédiés sont dans
+  `src/generation/__tests__/dfs.test.ts` ; les tests du dispatcher et des
+  murs cassables sont dans `src/generation/__tests__/generateMap.test.ts`.
+
 ## 4. Ce que garantit Generation/Maps
 
 Pour toute carte renvoyée par `generateMap()` :
@@ -57,7 +94,7 @@ Pour toute carte renvoyée par `generateMap()` :
 1. dimensions exactes ;
 2. bordure en `WALL` ;
 3. exactement 4 `SPAWN`, reliés sans casser de mur ;
-4. avec #114 : même `seed` → même carte.
+4. mêmes dimensions, difficulté et `seed` explicite → même carte.
 
 ## 5. Erreurs à éviter
 
