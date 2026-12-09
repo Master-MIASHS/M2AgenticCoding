@@ -4,9 +4,9 @@ import type { Position } from './Position';
  * Explosion produite par tick() quand une bombe atteint timer 0.
  * Transitoire : elle ne survit qu'au tick courant (voir core/actions).
  *
- * `cells` et `damage` sont optionnels pour l'instant : le Rendering
- * utilise `cells` dès qu'il est présent (sinon il consulte
- * `isHitByExplosion`, la règle du Core, case par case).
+ * Le Core renseigne `cells` à la détonation. Le champ reste facultatif
+ * pour les appels qui utilisent `isHitByExplosion` avant la détonation
+ * ou pour des explosions sans zone enregistrée.
  */
 export interface Explosion {
   id: string;
