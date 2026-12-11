@@ -275,6 +275,21 @@ describe('applyEnemyMove', () => {
     expect(next.players[0].alive).toBe(false)
   })
 
+  it.each(['adaptive-ghost', 'adaptive-tracker', 'adaptive-bomber'])(
+    'un ennemi adaptatif (%s) peut entrer sur la case d’un joueur, qui meurt au contact',
+    (type) => {
+      // L'exception de contact ne vaut que pour les bots RL (rl-*) : les variantes adaptatives,
+      // contractuelles (ghost, tracker) comme orchestrées (bomber), doivent atteindre le joueur.
+      const adaptatif = ennemi(type, 2, 2)
+      const state = createInitialState(carte(9, 5), [joueur('humain', 3, 2)], [adaptatif])
+
+      expect(canEnemyMoveTo(state, adaptatif.id, { x: 3, y: 2 })).toBe(true)
+      const next = applyEnemyMove(state, adaptatif.id, 'right')
+      expect(next.enemies?.[0].position).toEqual({ x: 3, y: 2 })
+      expect(next.players[0].alive).toBe(false)
+    },
+  )
+
   it('exception : un bot RL ne peut pas entrer sur la case d’un joueur (politiques entraînées avant #244)', () => {
     const rl = { ...ennemi('ghost', 2, 2), type: 'rl-ghost' }
     const state = createInitialState(carte(9, 5), [joueur('humain', 3, 2)], [rl])
