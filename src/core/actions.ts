@@ -9,11 +9,10 @@ import type { Item } from '../../types/Item';
 import type { Position } from '../../types/Position';
 import { createRng } from '../generation/rng';
 import { resolveChainReaction } from '../objects/explosion';
+import { BOMB_DEFAULT_RANGE, BOMB_MAX_PER_PLAYER } from '../objects/config';
 import { maybeDropItem } from '../objects/itemDrop';
 import { canMoveTo, resolveGameRules } from './rules';
 
-/** Portée par défaut d'une bombe (cases de chaque côté du centre). */
-const BOMB_RANGE = 3;
 /** Nombre de ticks avant qu'une bombe posée n'explose. */
 const BOMB_FUSION = 3;
 
@@ -80,6 +79,13 @@ export function moveEnemy(state: GameState, enemyId: string, direction: Directio
 /**
  * Pose une bombe sur la case du joueur (si cette case n'a pas déjà
  * une bombe). La bombe explose au bout de BOMB_FUSION ticks.
+ *
+ * Portée et nombre de bombes simultanées viennent des stats du poseur,
+ * valeurs absolues modifiées par les boosts ramassés (`range_up`,
+ * `bomb_up`) ; absentes, la config Bombs/Objects s'applique
+ * (`objects/config.ts`) : `bombRange ?? BOMB_DEFAULT_RANGE` et
+ * `bombCapacity ?? BOMB_MAX_PER_PLAYER`. Une bombe déjà posée garde sa
+ * portée, même si le joueur gagne un boost ensuite.
  */
 export function placeBomb(state: GameState, playerId: string): GameState {
   const player = state.players.find((p) => p.id === playerId);
@@ -92,11 +98,16 @@ export function placeBomb(state: GameState, playerId: string): GameState {
   if (occupied) {
     return state;
   }
+  const capacity = player.bombCapacity ?? BOMB_MAX_PER_PLAYER;
+  const placed = state.bombs.filter((b) => b.ownerId === playerId).length;
+  if (placed >= capacity) {
+    return state;
+  }
   const bomb: Bomb = {
     id: crypto.randomUUID(),
     ownerId: playerId,
     position: { x: player.position.x, y: player.position.y },
-    range: BOMB_RANGE,
+    range: player.bombRange ?? BOMB_DEFAULT_RANGE,
     timer: BOMB_FUSION,
   };
   return { ...state, bombs: [...state.bombs, bomb] };
