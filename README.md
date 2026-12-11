@@ -48,6 +48,18 @@ export default writable(0);
 
 # M2AgenticCoding
 
+## Déploiement
+
+Le jeu est publié sur GitHub Pages à l'URL
+`https://maximiliense.github.io/M2AgenticCoding/`, via le workflow
+`.github/workflows/deploy.yml` qui se déclenche à chaque push sur `main`
+(ou manuellement via `workflow_dispatch`).
+
+> **Action manuelle requise une seule fois** (droits admin sur le dépôt) :
+> dans *Settings → Pages*, régler *Source* sur **GitHub Actions** (pas
+> « Deploy from a branch »). Sans ce réglage, le workflow construit et
+> uploade l'artefact mais aucune page n'est servie.
+
 ## Teams
 
 Les équipes du projet **BOOM!** et leur périmètre. Chaque équipe ne travaille que sur son périmètre et communique avec les autres via les interfaces partagées de `types/`.

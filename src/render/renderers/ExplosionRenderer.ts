@@ -2,13 +2,14 @@ import type Phaser from 'phaser'
 import type { Explosion } from '../../../types/Explosion'
 import type { GameMap } from '../../../types/Map'
 import type { Position } from '../../../types/Position'
+import { assetPath } from '../assetPath'
 import { cellsHitByExplosion } from './explosionCells'
 import { layoutExplosion, type ExplosionSegmentKind } from './explosionLayout'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
 import { usePixelArtFiltering } from './pixelArt'
 
 export const EXPLOSION_TEXTURE_KEY = 'explosion'
-export const EXPLOSION_ASSET_PATH = '/assets/explosion.png'
+export const EXPLOSION_ASSET_PATH = assetPath('explosion.png')
 export const EXPLOSION_FRAME_SIZE = 32
 
 /**

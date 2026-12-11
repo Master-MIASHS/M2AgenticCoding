@@ -1,9 +1,10 @@
 import type Phaser from 'phaser'
 import { TileType, type GameMap } from '../../../types/Map'
 import type { Position } from '../../../types/Position'
+import { assetPath } from '../assetPath'
 
 export const MAP_TILES_TEXTURE_KEY = 'map-tiles'
-export const MAP_TILES_ASSET_PATH = '/assets/tiles.png'
+export const MAP_TILES_ASSET_PATH = assetPath('tiles.png')
 export const MAP_TILE_FRAME_SIZE = 32
 
 /**

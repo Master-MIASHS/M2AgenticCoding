@@ -1,12 +1,13 @@
 import type Phaser from 'phaser'
 import type { Bomb } from '../../../types/Bomb'
+import { assetPath } from '../assetPath'
 import { BOMB_FUSION_TICKS } from '../../objects/config'
 import { clamp01, interpolate } from './animationMath'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
 import { usePixelArtFiltering } from './pixelArt'
 
 export const BOMB_TEXTURE_KEY = 'bomb'
-export const BOMB_ASSET_PATH = '/assets/bomb.png'
+export const BOMB_ASSET_PATH = assetPath('bomb.png')
 export const BOMB_FRAME_SIZE = 32
 
 /**
