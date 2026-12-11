@@ -102,31 +102,53 @@ export function findSpawnPoints(tiles: Tile[][]): Position[] {
  * - par generateMap(), dans sa propre boucle de retry ;
  * - par testAlgorithmContract(), pour vérifier n'importe quel algorithme.
  */
-export function isMapFullyAccessible(tiles: Tile[][], spawnPoints: Position[]): boolean {
-  if (spawnPoints.length === 0) {
-    return false;
-  }
+/**
+ * Cases franchissables au départ : FLOOR ou SPAWN. C'est le critère
+ * d'accessibilité du jeu (les murs durs et mous bloquent le passage).
+ */
+export function isWalkableTile(tiles: Tile[][], pos: Position): boolean {
+  const tile = getTile(tiles, pos);
+  return tile === TileType.FLOOR || tile === TileType.SPAWN;
+}
 
+/**
+ * Cases franchissables atteignables depuis `starts` sans traverser de mur,
+ * par parcours en largeur. Déterministe : les voisins sont explorés dans un
+ * ordre fixe (droite, gauche, bas, haut), et le résultat est dans l'ordre de
+ * parcours. Les points de départ non franchissables (mur, hors carte) ou aux
+ * coordonnées non entières sont ignorés silencieusement, sans exception.
+ *
+ * Utilisée par `isMapFullyAccessible` (validité des cartes générées) et par
+ * l'app pour placer les ennemis en solo sur des cases accessibles (#253).
+ */
+export function reachableCells(tiles: Tile[][], starts: readonly Position[]): Position[] {
   const height = tiles.length;
   const width = tiles[0]?.length ?? 0;
 
-  const isWalkable = (pos: Position): boolean => {
-    const tile = getTile(tiles, pos);
-    return tile === TileType.FLOOR || tile === TileType.SPAWN;
-  };
-
   const visited: boolean[][] = Array.from({ length: height }, () => new Array(width).fill(false));
-  const start = spawnPoints[0];
+  const queue: Position[] = [];
 
-  if (!isWalkable(start)) {
-    return false;
+  for (const start of starts) {
+    // Les coordonnées non entières sont rejetées avant toute lecture de
+    // `visited[y][x]`, qui leverait sinon une TypeError (même comportement
+    // que l'ancienne implémentation en ligne de isMapFullyAccessible).
+    if (
+      !Number.isInteger(start.x) ||
+      !Number.isInteger(start.y) ||
+      !isInBounds(start, width, height) ||
+      visited[start.y][start.x] ||
+      !isWalkableTile(tiles, start)
+    ) {
+      continue;
+    }
+    visited[start.y][start.x] = true;
+    queue.push(start);
   }
 
-  const queue: Position[] = [start];
-  visited[start.y][start.x] = true;
-
+  const cells: Position[] = [];
   while (queue.length > 0) {
     const current = queue.shift() as Position;
+    cells.push(current);
     const neighbors: Position[] = [
       { x: current.x + 1, y: current.y },
       { x: current.x - 1, y: current.y },
@@ -138,7 +160,7 @@ export function isMapFullyAccessible(tiles: Tile[][], spawnPoints: Position[]): 
       if (
         isInBounds(neighbor, width, height) &&
         !visited[neighbor.y][neighbor.x] &&
-        isWalkable(neighbor)
+        isWalkableTile(tiles, neighbor)
       ) {
         visited[neighbor.y][neighbor.x] = true;
         queue.push(neighbor);
@@ -146,7 +168,19 @@ export function isMapFullyAccessible(tiles: Tile[][], spawnPoints: Position[]): 
     }
   }
 
-  return spawnPoints.every((p) => visited[p.y]?.[p.x]);
+  return cells;
+}
+
+export function isMapFullyAccessible(tiles: Tile[][], spawnPoints: Position[]): boolean {
+  if (spawnPoints.length === 0) {
+    return false;
+  }
+
+  const visited = new Set(
+    reachableCells(tiles, [spawnPoints[0]]).map((p) => `${p.x},${p.y}`),
+  );
+
+  return spawnPoints.every((p) => visited.has(`${p.x},${p.y}`));
 }
 
 /**

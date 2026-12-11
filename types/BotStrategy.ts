@@ -14,7 +14,9 @@
  * `GameMap`) sont IMPORTÉS de leurs fichiers respectifs, pas recopiés.
  */
 
+import type { Bomb } from './Bomb';
 import type { Direction } from './Direction';
+import type { Explosion } from './Explosion';
 import type { GameMap } from './Map';
 import type { Position } from './Position';
 
@@ -80,6 +82,17 @@ export interface BotEntity {
   stats: BotStats;
   abilities: BotAbility[];
   alive: boolean;
+  /**
+   * Orientation courante, mise à jour à chaque déplacement accepté — comme
+   * `Player.direction`. Optionnelle et additive : rien ne casse sans elle.
+   *
+   * Deux usages, au-delà de l'affichage de sprites directionnels :
+   * - c'est la seule TRACE DU PASSÉ disponible dans l'état, dont les
+   *   stratégies à politique figée ont besoin pour ne pas osciller entre
+   *   deux cases (un agent sans mémoire ne sait pas d'où il vient) ;
+   * - le Sprinter en a besoin pour savoir s'il garde son cap.
+   */
+  direction?: Direction;
 }
 
 /** Ce qu'une stratégie a besoin de savoir d'un joueur. */
@@ -105,6 +118,19 @@ export interface BotGameState {
   monsters: BotEntity[];
   /** Numéro du tick courant. */
   tick: number;
+  /**
+   * Bombes posées, et explosions du tick courant.
+   *
+   * Ajoutés parce que sans eux AUCUNE stratégie ne peut raisonner sur le
+   * danger : pas moyen de savoir qu'une case est sous un souffle, donc pas
+   * moyen de l'éviter. Les bots de poursuite s'en passaient, les bots qui
+   * fuient non.
+   *
+   * Optionnels et additifs : une vue qui ne les fournit pas reste valide,
+   * la stratégie se comporte alors comme s'il n'y avait aucun danger.
+   */
+  bombs?: Bomb[];
+  explosions?: Explosion[];
 }
 
 /**
@@ -118,6 +144,17 @@ export interface BotAction {
   direction: BotDirection;
   /** Vitesse effective ce tick, si l'ennemi en module une. */
   speed?: number;
+  /**
+   * L'ennemi pose une bombe sur sa case ce tick.
+   *
+   * Ajouté parce que le contrat ne savait exprimer qu'un déplacement : un
+   * Bomber ne pouvait donc pas passer par `BotStrategy`, alors que poser
+   * est toute son identité. Le pilote l'honore via `applyEnemyBomb`.
+   *
+   * `direction: 'none'` avec `bomb: true` signifie « je pose et je ne
+   * bouge pas ».
+   */
+  bomb?: boolean;
 }
 
 /** Une stratégie d'ennemi : pure, sans dépendance Phaser ni Svelte. */

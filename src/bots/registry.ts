@@ -8,41 +8,65 @@
  * tout appelant à importer un fichier de bot particulier pour
  * résoudre n'importe quel ennemi.
  *
- * ⚠️ ÉTAT RÉEL DE L'INTÉGRATION, à lire avant de s'en servir.
+ * ── État de l'intégration ────────────────────────────────────
  *
- * Seuls Ghost et Tracker sont enregistrés, parce qu'eux seuls
- * respectent le contrat `BotStrategy` (`decide(state, monsterId)`
- * renvoyant une `BotAction`). Les 4 autres ennemis exposent des
- * formes incompatibles, et les adapter n'est PAS un détail :
+ * Les six ennemis sont jouables, par deux voies qui n'ont pas la
+ * même forme :
  *
- *  - `bomberBot` et `sprinterBot` sont des orchestrations qui MUTENT
- *    leur entité et reçoivent tout leur comportement via
- *    `BomberDeps` / `SprinterDeps` — dépendances qu'aucun module
- *    n'implémente à ce jour. Tant que le Core ne les fournit pas,
- *    ces bots ne peuvent pas décider quoi que ce soit.
- *  - `gardienBot` et `slimeBot` travaillent sur leurs propres états
- *    (`GuardianState`, `SlimeState`) qui portent des champs absents
- *    de `BotEntity` : bouclier, cooldown, direction en vecteur. Les
- *    brancher demande que `BotEntity` porte un état par ennemi, ou
- *    que le Core modélise le bouclier.
+ *  - Ghost et Tracker respectent le contrat `BotStrategy`
+ *    (`decide(state, monsterId)` → `BotAction`) et figurent donc
+ *    dans ce registre : la version de base sous clés nues, la
+ *    version adaptative (#198) sous clés `adaptive-*`, et les six
+ *    ennemis RL (#243) sous clés `rl-*`.
+ *  - Bomber, Sprinter, Gardien et Slime passent par la voie
+ *    ORCHESTRÉE du pilote : ils mutent leur entité et reçoivent
+ *    leur comportement par dépendances (src/bots/deps.ts), ou
+ *    travaillent sur un état propre (bouclier, cap en vecteur) que
+ *    `BotEntity` ne porte pas. Voir `ORCHESTRATED_BOT_TYPES`. Leurs
+ *    versions adaptatives (#198) n'y figurent pas non plus : le
+ *    pilote les reconnaît à leur clé `adaptive-*` et choisit la
+ *    version (voir src/bots/deps.ts).
  *
- * Autrement dit : l'intégration des 6 ennemis au Game Core ne tient
- * pas à ce fichier, mais à deux décisions qui appartiennent à
- * Core/Rules — modéliser les monstres dans `GameState`, et fournir
- * les dépendances déclarées. Ce registre est prêt à les accueillir
- * dès que ce sera le cas.
+ * Dans les deux cas, l'appelant ne voit qu'un point d'entrée :
+ * `stepEnemies` (src/bots/driver.ts).
+ *
  * ============================================================
  */
 
-import type { BotDefinition, BotEntity, BotStrategy } from '../../types/BotStrategy'
+import type { BotAbility, BotDefinition, BotEntity, BotStrategy, Difficulty } from '../../types/BotStrategy'
 import type { Position } from '../../types/Position'
+import { ENEMY_CONFIGS, type EnemyType } from '../characters/enemyConfig'
 import { GHOST_DEFINITION } from './strategies/GhostBot'
 import { TRACKER_DEFINITION } from './strategies/trackerBot'
+import { ADAPTIVE_GHOST_DEFINITION } from './strategies/AdaptiveGhostBot'
+import { ADAPTIVE_TRACKER_DEFINITION } from './strategies/AdaptiveTrackerBot'
+import { RL_DEFINITIONS } from './rl/definitions'
 
-/** Ennemis pilotables dès aujourd'hui, indexés par type. */
+/**
+ * Ennemis pilotables dès aujourd'hui, indexés par type.
+ *
+ * Chaque ennemi peut exister dans plusieurs modes, chacun avec sa
+ * clé : le registre n'a qu'une case par type, et le projet a
+ * plusieurs comportements pour un même `ghost` — base, adaptatif
+ * (#198), RL (#243). Remplacer la case ferait gagner le dernier
+ * fusionné et rendrait les autres inatteignables : les clés
+ * préfixées évitent ça sans toucher aux entrées des autres équipes,
+ * et traduisent dans le code les modes de jeu décrits en #154 et
+ * #155.
+ *
+ * La version adaptative est un sur-ensemble strict du comportement
+ * de base (sans historique d'observation, elle se comporte comme la
+ * base), et sa création d'entité attache le brain d'observation.
+ */
 export const BOT_REGISTRY: Readonly<Record<string, BotDefinition>> = {
+  // Mode normal : clés nues.
   [GHOST_DEFINITION.type]: GHOST_DEFINITION,
   [TRACKER_DEFINITION.type]: TRACKER_DEFINITION,
+  // Mode adaptatif (#198) : clés préfixées `adaptive-`.
+  [ADAPTIVE_GHOST_DEFINITION.type]: ADAPTIVE_GHOST_DEFINITION,
+  [ADAPTIVE_TRACKER_DEFINITION.type]: ADAPTIVE_TRACKER_DEFINITION,
+  // Mode RL (#243) : clés préfixées `rl-`.
+  ...Object.fromEntries(RL_DEFINITIONS.map((d) => [d.type, d])),
 }
 
 /**
@@ -65,6 +89,13 @@ export const BOTS_NOT_WIRED: Readonly<Record<string, string>> = {
  * `SprinterDeps`, désormais implémentées dans src/bots/deps.ts. Ils ne
  * figurent donc plus dans `BOTS_NOT_WIRED`, mais ils ne sont pas non plus
  * dans `BOT_REGISTRY` : ils n'ont pas la même forme.
+ *
+ * La liste porte les types de base. Chacun a aussi sa version
+ * adaptative (#198), sous sa clé `adaptive-*` : le pilote résout la
+ * clé avec `baseTypeOf`, y reconnaît l'un de ces quatre, et choisit
+ * la version en conséquence — le brain d'observation des versions
+ * adaptatives est créé par le pilote dans le magasin orchestré
+ * (src/bots/deps.ts) au premier tick, jamais dans le GameState.
  */
 export const ORCHESTRATED_BOT_TYPES: readonly string[] = [
   'bomber',
@@ -102,11 +133,61 @@ export function strategyFor(type: string): BotStrategy {
 }
 
 /**
- * Crée une entité ennemie du type demandé.
- * @throws si le type n'est pas enregistré.
+ * Difficulté affichée des ennemis orchestrés. Valeurs de la fiche de design
+ * (#15) — mêmes niveaux que les commentaires d'`ENEMY_CONFIGS` (Characters) :
+ * Slime « Facile », Bomber et Gardien « Moyen », Sprinter « Difficile ». Si la
+ * fiche évolue, mettre à jour ici et dans `ENEMY_CONFIGS` ensemble.
+ */
+const ORCHESTRATED_DIFFICULTY: Readonly<Record<string, Difficulty>> = {
+  slime: 'Facile',
+  bomber: 'Moyen',
+  gardien: 'Moyen',
+  sprinter: 'Difficile',
+}
+
+/**
+ * Entité d'un ennemi orchestré, construite depuis sa fiche
+ * (src/characters/enemyConfig.ts). Le pilote ne lit que `id`, `type`,
+ * `position` et `alive` : son état propre (mode, bouclier...) vit dans
+ * la mémoire orchestrée, créée au premier tour.
+ */
+function createOrchestratedEntity(type: string, id: string, position: Position): BotEntity {
+  const config = ENEMY_CONFIGS[type as EnemyType]
+  const abilities: BotAbility[] = []
+  if (config.abilities.canPlaceBomb) abilities.push('can_place_bomb')
+  if (config.abilities.immuneToOwnExplosion) abilities.push('is_immune_to_own_explosion')
+  if (config.abilities.canDestroyBlocks) abilities.push('can_destroy_blocks')
+  return {
+    id,
+    type,
+    difficulty: ORCHESTRATED_DIFFICULTY[type],
+    position: { ...position },
+    stats: {
+      speed: config.speed,
+      hp: config.health,
+      damage: config.damage,
+      ...(config.bombRange !== undefined ? { range: config.bombRange } : {}),
+    },
+    abilities: abilities.length > 0 ? abilities : ['none'],
+    alive: true,
+  }
+}
+
+/** Les six types d'ennemis que `spawnBot` sait créer. */
+export function spawnableBotTypes(): string[] {
+  return [...registeredBotTypes(), ...ORCHESTRATED_BOT_TYPES]
+}
+
+/**
+ * Crée une entité ennemie du type demandé, par la voie contrat
+ * (Ghost, Tracker) ou orchestrée (Bomber, Sprinter, Gardien, Slime).
+ * @throws si le type est inconnu.
  */
 export function spawnBot(type: string, id: string, position: Position): BotEntity {
   const definition = BOT_REGISTRY[type]
+  if (!definition && ORCHESTRATED_BOT_TYPES.includes(type)) {
+    return createOrchestratedEntity(type, id, position)
+  }
   if (!definition) {
     const reason = BOTS_NOT_WIRED[type]
     throw new Error(

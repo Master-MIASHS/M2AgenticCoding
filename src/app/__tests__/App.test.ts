@@ -174,11 +174,20 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByTestId('players').textContent).toBe('p1@1,1 p2@11,1')
   })
 
-  it('en solo, la partie démarre avec Ghost et Tracker ; à deux, sans ennemis', async () => {
+  it('en solo, la partie démarre avec les six ennemis ; à deux, sans ennemis', async () => {
     render(App)
     await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
-    expect(screen.getByTestId('enemies').textContent).toBe('ghost@9,1 tracker@1,7')
+    const enemies = screen.getByTestId('enemies').textContent ?? ''
+    expect(enemies.split(' ').map((e) => e.split('@')[0])).toEqual([
+      'ghost',
+      'tracker',
+      'slime',
+      'bomber',
+      'sprinter',
+      'gardien',
+    ])
+    expect(enemies.startsWith('ghost@9,1 tracker@1,7 ')).toBe(true)
 
     await fireEvent.click(screen.getByRole('button', { name: 'Quitter la partie' }))
     await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
@@ -227,7 +236,7 @@ describe('App — machine à états d’écran', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
     expect(screen.getByTestId('map-size').textContent).toBe('13x11')
     expect(screen.getByTestId('players').textContent).toBe('p1@1,1')
-    expect(screen.getByTestId('enemies').textContent).toBe('ghost@11,1 tracker@1,9')
+    expect(screen.getByTestId('enemies').textContent).toMatch(/^ghost@11,1 tracker@1,9 /)
   })
 
 })

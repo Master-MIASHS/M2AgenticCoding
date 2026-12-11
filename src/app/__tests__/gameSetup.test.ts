@@ -1,9 +1,38 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { LEVELS } from '../levels'
 import { TileType } from '../../../types/Map'
-import { createEnemies, createMapForLevel, createPlayers, SOLO_ENEMY_TYPES } from '../gameSetup'
+import { createEnemies, createMapForLevel, createPlayers, MIN_ENEMY_DISTANCE, SOLO_ENEMY_TYPES } from '../gameSetup'
+import { generateMap } from '../../generation/generateMap'
 
 describe('gameSetup (adaptateur provisoire Lobby → partie)', () => {
+  it('génère réellement le niveau Hard avec le DFS et permet de placer deux joueurs', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(42)
+    try {
+      const map = createMapForLevel('volcanic-labyrinth')
+      expect(map).toEqual(generateMap({ width: 15, height: 13, difficulty: 'dfs', seed: 42 }))
+      expect(map).not.toEqual(generateMap({ width: 15, height: 13, difficulty: 'random', seed: 42 }))
+      const players = createPlayers(map, 2)
+      expect(players).toHaveLength(2)
+      expect(players[0].position).not.toEqual(players[1].position)
+      for (const player of players) {
+        expect(map.tiles[player.position.y][player.position.x]).toBe(TileType.SPAWN)
+      }
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('utilise Prim pour le niveau Moyen', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(7)
+    try {
+      expect(createMapForLevel('abandoned-factory')).toEqual(
+        generateMap({ width: 13, height: 11, difficulty: 'prim', seed: 7 }),
+      )
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('donne une taille de carte par niveau, et une taille par défaut sinon', () => {
     for (const level of LEVELS) {
       const map = createMapForLevel(level.id)
@@ -34,31 +63,90 @@ describe('gameSetup (adaptateur provisoire Lobby → partie)', () => {
     expect(map.spawnPoints[0].x).not.toBe(99)
   })
 
-  it('en solo, place Ghost et Tracker sur des spawns libres, distincts du joueur', () => {
-    const map = createMapForLevel('training-ground')
-    const [player] = createPlayers(map, 1)
-    const enemies = createEnemies(map, 1)
+  it('en solo, fait apparaître les six types d’ennemis', () => {
+    const enemies = createEnemies(createMapForLevel('training-ground'), 1)
 
     expect(enemies.map((e) => e.type)).toEqual([...SOLO_ENEMY_TYPES])
+    expect([...SOLO_ENEMY_TYPES].sort()).toEqual(['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'])
     expect(new Set(enemies.map((e) => e.id)).size).toBe(enemies.length)
-    for (const enemy of enemies) {
-      expect(enemy.alive).toBe(true)
-      expect(map.tiles[enemy.position.y][enemy.position.x]).toBe(TileType.SPAWN)
-      expect(enemy.position).not.toEqual(player.position)
-    }
+  })
+
+  it.each(['training-ground', 'volcanic-labyrinth'])(
+    'sur %s, place les ennemis sur des cases libres, distinctes et loin du joueur',
+    (levelId) => {
+      const map = createMapForLevel(levelId)
+      const [player] = createPlayers(map, 1)
+      const enemies = createEnemies(map, 1)
+
+      expect(enemies).toHaveLength(SOLO_ENEMY_TYPES.length)
+      expect(new Set(enemies.map((e) => `${e.position.x},${e.position.y}`)).size).toBe(enemies.length)
+      for (const enemy of enemies) {
+        expect(enemy.alive).toBe(true)
+        expect([TileType.FLOOR, TileType.SPAWN]).toContain(map.tiles[enemy.position.y][enemy.position.x])
+        const distance =
+          Math.abs(enemy.position.x - player.position.x) + Math.abs(enemy.position.y - player.position.y)
+        expect(distance).toBeGreaterThanOrEqual(MIN_ENEMY_DISTANCE)
+      }
+    },
+  )
+
+  it('utilise d’abord les spawns laissés libres par le joueur', () => {
+    const map = createMapForLevel('training-ground')
+    const enemies = createEnemies(map, 1)
+    expect(enemies.slice(0, 3).map((e) => e.position)).toEqual(map.spawnPoints.slice(1, 4))
   })
 
   it('à deux joueurs, pas d’ennemis : la partie reste un duel', () => {
     expect(createEnemies(createMapForLevel('training-ground'), 2)).toEqual([])
   })
 
-  it('ne place pas plus d’ennemis qu’il n’y a de spawns libres, sans partager les positions', () => {
+  it('complète avec des cases de sol quand les spawns manquent, sans partager les positions', () => {
     const map = createMapForLevel('training-ground')
     map.spawnPoints = map.spawnPoints.slice(0, 2)
     const enemies = createEnemies(map, 1)
-    expect(enemies).toHaveLength(1)
+    expect(enemies).toHaveLength(SOLO_ENEMY_TYPES.length)
     enemies[0].position.x = 99
     expect(map.spawnPoints[1].x).not.toBe(99)
   })
-})
 
+  it('ne place pas d’ennemi s’il n’y a aucune case libre assez loin', () => {
+    const map = createMapForLevel('training-ground')
+    const [player] = createPlayers(map, 1)
+    map.spawnPoints = [player.position]
+    map.tiles = map.tiles.map((row, y) =>
+      row.map((tile, x) => (x === player.position.x && y === player.position.y ? tile : TileType.WALL)),
+    )
+    expect(createEnemies(map, 1)).toEqual([])
+  })
+
+  it('si moins de six cases admissibles, les ennemis restent distincts et n’excèdent pas les cases disponibles', () => {
+    const map = createMapForLevel('training-ground')
+    const [player] = createPlayers(map, 1)
+
+    // Unique zone accessible depuis le joueur : un couloir de 5 cases + 1 branche,
+    // dont seules les 3 cases les plus éloignées sont à ≥ MIN_ENEMY_DISTANCE.
+    const dirX = player.position.x < map.width / 2 ? 1 : -1
+    const open = new Set<string>(
+      [1, 2, 3, 4, 5].map((d) => `${player.position.x + dirX * d},${player.position.y}`),
+    )
+    open.add(`${player.position.x + dirX * 5},${player.position.y + 1}`)
+    map.tiles = map.tiles.map((row, y) =>
+      row.map((tile, x) => {
+        if (x === player.position.x && y === player.position.y) return tile
+        return open.has(`${x},${y}`) ? TileType.FLOOR : TileType.WALL
+      }),
+    )
+    map.spawnPoints = [player.position]
+
+    const enemies = createEnemies(map, 1)
+
+    expect(enemies).toHaveLength(3)
+    expect(new Set(enemies.map((e) => `${e.position.x},${e.position.y}`)).size).toBe(enemies.length)
+    for (const enemy of enemies) {
+      expect(map.tiles[enemy.position.y][enemy.position.x]).toBe(TileType.FLOOR)
+      const distance =
+        Math.abs(enemy.position.x - player.position.x) + Math.abs(enemy.position.y - player.position.y)
+      expect(distance).toBeGreaterThanOrEqual(MIN_ENEMY_DISTANCE)
+    }
+  })
+})

@@ -30,17 +30,40 @@ import type { BotGameState, BotPlayerRef } from '../../types/BotStrategy'
 import type { Direction } from '../../types/Direction'
 import type { GameState } from '../../types/GameState'
 import type { Position } from '../../types/Position'
-import { placeBomb as corePlaceBomb } from '../core/actions'
-import { applyEnemyMove } from './driver'
+import { applyEnemyBomb, applyEnemyMove, canEnemyMoveTo } from './driver'
 import { isHitByExplosion } from '../core/rules'
+import { baseTypeOf, isAdaptiveKey, isRlKey } from './rl/definitions'
 import { BOMBER_STATS, updateBomber } from './strategies/bomberBot'
 import type { Bomber, BomberDeps } from './strategies/bomberBot'
 import { SPRINTER_STATS, updateSprinter } from './strategies/sprinterBot'
+import type { Sprinter } from './strategies/sprinterBot'
+import {
+  createAdaptiveBomberBrain,
+  updateAdaptiveBomber,
+  type AdaptiveBomber,
+} from './strategies/AdaptiveBomberBot'
+import {
+  createAdaptiveSprinterBrain,
+  updateAdaptiveSprinter,
+  type AdaptiveSprinter,
+  type AdaptiveSprinterDeps,
+} from './strategies/AdaptiveSprinterBot'
+import {
+  createAdaptiveGuardianBrain,
+  decideAdaptiveGuardianAction,
+  type AdaptiveGuardianState,
+} from './strategies/AdaptiveGardienBot'
+import {
+  createAdaptiveSlimeBrain,
+  decideAdaptiveSlimeAction,
+  type AdaptiveSlimeState,
+} from './strategies/AdaptiveSlimeBot'
 import {
   createGuardian,
   decideGuardianAction,
+  manageShield,
+  tickShieldCooldown,
 } from './strategies/gardienBot'
-import { manageShield, tickShieldCooldown } from './strategies/gardienBot'
 import type { GuardianState } from './strategies/gardienBot'
 import {
   changeDirection as changeSlimeDirection,
@@ -48,7 +71,6 @@ import {
   decideSlimeAction,
 } from './strategies/slimeBot'
 import type { SlimeState } from './strategies/slimeBot'
-import type { Sprinter, SprinterDeps } from './strategies/sprinterBot'
 import {
   DIRECTION_OFFSETS,
   canEnterTile,
@@ -196,7 +218,9 @@ export function createBomberDeps(ctx: DepsContext): BomberDeps {
     },
 
     placeBomb(_state, ownerId: string): void {
-      ctx.state = corePlaceBomb(ctx.state, ownerId)
+      // Le `placeBomb` du Core ne regarde que `state.players` : pour un
+      // ennemi il ne faisait rien. Voir `applyEnemyBomb`.
+      ctx.state = applyEnemyBomb(ctx.state, ownerId)
     },
 
     isNearOwnBombs(_state, bomber: Bomber): boolean {
@@ -226,7 +250,7 @@ export function createBomberDeps(ctx: DepsContext): BomberDeps {
  * ============================================================ */
 
 /**
- * Implémente `SprinterDeps` sur les règles du Core.
+ * Implémente `AdaptiveSprinterDeps` sur les règles du Core.
  *
  * ⚠️ `isDestructibleBlock` renvoie toujours `false` et `destroyBlock`
  * ne fait rien : la capacité `can_destroy_blocks` n'est pas modélisée
@@ -234,8 +258,14 @@ export function createBomberDeps(ctx: DepsContext): BomberDeps {
  * carte. Prétendre le contraire collerait le Sprinter contre un bloc
  * qu'il croirait pouvoir détruire — le même piège que le Ghost devant
  * un mur destructible (voir `CAPACITES_NON_HONOREES_PAR_LE_CORE`).
+ *
+ * `moveTowards` (le nouveau dep du Sprinter adaptatif, P1) est
+ * implémenté ici, depuis le périmètre Bots : premier pas du BFS
+ * partagé (`firstStepTowards`) + déplacement Core (`applyEnemyMove`) —
+ * la même recette que `BomberDeps.moveTowards`. La dépendance Core
+ * #226 est donc couverte de ce côté ; à valider par Core/Rules.
  */
-export function createSprinterDeps(ctx: DepsContext): SprinterDeps {
+export function createSprinterDeps(ctx: DepsContext): AdaptiveSprinterDeps {
   return {
     findNearestPlayer(state: BotGameState, from: Position): BotPlayerRef | null {
       return findNearestPlayer(state, from)
@@ -319,6 +349,14 @@ export function createSprinterDeps(ctx: DepsContext): SprinterDeps {
     patrol(sprinter: Sprinter): void {
       patrouiller(ctx, sprinter)
     },
+
+    // P1 : file sur la case d'alignement (rangée/colonne du joueur) en
+    // contournant les obstacles — même recette que BomberDeps.moveTowards.
+    // L'entité réelle est passée, pour que `direction` suit le dernier pas.
+    moveTowards(sprinter: Sprinter, _state, target: Position): void {
+      const pas = firstStepTowards(ctx.state.map, sprinter.position, target)
+      if (pas && pas !== 'none') deplacer(ctx, sprinter, pas)
+    },
   }
 }
 
@@ -330,18 +368,27 @@ export const DIRECTIONS: readonly Direction[] = DIRECTION_OFFSETS.map((o) => o.d
  * ============================================================ */
 
 /**
- * Le Bomber et le Sprinter ne respectent pas `BotStrategy` : leur
- * orchestration APPLIQUE ses déplacements via les dépendances, au lieu de
- * RENVOYER une intention. Les forcer dans le contrat `decide` demanderait
- * de réécrire leurs algorithmes, ce qui n'est pas le sujet.
+ * Le Bomber, le Sprinter, le Gardien et le Slime ne respectent pas
+ * `BotStrategy` : leur orchestration APPLIQUE ses déplacements via les
+ * dépendances, au lieu de RENVOYER une intention, et ils travaillent sur
+ * un état que `BotEntity` ne porte pas — `mode`, `hp`, drapeaux de
+ * capacité pour les deux premiers, bouclier et cooldown pour le Gardien,
+ * cap en vecteur pour le Slime.
  *
- * On expose donc une seconde voie, que le pilote emprunte pour ces deux
- * types. Leur entité vit dans une table annexe : `BotEntity` ne porte ni
- * `mode`, ni `hp`, ni les drapeaux de capacité dont ils ont besoin.
+ * On expose donc une seconde voie, que le pilote emprunte pour ces quatre
+ * types. Leur entité vit dans une table annexe, ici.
  */
 export type OrchestratedType = 'bomber' | 'sprinter' | 'gardien' | 'slime'
 
-/** Entités orchestrées, conservées entre les ticks, par identifiant. */
+/**
+ * Entités orchestrées, conservées entre les ticks, par identifiant.
+ *
+ * Chaque mode a son magasin : la version de base d'un ennemi et sa
+ * version adaptative (#198) partent d'entités différentes — seule la
+ * version adaptative porte un brain d'observation, muté à chaque
+ * décision. Le brain vit donc dans la mémoire du pilote, jamais dans le
+ * `GameState`, qui reste immuable.
+ */
 export interface OrchestratedStore {
   readonly bombers: Map<string, Bomber>
   readonly sprinters: Map<string, Sprinter>
@@ -352,6 +399,15 @@ export interface OrchestratedStore {
    */
   readonly guardians: Map<string, GuardianState>
   readonly slimes: Map<string, SlimeState>
+  /**
+   * Les mêmes états, en version adaptative (#198) : sur-ensemble de la
+   * version de base, avec le brain d'observation créé au premier tick
+   * (voir `stepOrchestratedEnemy`).
+   */
+  readonly adaptiveBombers: Map<string, AdaptiveBomber>
+  readonly adaptiveSprinters: Map<string, AdaptiveSprinter>
+  readonly adaptiveGuardians: Map<string, AdaptiveGuardianState>
+  readonly adaptiveSlimes: Map<string, AdaptiveSlimeState>
   /**
    * Compteurs de rotation, par identifiant.
    *
@@ -370,11 +426,15 @@ export function createOrchestratedStore(): OrchestratedStore {
     sprinters: new Map(),
     guardians: new Map(),
     slimes: new Map(),
+    adaptiveBombers: new Map(),
+    adaptiveSprinters: new Map(),
+    adaptiveGuardians: new Map(),
+    adaptiveSlimes: new Map(),
     rotations: new Map(),
   }
 }
 
-/** Les deux types que cette voie prend en charge. */
+/** Les types de base que cette voie prend en charge. */
 export const ORCHESTRATED_TYPES: readonly OrchestratedType[] = [
   'bomber',
   'sprinter',
@@ -382,8 +442,24 @@ export const ORCHESTRATED_TYPES: readonly OrchestratedType[] = [
   'slime',
 ]
 
-export function isOrchestratedType(type: string): type is OrchestratedType {
-  return (ORCHESTRATED_TYPES as readonly string[]).includes(type)
+/**
+ * Vrai si cette clé désigne un ennemi de la voie orchestrée.
+ *
+ * Le type de base (`bomber`) et sa version adaptative
+ * (`adaptive-bomber`, #198) y passent tous deux : `baseTypeOf` retire
+ * le préfixe de mode, et `stepOrchestratedEnemy` choisit ensuite la
+ * version à partir de la clé d'origine.
+ *
+ * Le mode RL est exclu par conception : `rl-bomber` et ses frères
+ * passent par le contrat `BotStrategy` (voir src/bots/registry.ts),
+ * car leur politique EST leur stratégie — les détourner par ici
+ * signifierait qu'ils joueraient le comportement de base sans leur
+ * politique.
+ */
+export function isOrchestratedType(type: string): boolean {
+  return (
+    !isRlKey(type) && (ORCHESTRATED_TYPES as readonly string[]).includes(baseTypeOf(type))
+  )
 }
 
 /**
@@ -415,7 +491,7 @@ function tourniquet(store: OrchestratedStore, id: string): () => number {
   }
 }
 
-/** Fabrique un Bomber à partir de sa fiche. */
+/** Fabrique un Bomber de base à partir de sa fiche. */
 function nouveauBomber(id: string, position: Position): Bomber {
   return {
     id,
@@ -431,7 +507,18 @@ function nouveauBomber(id: string, position: Position): Bomber {
   }
 }
 
-/** Fabrique un Sprinter à partir de sa fiche. */
+/**
+ * Fabrique un Bomber adaptatif à partir de sa fiche.
+ * Le brain est créé ICI, dans la mémoire du pilote — jamais dans le GameState.
+ */
+function nouveauBomberAdaptatif(id: string, position: Position): AdaptiveBomber {
+  return {
+    ...nouveauBomber(id, position),
+    brain: createAdaptiveBomberBrain(),
+  }
+}
+
+/** Fabrique un Sprinter de base à partir de sa fiche. */
 function nouveauSprinter(id: string, position: Position): Sprinter {
   return {
     id,
@@ -446,20 +533,57 @@ function nouveauSprinter(id: string, position: Position): Sprinter {
 }
 
 /**
+ * Fabrique un Sprinter adaptatif à partir de sa fiche.
+ * Le brain est créé ICI, dans la mémoire du pilote — jamais dans le GameState.
+ */
+function nouveauSprinterAdaptatif(id: string, position: Position): AdaptiveSprinter {
+  return {
+    ...nouveauSprinter(id, position),
+    brain: createAdaptiveSprinterBrain(),
+  }
+}
+
+/**
  * Fait jouer un tour à un ennemi orchestré. L'état du Core avance dans
  * `ctx.state`, et l'entité conserve son mode d'un tick au suivant.
+ *
+ * `enemy.type` est la clé du registre : le type de base (`bomber`) ou
+ * sa version adaptative (`adaptive-bomber`, #198). Même orchestration
+ * pour les deux : c'est la clé qui choisit la version, donc le
+ * magasin, et — pour la version adaptative — la création du brain
+ * d'observation, qui vit dans la mémoire du pilote, jamais dans le
+ * GameState.
  */
 export function stepOrchestratedEnemy(
   ctx: DepsContext,
   store: OrchestratedStore,
-  enemy: { id: string; type: OrchestratedType },
+  enemy: { id: string; type: string },
   botState: BotGameState,
   dt: number,
 ): void {
   const joueur = (ctx.state.enemies ?? []).find((e) => e.id === enemy.id)
   if (!joueur || !joueur.alive) return
 
-  if (enemy.type === 'bomber') {
+  const type = baseTypeOf(enemy.type)
+  if (!isOrchestratedType(type)) return
+  // Mode adaptatif (#198) : même orchestration, entité enrichie du
+  // brain d'observation, magasin dédié.
+  const adaptatif = isAdaptiveKey(enemy.type)
+
+  if (type === 'bomber') {
+    if (adaptatif) {
+      let bomber = store.adaptiveBombers.get(enemy.id)
+      if (!bomber) {
+        bomber = nouveauBomberAdaptatif(enemy.id, joueur.position)
+        store.adaptiveBombers.set(enemy.id, bomber)
+      }
+      // On resynchronise depuis l'état réel : le Core a pu le déplacer ou le tuer.
+      bomber.position = { ...joueur.position }
+      bomber.alive = joueur.alive
+      updateAdaptiveBomber(bomber, botState, dt, createBomberDeps(ctx))
+      return
+    }
+
     let bomber = store.bombers.get(enemy.id)
     if (!bomber) {
       bomber = nouveauBomber(enemy.id, joueur.position)
@@ -472,7 +596,19 @@ export function stepOrchestratedEnemy(
     return
   }
 
-  if (enemy.type === 'sprinter') {
+  if (type === 'sprinter') {
+    if (adaptatif) {
+      let sprinter = store.adaptiveSprinters.get(enemy.id)
+      if (!sprinter) {
+        sprinter = nouveauSprinterAdaptatif(enemy.id, joueur.position)
+        store.adaptiveSprinters.set(enemy.id, sprinter)
+      }
+      sprinter.position = { ...joueur.position }
+      sprinter.alive = joueur.alive
+      updateAdaptiveSprinter(sprinter, botState, dt, createSprinterDeps(ctx))
+      return
+    }
+
     let sprinter = store.sprinters.get(enemy.id)
     if (!sprinter) {
       sprinter = nouveauSprinter(enemy.id, joueur.position)
@@ -487,7 +623,43 @@ export function stepOrchestratedEnemy(
   // Cible commune au Gardien et au Slime : le joueur vivant le plus proche.
   const cible = findNearestPlayer(botState, joueur.position)
 
-  if (enemy.type === 'gardien') {
+  if (type === 'gardien') {
+    if (adaptatif) {
+      let gardien = store.adaptiveGuardians.get(enemy.id)
+      if (!gardien) {
+        // Le brain est créé avec l'entité, dans la mémoire du pilote —
+        // jamais dans le GameState.
+        gardien = {
+          ...createGuardian(joueur.position.x, joueur.position.y, tourniquet(store, enemy.id)),
+          brain: createAdaptiveGuardianBrain(),
+        }
+        store.adaptiveGuardians.set(enemy.id, gardien)
+      }
+      gardien.position = { ...joueur.position }
+      gardien.isDead = !joueur.alive
+
+      // Le cooldown de bouclier avance même sans action : c'est du temps qui passe.
+      tickShieldCooldown(gardien, dt)
+      manageShield(gardien)
+
+      if (!cible) return
+
+      const action = decideAdaptiveGuardianAction(gardien, cible.position)
+
+      if (action.type === 'rotate' && action.direction) {
+        // Pivoter sans se déplacer : le Core n'exprime pas la rotation seule,
+        // mais la direction du bouclier est l'état propre du Gardien.
+        gardien.direction = { ...action.direction }
+        return
+      }
+
+      if (action.type === 'move' && action.direction) {
+        const direction = vecteurVersDirection(action.direction)
+        if (direction) deplacer(ctx, { id: enemy.id, position: gardien.position, direction }, direction)
+      }
+      return
+    }
+
     let gardien = store.guardians.get(enemy.id)
     if (!gardien) {
       gardien = createGuardian(joueur.position.x, joueur.position.y, tourniquet(store, enemy.id))
@@ -519,6 +691,37 @@ export function stepOrchestratedEnemy(
   }
 
   // Slime
+  if (adaptatif) {
+    let slime = store.adaptiveSlimes.get(enemy.id)
+    if (!slime) {
+      slime = {
+        ...createSlime(joueur.position.x, joueur.position.y, tourniquet(store, enemy.id)),
+        brain: createAdaptiveSlimeBrain(),
+      }
+      store.adaptiveSlimes.set(enemy.id, slime)
+    }
+    slime.position = { ...joueur.position }
+    slime.is_dead = !joueur.alive
+
+    // Le monde que le slime observe : le joueur vivant (ou son absence) et
+    // la validité réelle de chaque case (murs, bombes, joueurs, autres ennemis).
+    const monde = {
+      player: cible ? { x: cible.position.x, y: cible.position.y, alive: cible.alive } : null,
+      isWalkable: (pos: Position) => canEnemyMoveTo(ctx.state, enemy.id, pos),
+    }
+    const actionSlime = decideAdaptiveSlimeAction(slime, monde)
+    if (actionSlime.type !== 'move' || !actionSlime.direction) return
+
+    const direction = vecteurVersDirection(actionSlime.direction)
+    if (!direction) return
+
+    const aBouge = deplacer(ctx, { id: enemy.id, position: slime.position, direction }, direction)
+
+    // Sa fiche le dit : il change de cap quand il bute sur un mur.
+    if (!aBouge) changeSlimeDirection(slime, tourniquet(store, enemy.id))
+    return
+  }
+
   let slime = store.slimes.get(enemy.id)
   if (!slime) {
     slime = createSlime(joueur.position.x, joueur.position.y, tourniquet(store, enemy.id))

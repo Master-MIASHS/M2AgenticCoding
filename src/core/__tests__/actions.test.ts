@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyMap } from '../../generation/grid';
 import { TileType } from '../../../types/Map';
 import type { GameState } from '../../../types/GameState';
+import { applyEffect, type Character } from '../../characters/characterModel';
+import { BOOST_EFFECTS } from '../../objects/items';
 import { movePlayer, placeBomb, resolveExplosion, tick } from '../actions';
 
 function createState(): GameState {
@@ -102,6 +104,136 @@ describe('resolveExplosion', () => {
 
     expect(resolveExplosion(state, 'unknown')).toBe(state);
   });
+
+  it('records the bomb owner on the produced explosion', () => {
+    const state = createState();
+    state.bombs = [{ id: 'b1', ownerId: 'player-1', position: { x: 1, y: 1 }, range: 1, timer: 0 }];
+
+    const next = resolveExplosion(state, 'b1');
+
+    expect(next.explosions[0].ownerId).toBe('player-1');
+  });
+
+  it('drops items when a destructible wall is destroyed (35% chance per wall)', () => {
+    const state = createState();
+    // Place un mur destructible dans la zone d'explosion de la bombe.
+    state.map.tiles[1][2] = TileType.WALL_DESTRUCTIBLE;
+    state.bombs = [
+      { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 1 }, range: 2, timer: 0 },
+    ];
+
+    // On teste sur plusieurs ticks pour vérifier que l'item apparaît
+    // éventuellement (35% de chance par mur). Sur 20 essais, la probabilité
+    // de ne jamais tomber est (0.65)^20 ≈ 0.002, donc quasi sûr.
+    let itemDropped = false;
+    for (let i = 0; i < 20 && !itemDropped; i++) {
+      const freshState = createState();
+      freshState.map.tiles[1][2] = TileType.WALL_DESTRUCTIBLE;
+      freshState.bombs = [
+        { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 1 }, range: 2, timer: 0 },
+      ];
+      freshState.tick = i; // seed différente par essai
+      const next = resolveExplosion(freshState, 'b1');
+      // Le mur doit être détruit
+      expect(next.map.tiles[1][2]).toBe(TileType.FLOOR);
+      if (next.items && next.items.length > 0) {
+        itemDropped = true;
+        expect(next.items[0].position).toEqual({ x: 2, y: 1 });
+        expect(['boost', 'heart']).toContain(next.items[0].itemType);
+      }
+    }
+    expect(itemDropped).toBe(true);
+  });
+
+  it('produces at most one item per wall even when hit by multiple explosions', () => {
+    // Deux bombes dont les zones se chevauchent sur un même mur destructible :
+    // le mur doit être traité une seule fois pour la génération d'items.
+    const state: GameState = {
+      map: createEmptyMap(5, 5),
+      players: [],
+      bombs: [
+        { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 2 }, range: 2, timer: 0 },
+        { id: 'b2', ownerId: 'player-1', position: { x: 3, y: 2 }, range: 2, timer: 0 },
+      ],
+      explosions: [],
+      status: 'playing',
+    };
+    // Mur destructible à (x:2, y:2) : touché par b1 (range 2 → x 0..3) et b2 (range 2 → x 1..5).
+    state.map.tiles[2][2] = TileType.WALL_DESTRUCTIBLE;
+
+    // Sur plusieurs seeds, si un item tombe sur cette case, il ne doit jamais y en avoir 2.
+    let dropSeen = false;
+    for (let i = 0; i < 30 && !dropSeen; i++) {
+      const fresh = { ...state, tick: i };
+      // Recréer les bombes (resolveExplosion les consomme).
+      fresh.bombs = [
+        { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 2 }, range: 2, timer: 0 },
+        { id: 'b2', ownerId: 'player-1', position: { x: 3, y: 2 }, range: 2, timer: 0 },
+      ];
+      const next = tick(fresh);
+      const onWall = (next.items ?? []).filter((item) => item.position.x === 2 && item.position.y === 2);
+      expect(onWall.length).toBeLessThanOrEqual(1);
+      if (onWall.length === 1) {
+        dropSeen = true;
+      }
+    }
+  });
+
+  it('preserves existing items in GameState.items when new items are dropped', () => {
+    const state: GameState = {
+      map: createEmptyMap(5, 5),
+      players: [],
+      bombs: [
+        { id: 'b1', ownerId: 'player-1', position: { x: 2, y: 2 }, range: 2, timer: 0 },
+      ],
+      explosions: [],
+      status: 'playing',
+      items: [
+        { id: 'existing-1', position: { x: 0, y: 0 }, itemType: 'heart', effect: { stat: 'health', value: 1 } },
+      ],
+    };
+    state.map.tiles[2][3] = TileType.WALL_DESTRUCTIBLE;
+
+    const next = resolveExplosion(state, 'b1');
+
+    // L'item existant est toujours là.
+    expect(next.items).toBeDefined();
+    expect(next.items!.some((item) => item.id === 'existing-1')).toBe(true);
+    // Aucun doublon de l'item existant.
+    const existingCount = next.items!.filter((item) => item.id === 'existing-1').length;
+    expect(existingCount).toBe(1);
+  });
+
+  it('does not duplicate an item position when the same wall is in the hit list twice', () => {
+    // Simule directement le scénario de dédoublonnage : un mur touché
+    // par deux zones d'explosion simultanées ne produit qu'un seul item.
+    const state: GameState = {
+      map: createEmptyMap(5, 5),
+      players: [],
+      bombs: [
+        { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 2 }, range: 2, timer: 0 },
+        { id: 'b2', ownerId: 'player-1', position: { x: 3, y: 2 }, range: 2, timer: 0 },
+      ],
+      explosions: [],
+      status: 'playing',
+    };
+    state.map.tiles[2][2] = TileType.WALL_DESTRUCTIBLE;
+
+    // On force le tirage à toujours réussir en utilisant un seed connue
+    // qui fait tomber un item (on vérifie sur plusieurs seeds).
+    let maxItemsOnWall = 0;
+    for (let i = 0; i < 30; i++) {
+      const fresh = { ...state, tick: i };
+      fresh.bombs = [
+        { id: 'b1', ownerId: 'player-1', position: { x: 1, y: 2 }, range: 2, timer: 0 },
+        { id: 'b2', ownerId: 'player-1', position: { x: 3, y: 2 }, range: 2, timer: 0 },
+      ];
+      const next = tick(fresh);
+      const onWall = (next.items ?? []).filter((item) => item.position.x === 2 && item.position.y === 2);
+      maxItemsOnWall = Math.max(maxItemsOnWall, onWall.length);
+    }
+    expect(maxItemsOnWall).toBeLessThanOrEqual(1);
+  });
 });
 
 describe('tick with chain reactions', () => {
@@ -137,5 +269,97 @@ describe('tick with chain reactions', () => {
 
     const fromExisting = tick({ ...createState(), tick: 4 });
     expect(fromExisting.tick).toBe(5);
+  });
+});
+
+describe('tick — timers de capacités des joueurs (wall-pass, discussion #6)', () => {
+  function stateWithWallPass(ticksLeft: number): GameState {
+    const state = createState();
+    state.players[0].abilities = { canPassDestructible: true };
+    state.players[0].abilityTimers = { canPassDestructible: ticksLeft };
+    return state;
+  }
+
+  it("décrémente le timer d'un tick par tick, la capacité reste active", () => {
+    const afterOne = tick(stateWithWallPass(3));
+    expect(afterOne.players[0].abilityTimers).toEqual({ canPassDestructible: 2 });
+    expect(afterOne.players[0].abilities?.canPassDestructible).toBe(true);
+
+    const afterTwo = tick(afterOne);
+    expect(afterTwo.players[0].abilityTimers).toEqual({ canPassDestructible: 1 });
+    expect(afterTwo.players[0].abilities?.canPassDestructible).toBe(true);
+  });
+
+  it('retire la capacité quand le timer atteint 0 : flag à false, clé de timer absente', () => {
+    const next = tick(stateWithWallPass(1));
+    expect(next.players[0].abilities).toEqual({ canPassDestructible: false });
+    expect(next.players[0].abilityTimers).toBeUndefined();
+  });
+
+  it('fait expirer plusieurs capacités indépendamment', () => {
+    const state = createState();
+    state.players[0].abilities = { canPassDestructible: true, canKickBombs: true };
+    state.players[0].abilityTimers = { canPassDestructible: 1, canKickBombs: 3 };
+
+    const next = tick(state);
+
+    expect(next.players[0].abilities).toEqual({ canPassDestructible: false, canKickBombs: true });
+    expect(next.players[0].abilityTimers).toEqual({ canKickBombs: 2 });
+  });
+
+  it('ne touche pas les ennemis : leurs capacités (enemyConfig) sont permanentes', () => {
+    const state = stateWithWallPass(1);
+    state.enemies = [
+      {
+        id: 'ghost-1',
+        type: 'ghost',
+        difficulty: 'Facile',
+        position: { x: 3, y: 3 },
+        stats: { speed: 0.5, hp: 1, damage: 1 },
+        abilities: ['can_pass_through_destructible_wall'],
+        alive: true,
+      },
+    ];
+
+    const next = tick(state);
+
+    // La capacité du joueur expire, l'ennemi est retourné tel quel.
+    expect(next.players[0].abilities?.canPassDestructible).toBe(false);
+    expect(next.enemies).toBe(state.enemies);
+    expect(next.enemies?.[0].abilities).toEqual(['can_pass_through_destructible_wall']);
+  });
+
+  it("ne mute pas l'état reçu", () => {
+    const state = stateWithWallPass(2);
+    tick(state);
+    expect(state.players[0].abilityTimers).toEqual({ canPassDestructible: 2 });
+    expect(state.players[0].abilities).toEqual({ canPassDestructible: true });
+  });
+
+  it('re-ramassage : réappliquer le boost wall_pass remet le timer à la durée pleine', () => {
+    let state = stateWithWallPass(10);
+    // 7 ticks passés : il reste 3 ticks de boost.
+    for (let i = 0; i < 7; i += 1) {
+      state = tick(state);
+    }
+    expect(state.players[0].abilityTimers).toEqual({ canPassDestructible: 3 });
+
+    // Ramassage : l'effet du catalogue est réappliqué via applyEffect.
+    const reboosted = applyEffect(state.players[0] as Character, BOOST_EFFECTS.wall_pass);
+    state = {
+      ...state,
+      players: state.players.map((p) => (p.id === reboosted.id ? reboosted : p)),
+    };
+    expect(state.players[0].abilityTimers).toEqual({
+      canPassDestructible: BOOST_EFFECTS.wall_pass.duration,
+    });
+
+    // 9 ticks plus tard le boost est toujours actif : s'il n'avait pas été
+    // rafraîchi, il aurait expiré au 3e tick.
+    for (let i = 0; i < 9; i += 1) {
+      state = tick(state);
+    }
+    expect(state.players[0].abilityTimers).toEqual({ canPassDestructible: 1 });
+    expect(state.players[0].abilities?.canPassDestructible).toBe(true);
   });
 });
