@@ -1,6 +1,12 @@
 // Liste unique des niveaux : le Lobby l'affiche, gameSetup en tire la taille de
 // la carte, l'historique en tire le nom. Ajouter un niveau = l'ajouter ici.
 
+/** Configuration transmise par le Lobby à App, réutilisée au retour dans le Lobby. */
+export interface GameConfig {
+  levelId: string
+  playerCount: 1 | 2
+}
+
 export interface Level {
   id: string
   name: string

@@ -5,6 +5,7 @@ import { createRng } from '../rng';
 import {
   scatterDestructibleWalls,
   isMapFullyAccessible,
+  reachableCells,
   createEmptyGrid,
   addBorderWalls,
 } from '../grid';
@@ -43,6 +44,55 @@ describe('isMapFullyAccessible', () => {
     ];
 
     expect(isMapFullyAccessible(tiles, spawnPoints)).toBe(false);
+  });
+});
+
+describe('reachableCells', () => {
+  it("renvoie les cases FLOOR/SPAWN atteignables, dans l'ordre de parcours", () => {
+    const tiles = makeGrid(['###', '#S.', '###']);
+    // Départs sur le spawn (1,1) : lui-même, puis (2,1) par la droite.
+    expect(reachableCells(tiles, [{ x: 1, y: 1 }])).toEqual([
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+    ]);
+  });
+
+  it("s'arrête sur les murs durs et mous", () => {
+    // Le WALL_DESTRUCTIBLE est posé à la main : il bloque le parcours, et la
+    // case libre derrière (3,1) n'est pas atteignable depuis (1,1).
+    const tiles = makeGrid(['#####', '#.#..', '#####']);
+    tiles[1][2] = TileType.WALL_DESTRUCTIBLE;
+    expect(reachableCells(tiles, [{ x: 1, y: 1 }])).toEqual([{ x: 1, y: 1 }]);
+  });
+
+  it('ignore un point de départ posé sur un mur ou hors carte', () => {
+    const tiles = makeGrid(['###', '#S#', '###']);
+    expect(reachableCells(tiles, [{ x: 0, y: 0 }, { x: 5, y: 5 }, { x: 1, y: 1 }])).toEqual([
+      { x: 1, y: 1 },
+    ]);
+  });
+
+  it("rejette sans exception un départ aux coordonnées non entières", () => {
+    const tiles = makeGrid(['###', '#S.', '###']);
+    // y non entier : `visited[y]` serait undefined et `visited[y][x]` leverait
+    // une TypeError avant la correction (l'ancienne implémentation en ligne
+    // de isMapFullyAccessible rejetait ce cas silencieusement).
+    const starts = [{ x: 1.5, y: 1 }, { x: 1, y: 1.5 }, { x: 1, y: 1 }];
+    expect(() => reachableCells(tiles, starts)).not.toThrow();
+    expect(reachableCells(tiles, starts)).toEqual([
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+    ]);
+  });
+
+  it('part de tous les points de départ passés', () => {
+    const tiles = makeGrid(['#####', '#S.S#', '#####']);
+    // BFS : (1,1) puis (3,1) (départs), puis (2,1) découvert depuis (1,1).
+    expect(reachableCells(tiles, [{ x: 1, y: 1 }, { x: 3, y: 1 }])).toEqual([
+      { x: 1, y: 1 },
+      { x: 3, y: 1 },
+      { x: 2, y: 1 },
+    ]);
   });
 });
 

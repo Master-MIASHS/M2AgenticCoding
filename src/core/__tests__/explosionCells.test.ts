@@ -56,7 +56,7 @@ describe('explosion cells', () => {
     expect(isHitByExplosion(map, explosion, { x: 3, y: 1 })).toBe(false);
   });
 
-  it('keeps the wall-aware cross for explosions without cells', () => {
+  it('uses the shared blast zone for explosions without cells', () => {
     const map = createEmptyMap(5, 5);
     map.tiles[1][2] = TileType.WALL;
     map.tiles[2][1] = TileType.WALL_DESTRUCTIBLE;
@@ -64,6 +64,8 @@ describe('explosion cells', () => {
 
     expect(isHitByExplosion(map, explosion, { x: 1, y: 1 })).toBe(true);
     expect(isHitByExplosion(map, explosion, { x: 0, y: 1 })).toBe(true);
+    expect(isHitByExplosion(map, explosion, { x: 2, y: 1 })).toBe(false);
+    expect(isHitByExplosion(map, explosion, { x: 1, y: 2 })).toBe(false);
     expect(isHitByExplosion(map, explosion, { x: 3, y: 1 })).toBe(false);
     expect(isHitByExplosion(map, explosion, { x: 1, y: 3 })).toBe(false);
     expect(isHitByExplosion(map, explosion, { x: 2, y: 2 })).toBe(false);

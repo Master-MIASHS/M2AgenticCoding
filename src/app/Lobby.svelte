@@ -1,22 +1,21 @@
-<!--
-  Composant volontairement autonome : ses choix et ses données restent locaux.
-  L'intégration avec App.svelte sera réalisée dans le lot Accueil + navigation.
--->
 <script lang="ts">
-  import { LEVELS, type Level } from './levels';
+  import { untrack } from 'svelte';
+  import { LEVELS, findLevel, type Level, type GameConfig } from './levels';
 
   type Props = {
-    onStart?: (config: { levelId: string; playerCount: 1 | 2 }) => void;
+    onStart?: (config: GameConfig) => void;
+    initialConfig?: GameConfig;
   };
 
-  let { onStart = () => undefined }: Props = $props();
+  let { onStart = () => undefined, initialConfig }: Props = $props();
 
   const levels = LEVELS;
 
   const playerCounts = [1, 2] as const;
 
-  let selectedLevel = $state(levels[0].id);
-  let selectedPlayerCount = $state<1 | 2>(1);
+  // Restaure la dernière partie au montage, puis laisse les choix locaux modifiables.
+  let selectedLevel = $state(untrack(() => findLevel(initialConfig?.levelId ?? '')?.id ?? levels[0].id));
+  let selectedPlayerCount = $state<1 | 2>(untrack(() => initialConfig?.playerCount ?? 1));
   let isReady = $state(false);
 
   function getSelectedLevel(): Level {

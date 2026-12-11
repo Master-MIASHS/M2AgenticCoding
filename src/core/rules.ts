@@ -5,7 +5,7 @@ import { TileType } from '../../types/Map';
 import type { Position } from '../../types/Position';
 import { applyDamage, type Character } from '../characters/characterModel';
 import { BOMB_DEFAULT_DAMAGE } from '../objects/config';
-import { applyExplosionDamage } from '../objects/explosion';
+import { applyExplosionDamage, computeBlastZone } from '../objects/explosion';
 import { samePosition } from '../shared/position';
 
 export function isInBounds(map: GameMap, position: Position): boolean {
@@ -87,39 +87,15 @@ export function canMoveTo(
   return true;
 }
 
-/** Utilise les cases calculées si présentes, sinon une croix bloquée par les murs. */
+/** Lit les cases enregistrées, ou calcule la zone avec computeBlastZone pour les anciens appels. */
 export function isHitByExplosion(map: GameMap, explosion: Explosion, position: Position): boolean {
   if (!isInBounds(map, position)) {
     return false;
   }
 
   // La zone enregistrée reste valide même si la carte change après l'explosion.
-  if (explosion.cells !== undefined) {
-    return explosion.cells.some((cell) => samePosition(cell, position));
-  }
-
-  const dx = position.x - explosion.position.x;
-  const dy = position.y - explosion.position.y;
-  if (dx !== 0 && dy !== 0) {
-    return false;
-  }
-
-  const distance = Math.abs(dx) + Math.abs(dy);
-  if (distance > explosion.range) {
-    return false;
-  }
-
-  const stepX = Math.sign(dx);
-  const stepY = Math.sign(dy);
-  for (let step = 1; step <= distance; step += 1) {
-    const x = explosion.position.x + stepX * step;
-    const y = explosion.position.y + stepY * step;
-    if (blocksMovement(map.tiles[y]?.[x])) {
-      return false;
-    }
-  }
-
-  return true;
+  const cells = explosion.cells ?? computeBlastZone(map, explosion).cells;
+  return cells.some((cell) => samePosition(cell, position));
 }
 
 /**
@@ -242,7 +218,7 @@ export function resolveGameRules(state: GameState): GameState {
       if (alreadyDamaged(explosion.id, enemy.id)) {
         continue;
       }
-      const hp = current.stats.hp - (explosion.damage ?? BOMB_DEFAULT_DAMAGE);
+      const hp = Math.max(0, current.stats.hp - (explosion.damage ?? BOMB_DEFAULT_DAMAGE));
       current = { ...current, stats: { ...current.stats, hp }, alive: hp > 0 };
       markDamaged(explosion.id, enemy.id);
       changed = true;

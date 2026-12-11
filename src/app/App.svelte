@@ -12,17 +12,12 @@
   import SoundControls from './SoundControls.svelte'
   import GameHistory from './GameHistory.svelte'
   import { createEnemies, createMapForLevel, createPlayers } from './gameSetup'
+  import type { GameConfig } from './levels'
   import { recordGame } from './historyStore.svelte'
   import type { GameMap } from '../../types/Map'
   import type { Player } from '../../types/Player'
   import type { BotEntity } from '../../types/BotStrategy'
   import { onDestroy } from 'svelte'
-
-  // Forme de l'objet émis par <Lobby onStart={...} /> : la changer implique de modifier Lobby.svelte.
-  interface GameConfig {
-    levelId: string
-    playerCount: 1 | 2
-  }
 
   type Screen = 'home' | 'lobby' | 'game' | 'gameover'
 
@@ -100,7 +95,7 @@
     <button class="btn btn--ghost" type="button" onclick={goHome}><span aria-hidden="true">←</span> Retour à l'accueil</button>
     <!-- Lobby a un thème clair : sans surface claire, ses titres disparaissent sur le fond sombre. -->
     <div class="lobby-surface">
-      <Lobby onStart={startGame} />
+      <Lobby onStart={startGame} initialConfig={gameConfig ?? undefined} />
     </div>
   </main>
 {:else if screen === 'game' && game}

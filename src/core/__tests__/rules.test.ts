@@ -295,6 +295,19 @@ describe('explosion damage (#183 point 1)', () => {
     expect(next.status).toBe('won');
   });
 
+  it('clamps a defeated enemy to 0 HP when a bomb deals excess damage', () => {
+    const state = createState();
+    state.players = [state.players[0]]; // p1 à (1, 1), hors du souffle
+    state.enemies = [gardienAt(1, 2)];
+    state.bombs = [{ id: 'b1', ownerId: 'p1', position: { x: 1, y: 3 }, range: 1, timer: 1, damage: 3 }];
+
+    const next = tick(state);
+
+    expect(next.enemies?.[0].alive).toBe(false);
+    expect(next.enemies?.[0].stats.hp).toBe(0);
+    expect(next.status).toBe('won');
+  });
+
   it('keeps a Bomber immune to its own bomb but not to the others’', () => {
     const state = createState();
     state.players = [{ ...state.players[0], position: { x: 4, y: 4 } }]; // hors du souffle
