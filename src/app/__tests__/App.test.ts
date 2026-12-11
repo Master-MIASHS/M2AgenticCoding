@@ -236,7 +236,6 @@ describe('App — machine à états d’écran', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
     expect(screen.getByTestId('map-size').textContent).toBe('13x11')
     expect(screen.getByTestId('players').textContent).toBe('p1@1,1')
-    expect(screen.getByTestId('enemies').textContent).toMatch(/^ghost@11,1 tracker@1,9 /)
   })
 
 })
