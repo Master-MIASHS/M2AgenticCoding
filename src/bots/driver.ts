@@ -47,7 +47,7 @@ import {
 } from '../objects/config'
 import { ENEMY_CONFIGS } from '../characters/enemyConfig'
 import type { EnemyType } from '../characters/enemyConfig'
-import { baseTypeOf, isAdaptiveKey } from './rl/definitions'
+import { baseTypeOf, isAdaptiveKey, isRlKey } from './rl/definitions'
 import {
   createDepsContext,
   createOrchestratedStore,
@@ -149,7 +149,14 @@ export function toBotGameState(state: GameState, tick?: number): BotGameState {
  * qu'on ajoute donc ici.
  */
 export function canEnemyMoveTo(state: GameState, enemyId: string, position: Position): boolean {
-  if (!canMoveTo(state, enemyId, position)) return false
+  // Un ennemi peut entrer sur la case d'un joueur vivant : c'est le contact (#232, #244).
+  // Sauf les bots RL : leurs politiques (src/bots/rl/policies) ont été entraînées avec
+  // l'ancienne règle, et réentraînées avec celle-ci elles ne font plus mieux qu'une
+  // politique vide. TODO(Bots/IA) : adapter leurs récompenses, réentraîner, retirer l'exception.
+  const enemy = enemiesOf(state).find((e) => e.id === enemyId)
+  // 'rl' : type de l'agent pendant l'entraînement (rl/scenarios.ts).
+  const blockedByPlayers = enemy !== undefined && (enemy.type === 'rl' || isRlKey(enemy.type))
+  if (!canMoveTo(state, enemyId, position, { blockedByPlayers })) return false
 
   return !enemiesOf(state).some(
     (autre) =>
