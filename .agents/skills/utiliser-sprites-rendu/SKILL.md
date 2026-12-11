@@ -40,8 +40,8 @@ node src/render/sprites/generate-sprites.mjs
 - **Bombe, explosion** : constantes en tête de `bomb.mjs` et `explosion.mjs`.
 - **Icône d'un bonus** : `items.mjs`, où chaque icône est écrite en texte, un caractère par pixel, avec sa légende de couleurs ; le contour noir est ajouté automatiquement.
 - **Ajouter un bonus** :
-  1. ajoute l'icône à la liste `ICONS` de `items.mjs`, juste avant l'icône « ? » ;
-  2. dans `src/render/renderers/ItemRenderer.ts`, décale `ITEM_ICON_ROWS` et `VANISH_ROW` (l'éclat reste sur la dernière ligne), puis associe l'effet dans `ICON_BY_STAT`, ou dans `ICON_BY_ABILITY` pour une capacité ;
+  1. ajoute l'icône à la liste `ICONS` de `items.mjs`, avec sa clé (`key`), juste avant l'icône « ? », et la même clé au même rang dans `ITEM_ICON_ORDER` (`itemIcons.mjs`) : la génération refuse deux ordres différents ;
+  2. dans `src/render/renderers/ItemRenderer.ts`, décale `ITEM_ICON_ROWS` et `VANISH_ROW` (l'éclat reste sur la dernière ligne), puis associe l'effet dans `ICON_BY_STAT`, ou dans `ICON_BY_ABILITY` pour une capacité. Un test vérifie que `ITEM_ICON_ROWS` suit `ITEM_ICON_ORDER` ;
   3. régénère, vérifie l'aperçu, et complète `ItemRenderer.test.ts`, dont la constante `VANISH_FIRST_FRAME` se décale aussi.
 - **Cases de la carte** : une fonction par sorte de case dans `tiles.mjs`. `mapTileFrame(map, position)` choisit la frame d'une case : variante stable d'après la position, sol assombri sous un mur ou une caisse, et raccord des murs voisins (un mur posé sur un autre ne montre que son dessus ; les bords ne sont tracés que là où le mur s'arrête). `MapRenderer` affiche une image par case avec cette frame et la met à jour quand la case ou celle du dessus change. Le bris de la caisse et la lueur du point d'apparition sont dessinés mais pas encore joués.
 - **Ajouter un ennemi** : écris sa fonction de dessin dans `enemies.mjs` (attente, déplacement, action, tourné vers la droite), ajoute son type à `ENEMY_ORDER` juste avant `unknown`, puis à `ENEMY_ROWS` dans `EnemyRenderer.ts` ; un type absent s'affiche avec l'allure générique « ? ».

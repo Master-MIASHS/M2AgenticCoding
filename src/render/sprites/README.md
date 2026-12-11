@@ -60,7 +60,7 @@ Lignes 0 à 7 : un jeton par bonus, dans l'ordre cœur, bombe +1, portée +1, vi
 
 Ligne 8 : éclat de disparition, en 4 étapes (colonnes 0 à 3).
 
-Les icônes sont écrites en texte dans `items.mjs`, un caractère par pixel, avec une légende de couleurs ; le contour noir est ajouté automatiquement. Pour ajouter un bonus, ajouter une icône à la liste et la ligne correspondante dans `ITEM_ICON_ROWS` (`ItemRenderer.ts`).
+Les icônes sont écrites en texte dans `items.mjs`, un caractère par pixel, avec une légende de couleurs ; le contour noir est ajouté automatiquement. Pour ajouter un bonus, ajouter une icône à la liste, avec sa clé, puis cette clé à `ITEM_ICON_ORDER` (`itemIcons.mjs`) et la ligne correspondante dans `ITEM_ICON_ROWS` (`ItemRenderer.ts`). La génération refuse une liste d'icônes qui ne suit pas `ITEM_ICON_ORDER`, et un test de l'`ItemRenderer` vérifie que `ITEM_ICON_ROWS` le suit aussi.
 
 ### `enemies.png` : 8 colonnes × 8 lignes
 

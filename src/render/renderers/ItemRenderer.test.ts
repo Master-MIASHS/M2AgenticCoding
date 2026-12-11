@@ -13,6 +13,7 @@ import {
   preloadItemTexture,
   type ItemRendererOptions,
 } from './ItemRenderer'
+import { ITEM_ICON_ORDER } from '../sprites/itemIcons.mjs'
 
 // Les tests fixent eux-mêmes le délai de disparition de la configuration centrale,
 // pour ne pas dépendre d'un réglage de gameplay changé par Bombs/Objects. Il
@@ -22,6 +23,7 @@ const config = vi.hoisted(() => ({ ITEM_DESPAWN_TICKS: 8 as number | undefined }
 vi.mock('../../objects/config', () => config)
 
 const SHEET_COLUMNS = 4
+const WALL_PASS_FIRST_FRAME = 6 * SHEET_COLUMNS
 const VANISH_FIRST_FRAME = 8 * SHEET_COLUMNS
 const TILE_SIZE = 64
 
@@ -146,6 +148,16 @@ function liveSprites(sprites: readonly SpriteMock[]): SpriteMock[] {
   return sprites.filter((sprite) => sprite.destroy.mock.calls.length === 0)
 }
 
+describe('ITEM_ICON_ROWS', () => {
+  it('reads each icon on the row where items.mjs draws it, the vanish burst right after', () => {
+    const byRow = Object.entries(ITEM_ICON_ROWS).sort(([, a], [, b]) => a - b)
+
+    expect(byRow.map(([icon]) => icon)).toEqual(ITEM_ICON_ORDER)
+    expect(byRow.map(([, row]) => row)).toEqual(ITEM_ICON_ORDER.map((_, index) => index))
+    expect(VANISH_FIRST_FRAME).toBe(ITEM_ICON_ORDER.length * SHEET_COLUMNS)
+  })
+})
+
 describe('itemIcon', () => {
   it('maps the heart and every stat of the Bombs/Objects catalogue to its icon', () => {
     const boost = (effect: Effect) => itemIcon({ itemType: 'boost', effect })
@@ -232,6 +244,25 @@ describe('ItemRenderer', () => {
       expect(sprite.setDepth).toHaveBeenCalledWith(4)
       expect(sprite.setDisplaySize).toHaveBeenCalledWith(TILE_SIZE, TILE_SIZE)
     }
+  })
+
+  it('draws the wall-pass bonus with its own token, not the unknown one', () => {
+    const { scene, sceneMock } = createSceneMock()
+    const renderer = new ItemRenderer(scene)
+
+    renderAt(
+      renderer,
+      sceneMock,
+      0,
+      state(item({ id: 'wall-pass', effect: { stat: 'ability', value: 'canPassDestructible' } })),
+    )
+
+    expect(sceneMock.add.sprite).toHaveBeenCalledWith(
+      expect.any(Number),
+      expect.any(Number),
+      ITEM_TEXTURE_KEY,
+      WALL_PASS_FIRST_FRAME,
+    )
   })
 
   it('keeps one sprite per item across renders and ignores states without items', () => {
