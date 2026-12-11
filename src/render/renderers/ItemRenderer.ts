@@ -1,12 +1,13 @@
 import type Phaser from 'phaser'
 import type { Item } from '../../../types/Item'
 import { ITEM_DESPAWN_TICKS } from '../../objects/config'
+import { assetPath } from '../assetPath'
 import { clamp01, interpolate } from './animationMath'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
 import { usePixelArtFiltering } from './pixelArt'
 
 export const ITEM_TEXTURE_KEY = 'items'
-export const ITEM_ASSET_PATH = '/assets/items.png'
+export const ITEM_ASSET_PATH = assetPath('items.png')
 export const ITEM_FRAME_SIZE = 32
 
 /**

@@ -20,12 +20,53 @@ import {
   botDefinitionFor,
   registeredBotTypes,
   spawnBot,
+  spawnableBotTypes,
   strategyFor,
 } from '../registry'
+import { baseTypeOf, rlRegistryKeys } from '../rl/definitions'
 
 describe('ennemis enregistrés', () => {
-  it('expose le Ghost et le Tracker', () => {
-    expect(registeredBotTypes()).toEqual(['ghost', 'tracker'])
+  it('expose le Ghost et le Tracker du mode normal', () => {
+    expect(registeredBotTypes()).toContain('ghost')
+    expect(registeredBotTypes()).toContain('tracker')
+  })
+
+  it('expose les versions adaptatives de Ghost et Tracker sous des clés préfixées', () => {
+    // Comme le mode RL : le registre n'a qu'une case par type, donc la
+    // version adaptative (#198) porte sa propre clé au lieu de
+    // remplacer la version de base.
+    for (const cle of ['adaptive-ghost', 'adaptive-tracker']) {
+      expect(registeredBotTypes(), cle).toContain(cle)
+      expect(typeof strategyFor(cle).decide).toBe('function')
+    }
+  })
+
+  it('expose les six ennemis du mode RL sous des clés préfixées', () => {
+    // Le registre n'a qu'une case par type : sans préfixe, le ghost RL
+    // écraserait le ghost de base (et l'adaptatif de #198). Les clés
+    // `rl-*` traduisent dans le code les modes décrits en #154 et #155.
+    expect(rlRegistryKeys()).toEqual([
+      'rl-bomber',
+      'rl-gardien',
+      'rl-ghost',
+      'rl-slime',
+      'rl-sprinter',
+      'rl-tracker',
+    ])
+    for (const cle of rlRegistryKeys()) {
+      expect(registeredBotTypes(), cle).toContain(cle)
+      expect(typeof strategyFor(cle).decide).toBe('function')
+    }
+  })
+
+  it('ne fait pas se marcher dessus les modes', () => {
+    // 'ghost', 'adaptive-ghost' et 'rl-ghost' coexistent et résolvent
+    // vers trois définitions différentes : c'est tout l'intérêt des
+    // clés distinctes.
+    expect(botDefinitionFor('ghost')).not.toBe(botDefinitionFor('adaptive-ghost'))
+    expect(botDefinitionFor('ghost')).not.toBe(botDefinitionFor('rl-ghost'))
+    expect(botDefinitionFor('adaptive-ghost')).not.toBe(botDefinitionFor('rl-ghost'))
+    expect(botDefinitionFor('rl-ghost')).not.toBeNull()
   })
 
   it('donne une stratégie utilisable pour chacun', () => {
@@ -68,9 +109,14 @@ describe('couverture des six ennemis', () => {
     expect(Object.keys(BOTS_NOT_WIRED)).toEqual([])
   })
 
-  it('les six types se répartissent entre les deux voies', () => {
-    const tous = [...registeredBotTypes(), ...ORCHESTRATED_BOT_TYPES].sort()
-    expect(tous).toEqual(['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'])
+  it('les six types de base se répartissent entre les deux voies', () => {
+    // On ne compte que le mode de base : les clés `adaptive-*` et `rl-*`
+    // sont d'autres modes des mêmes ennemis.
+    const base = [
+      ...registeredBotTypes().filter((t) => baseTypeOf(t) === t),
+      ...ORCHESTRATED_BOT_TYPES,
+    ].sort()
+    expect(base).toEqual(['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'])
   })
 
   it('aucun type n’est dans les deux voies à la fois', () => {
@@ -79,7 +125,28 @@ describe('couverture des six ennemis', () => {
     }
   })
 
+  it('spawnBot crée une entité pour chacun des six types de base', () => {
+    // On ne compte que le mode normal : les clés `rl-*` (cf. #243) et
+    // `adaptive-*` sont d'autres modes des mêmes ennemis.
+    const base = spawnableBotTypes().filter((t) => baseTypeOf(t) === t)
+    expect(base.sort()).toEqual(['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker'])
+    for (const type of base) {
+      const entity = spawnBot(type, `${type}-1`, { x: 3, y: 4 })
+      expect(entity).toMatchObject({ id: `${type}-1`, type, position: { x: 3, y: 4 }, alive: true })
+      expect(entity.stats.hp).toBeGreaterThan(0)
+      expect(entity.abilities.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('reprend les stats de la fiche pour un ennemi orchestré', () => {
+    const bomber = spawnBot('bomber', 'b1', { x: 1, y: 1 })
+    expect(bomber.stats).toEqual({ speed: 1, hp: 1, damage: 0, range: 2 })
+    expect(bomber.abilities).toEqual(['can_place_bomb', 'is_immune_to_own_explosion'])
+    expect(spawnBot('gardien', 'g1', { x: 1, y: 1 }).stats.hp).toBe(2)
+  })
+
   it('signale un type réellement inconnu', () => {
+    expect(() => spawnBot('dragon', 'd1', { x: 0, y: 0 })).toThrow(/inconnu/)
     expect(() => strategyFor('dragon')).toThrow(/inconnu/)
     expect(botDefinitionFor('dragon')).toBeNull()
   })

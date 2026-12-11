@@ -4,12 +4,13 @@ import type { BotEntity } from '../../../types/BotStrategy'
 import { TileType, type GameMap } from '../../../types/Map'
 import type { Player } from '../../../types/Player'
 import type { Position } from '../../../types/Position'
+import { assetPath } from '../assetPath'
 import { clamp01, interpolate } from './animationMath'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
 import { usePixelArtFiltering } from './pixelArt'
 
 export const ENEMY_TEXTURE_KEY = 'enemies'
-export const ENEMY_ASSET_PATH = '/assets/enemies.png'
+export const ENEMY_ASSET_PATH = assetPath('enemies.png')
 export const ENEMY_FRAME_SIZE = 32
 
 /**

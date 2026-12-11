@@ -6,9 +6,9 @@
 // `characterModel.ts` (cf. discussion #6 et PR #153).
 //
 // Les durées des effets temporaires sont lues dans la config centrale
-// `objects/config.ts` (#160) : `EFFECT_DURATIONS` (speed et shield, en
-// ticks). bombCapacity et bombRange sont permanents (décision d'équipe,
-// revue de #160).
+// `objects/config.ts` (#160) : `EFFECT_DURATIONS` (speed, shield et
+// ability, en ticks). bombCapacity et bombRange sont permanents
+// (décision d'équipe, revue de #160).
 
 import type { Effect } from '../../types/Effect';
 import type { Item } from '../../types/Item';
@@ -16,8 +16,8 @@ import type { Position } from '../../types/Position';
 import { EFFECT_DURATIONS } from './config';
 import { samePosition } from '../shared/position';
 
-/** Boosts retenus pour la V1 (cf. discussion #6) — kick/wall-pass/détonateur à distance reportés. */
-export type BoostType = 'bomb_up' | 'range_up' | 'speed_up' | 'shield';
+/** Boosts retenus pour la V1 (cf. discussion #6) — kick/détonateur à distance reportés. */
+export type BoostType = 'bomb_up' | 'range_up' | 'speed_up' | 'shield' | 'wall_pass';
 
 /** Catalogue des boosts ramassables : quel `Effect` chacun applique au personnage. */
 export const BOOST_EFFECTS: Readonly<Record<BoostType, Readonly<Effect>>> = {
@@ -25,6 +25,10 @@ export const BOOST_EFFECTS: Readonly<Record<BoostType, Readonly<Effect>>> = {
   range_up: { stat: 'bombRange', value: 1 },
   speed_up: { stat: 'speed', value: 0.5, duration: EFFECT_DURATIONS.speed },
   shield: { stat: 'shield', value: 2, duration: EFFECT_DURATIONS.shield },
+  // Traversée temporaire des murs destructibles, sans les détruire
+  // (comportement du Ghost ennemi) : capacité `canPassDestructible` posée
+  // par `applyEffect`, expirée par `tick()` (Core).
+  wall_pass: { stat: 'ability', value: 'canPassDestructible', duration: EFFECT_DURATIONS.ability },
 };
 
 /**
