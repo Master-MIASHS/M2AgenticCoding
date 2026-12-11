@@ -174,12 +174,21 @@ describe('App — machine à états d’écran', () => {
     expect(screen.getByTestId('players').textContent).toBe('p1@1,1 p2@11,1')
   })
 
-  it('en solo, la partie démarre avec Ghost et Tracker ; à deux, sans ennemis', async () => {
+  it('en solo, la partie démarre avec les six ennemis ; à deux, sans ennemis', async () => {
     render(App)
     await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
     await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
-    // Les positions dépendent de la carte générée : on vérifie les types d'ennemis.
-    expect(screen.getByTestId('enemies').textContent).toMatch(/^ghost@\d+,\d+ tracker@\d+,\d+$/)
+    // Les positions dépendent de la carte générée (automate cellulaire au niveau Facile) :
+    // on vérifie que les six types d'ennemis sont créés, dans l'ordre.
+    const enemies = screen.getByTestId('enemies').textContent ?? ''
+    expect(enemies.split(' ').map((e) => e.split('@')[0])).toEqual([
+      'ghost',
+      'tracker',
+      'slime',
+      'bomber',
+      'sprinter',
+      'gardien',
+    ])
 
     await fireEvent.click(screen.getByRole('button', { name: 'Quitter la partie' }))
     await fireEvent.click(screen.getByRole('radio', { name: /^2/ }))
@@ -204,4 +213,30 @@ describe('App — machine à états d’écran', () => {
 
     expect(screen.getByRole('heading', { name: 'BOOM!' })).toBeTruthy()
   })
+  it.each(['quitter', 'fin de partie'])('restaure les choix du Lobby après %s', async (retour) => {
+    render(App)
+    await fireEvent.click(screen.getByRole('button', { name: 'Jouer' }))
+    await fireEvent.click(screen.getByRole('radio', { name: /Labyrinthe volcanique/ }))
+    await fireEvent.click(screen.getByRole('radio', { name: '2 joueurs' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    expect(screen.getByTestId('map-size').textContent).toBe('15x13')
+    expect(screen.getByTestId('players').textContent).toBe('p1@1,1 p2@13,1')
+
+    if (retour === 'quitter') {
+      await fireEvent.click(screen.getByRole('button', { name: 'Quitter la partie' }))
+    } else {
+      await endGameWith(/égalité/)
+      await fireEvent.click(screen.getByRole('button', { name: 'Changer de niveau' }))
+    }
+
+    expect((screen.getByRole('radio', { name: /Labyrinthe volcanique/ }) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByRole('radio', { name: '2 joueurs' }) as HTMLInputElement).checked).toBe(true)
+    // Une sélection restaurée doit rester modifiable et être transmise au prochain départ.
+    await fireEvent.click(screen.getByRole('radio', { name: /Usine abandonnée/ }))
+    await fireEvent.click(screen.getByRole('radio', { name: '1 joueur' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    expect(screen.getByTestId('map-size').textContent).toBe('13x11')
+    expect(screen.getByTestId('players').textContent).toBe('p1@1,1')
+  })
+
 })
