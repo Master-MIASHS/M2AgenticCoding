@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { LEVELS } from '../levels'
 import { TileType } from '../../../types/Map'
 import { createEnemies, createMapForLevel, createPlayers, MIN_ENEMY_DISTANCE, SOLO_ENEMY_TYPES } from '../gameSetup'
 import { generateMap } from '../../generation/generateMap'
@@ -33,8 +34,12 @@ describe('gameSetup (adaptateur provisoire Lobby → partie)', () => {
   })
 
   it('donne une taille de carte par niveau, et une taille par défaut sinon', () => {
-    expect(createMapForLevel('training-ground')).toMatchObject({ width: 11, height: 9 })
-    expect(createMapForLevel('volcanic-labyrinth')).toMatchObject({ width: 15, height: 13 })
+    for (const level of LEVELS) {
+      const map = createMapForLevel(level.id)
+      expect(map).toMatchObject(level.size)
+      expect(map.tiles).toHaveLength(level.size.height)
+      expect(map.tiles.every(row => row.length === level.size.width)).toBe(true)
+    }
     expect(createMapForLevel('inconnu')).toMatchObject({ width: 11, height: 9 })
   })
 
@@ -43,6 +48,7 @@ describe('gameSetup (adaptateur provisoire Lobby → partie)', () => {
     const players = createPlayers(map, 2)
 
     expect(players.map((p) => p.id)).toEqual(['p1', 'p2'])
+    expect(new Set(players.map(p => JSON.stringify(p.position))).size).toBe(2)
     for (const p of players) {
       expect(p.alive).toBe(true)
       expect(map.tiles[p.position.y][p.position.x]).toBe(TileType.SPAWN)
