@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { GameState, GameStatus } from '../../types/GameState';
+import { assetPath } from './assetPath';
 
 /** Clés des sons dans le cache audio de Phaser, préchargés par preloadAudio(). */
 export const AUDIO_KEYS = {
@@ -12,14 +13,14 @@ export type AudioCue = (typeof AUDIO_KEYS)[keyof typeof AUDIO_KEYS];
 
 /** Fichiers générés par src/render/sounds/generate-sounds.mjs. */
 export const AUDIO_ASSET_PATHS: Record<AudioCue, string> = {
-  [AUDIO_KEYS.bombPlaced]: '/assets/sfx-bomb-placed.wav',
-  [AUDIO_KEYS.explosion]: '/assets/sfx-explosion.wav',
-  [AUDIO_KEYS.playerDeath]: '/assets/sfx-player-death.wav',
+  [AUDIO_KEYS.bombPlaced]: assetPath('sfx-bomb-placed.wav'),
+  [AUDIO_KEYS.explosion]: assetPath('sfx-explosion.wav'),
+  [AUDIO_KEYS.playerDeath]: assetPath('sfx-player-death.wav'),
 };
 
 /** Musique de fond, jouée en boucle pendant la partie (générée par le même script). */
 export const MUSIC_KEY = 'music-theme';
-export const MUSIC_ASSET_PATH = '/assets/music-theme.wav';
+export const MUSIC_ASSET_PATH = assetPath('music-theme.wav');
 // Multiplié par le volume global du joueur : la musique reste sous les effets sonores.
 export const MUSIC_VOLUME = 0.3;
 

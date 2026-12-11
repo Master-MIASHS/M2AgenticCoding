@@ -3,10 +3,11 @@ import type { Direction } from '../../../types/Direction'
 import type { GameState } from '../../../types/GameState'
 import type { Player } from '../../../types/Player'
 import type { Position } from '../../../types/Position'
+import { assetPath } from '../assetPath'
 import { DustEffects } from './dustEffect'
 
 export const PLAYER_TEXTURE_KEY = 'player-character'
-export const PLAYER_ASSET_PATH = '/assets/player-character.png'
+export const PLAYER_ASSET_PATH = assetPath('player-character.png')
 
 export interface PlayerRendererOptions {
   readonly textureKey?: string
