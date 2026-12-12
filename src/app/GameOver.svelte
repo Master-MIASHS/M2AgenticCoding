@@ -1,6 +1,7 @@
 <!-- Svelte/Application — écran de fin de partie -->
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { deathCauseLabel, type PlayerReport } from './gameReport'
 
   interface Props {
     /** Id du joueur gagnant, `null` en cas d'égalité ou si tous les joueurs sont éliminés. */
@@ -10,11 +11,13 @@
     onReplay: () => void
     onChangeLevel: () => void
     onHome: () => void
+    /** Bilan par joueur, lu dans le GameState final ; absent ou vide : pas de section. */
+    report?: PlayerReport[]
     /** Contenu affiché sous les actions (ex. l'historique des parties). */
     children?: Snippet
   }
 
-  let { winnerId, solo = false, onReplay, onChangeLevel, onHome, children }: Props = $props()
+  let { winnerId, solo = false, report = [], onReplay, onChangeLevel, onHome, children }: Props = $props()
 </script>
 
 <main class="screen gameover">
@@ -32,6 +35,30 @@
     <p class="gameover__subtitle">
       Le joueur <strong class="gameover__winner">{winnerId}</strong> remporte la partie.
     </p>
+  {/if}
+
+  {#if report.length > 0}
+    <section class="panel gameover__report" aria-labelledby="gameover-report-title">
+      <h2 id="gameover-report-title">Bilan</h2>
+      <div class="gameover__report-players">
+        {#each report as player (player.playerId)}
+          {@const cause = deathCauseLabel(player)}
+          <div class="gameover__report-player">
+            {#if report.length > 1}
+              <h3>{player.playerId}</h3>
+            {/if}
+            {#if cause}
+              <p class="gameover__cause">{cause}</p>
+            {/if}
+            <dl>
+              <div><dt>Ennemis éliminés</dt><dd>{player.enemiesKilled}</dd></div>
+              <div><dt>Caisses détruites</dt><dd>{player.cratesDestroyed}</dd></div>
+              <div><dt>Bonus ramassés</dt><dd>{player.itemsPicked}</dd></div>
+            </dl>
+          </div>
+        {/each}
+      </div>
+    </section>
   {/if}
 
   <div class="gameover__actions">
@@ -95,6 +122,50 @@
 
   .gameover__winner {
     color: var(--color-accent-2);
+  }
+
+  .gameover__report h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.05rem;
+    color: var(--color-accent-2);
+  }
+
+  .gameover__report-players {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1.5rem;
+  }
+
+  .gameover__report h3 {
+    margin: 0 0 0.25rem;
+    font-size: 0.95rem;
+  }
+
+  .gameover__cause {
+    margin: 0 0 0.35rem;
+    color: var(--color-danger);
+  }
+
+  .gameover__report dl {
+    display: grid;
+    gap: 0.2rem;
+    margin: 0;
+  }
+
+  .gameover__report dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .gameover__report dt {
+    color: var(--color-text-dim);
+  }
+
+  .gameover__report dd {
+    margin: 0;
+    font-weight: 700;
   }
 
   .gameover__actions {

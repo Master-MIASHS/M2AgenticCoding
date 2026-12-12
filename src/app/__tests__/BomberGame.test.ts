@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { tick as flush } from 'svelte'
 import { TileType, type GameMap } from '../../../types/Map'
 import type { Player } from '../../../types/Player'
@@ -24,10 +24,11 @@ const phaser = vi.hoisted(() => {
   class FakeScene {
     static instances: FakeScene[] = []
     readonly setGameState = vi.fn()
+    readonly setPaused = vi.fn()
     readonly sys = { settings: { status: 0 } }
     // Comme dans Phaser : pas d'émetteur tant que le SceneManager n'a pas initialisé la scène.
     events?: ReturnType<typeof emitter>
-    constructor() {
+    constructor(readonly config?: { showDangerZones?: boolean; playerLooks?: Record<string, string> }) {
       FakeScene.instances.push(this)
     }
   }
@@ -125,6 +126,68 @@ describe('BomberGame', () => {
     expect(lastGame().config.height).toBe(3 * 64)
   })
 
+  it.each([
+    [3, 3],
+    [15, 13],
+  ])('cadre aux proportions d’une carte %ix%i, largeur bornée par la hauteur disponible', (width, height) => {
+    const tiles = Array.from({ length: height }, () => Array.from({ length: width }, () => TileType.FLOOR))
+    const sized: GameMap = { ...map, width, height, tiles }
+    const { container } = render(BomberGame, { props: { map: sized, players: makePlayers() } })
+
+    const root = container.querySelector<HTMLElement>('.bomber-game')!
+    const mount = container.querySelector<HTMLElement>('.bomber-game__canvas-mount')!
+    // Les dimensions de la carte alimentent la largeur bornée du CSS :
+    // width: min(100%, 64rem, 75vh * W / H) — la hauteur du cadre ne dépasse donc jamais 75vh.
+    expect(root.style.getPropertyValue('--map-width')).toBe(String(width))
+    expect(root.style.getPropertyValue('--map-height')).toBe(String(height))
+    expect(mount.style.aspectRatio).toBe(`${width} / ${height}`)
+  })
+
+  it('transmet showDangerZones à la scène (désactivé par défaut)', () => {
+    render(BomberGame, { props: { map, players: makePlayers() } })
+    expect(lastScene().config?.showDangerZones).toBe(false)
+    cleanup()
+
+    render(BomberGame, { props: { map, players: makePlayers(), showDangerZones: true } })
+    expect(lastScene().config?.showDangerZones).toBe(true)
+  })
+
+  it('transmet l’apparence des joueurs à la scène, avec showDangerZones', () => {
+    render(BomberGame, { props: { map, players: makePlayers(), showDangerZones: true, playerLooks: { p1: 'alt', p2: 'classic' } } })
+    expect(lastScene().config).toEqual({ showDangerZones: true, playerLooks: { p1: 'alt', p2: 'classic' } })
+  })
+
+  it('transmet les règles de la partie au GameController : elles sont dans l’état envoyé à la scène', () => {
+    const rules = { suddenDeath: { startTick: 120, stepTicks: 1, warningTicks: 3 }, trackStats: true }
+    render(BomberGame, { props: { map, players: makePlayers(), rules } })
+    lastGame().boot()
+
+    const firstState = lastScene().setGameState.mock.calls[0][0]
+    expect(firstState.suddenDeath).toEqual(rules.suddenDeath)
+    expect(firstState.stats).toEqual({ enemiesKilled: {}, cratesDestroyed: {}, itemsPicked: {} })
+  })
+
+  it.each([
+    ['normal', { x: 1, y: 0 }],
+    ['slow', { x: 2, y: 0 }],
+  ] as const)('vitesse %s : délai entre deux pas transmis au GameController', async (playerSpeed, after200ms) => {
+    render(BomberGame, { props: { map, players: makePlayers(), playerSpeed } })
+    lastGame().boot()
+    const p2Position = () =>
+      lastScene().setGameState.mock.lastCall?.[0].players.find((p: Player) => p.id === 'p2').position
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }))
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' }))
+    vi.advanceTimersByTime(200)
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' }))
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' }))
+    // Normale : 150 ms, le 2e pas passe ; réduite : 225 ms, il attend encore.
+    expect(p2Position()).toEqual(after200ms)
+
+    vi.advanceTimersByTime(30)
+    expect(p2Position()).toEqual({ x: 1, y: 0 })
+  })
+
   it("n'envoie aucun état à la scène avant sa création, puis chaque état", () => {
     render(BomberGame, { props: { map, players: makePlayers() } })
     const scene = lastScene()
@@ -179,6 +242,16 @@ describe('BomberGame', () => {
     expect(screen.getByText('p2').closest('li')?.classList.contains('hud__player--dead')).toBe(false)
   })
 
+  it('affiche dans le HUD les PV et les bonus réels des joueurs', () => {
+    const players = makePlayers()
+    Object.assign(players[0], { health: 2, maxHealth: 3, bombRange: 5 })
+    render(BomberGame, { props: { map, players } })
+
+    const p1 = screen.getByText('p1').closest('li')!
+    expect(p1.querySelector('[aria-label="2 PV sur 3"]')).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Bonus actifs de p1' }).textContent).toContain('portée 5')
+  })
+
   it('appelle onGameOver avec le vainqueur quand le Core termine la partie', async () => {
     const onGameOver = vi.fn()
     const players = makePlayers()
@@ -192,7 +265,7 @@ describe('BomberGame', () => {
     await flush()
 
     expect(onGameOver).toHaveBeenCalledTimes(1)
-    expect(onGameOver).toHaveBeenCalledWith('p1')
+    expect(onGameOver).toHaveBeenCalledWith('p1', expect.objectContaining({ status: 'won' }))
     expect(screen.getByText('p2').closest('li')?.classList.contains('hud__player--dead')).toBe(true)
   })
 
@@ -280,5 +353,81 @@ describe('BomberGame', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' }))
     expect(lastScene().setGameState).toHaveBeenCalledTimes(calls)
   })
-})
 
+  describe('pause', () => {
+    const pauseButton = () => screen.getByRole('button', { name: /pause|reprendre/i })
+    const overlay = () => screen.queryByRole('status', { name: 'Pause' })
+    const bombTimer = () => lastScene().setGameState.mock.lastCall?.[0].bombs[0]?.timer
+
+    it('le bouton met en pause et reprend : voile, scène figée et boucle arrêtée', async () => {
+      render(BomberGame, { props: { map, players: makePlayers() } })
+      lastGame().boot()
+      expect(lastScene().setPaused).toHaveBeenLastCalledWith(false)
+      expect(pauseButton().textContent?.trim()).toBe('Pause')
+      expect(pauseButton().getAttribute('aria-pressed')).toBe('false')
+      expect(overlay()).toBeNull()
+
+      await fireEvent.click(pauseButton())
+      expect(lastScene().setPaused).toHaveBeenLastCalledWith(true)
+      expect(pauseButton().textContent?.trim()).toBe('Reprendre')
+      expect(pauseButton().getAttribute('aria-pressed')).toBe('true')
+      expect(overlay()).toBeTruthy()
+      const calls = lastScene().setGameState.mock.calls.length
+      vi.advanceTimersByTime(10_000)
+      expect(lastScene().setGameState).toHaveBeenCalledTimes(calls)
+
+      await fireEvent.click(pauseButton())
+      expect(lastScene().setPaused).toHaveBeenLastCalledWith(false)
+      expect(overlay()).toBeNull()
+      vi.advanceTimersByTime(1000)
+      expect(lastScene().setGameState.mock.calls.length).toBeGreaterThan(calls)
+    })
+
+    it.each(['Escape', 'KeyP'])('la touche %s bascule la pause', async (code) => {
+      render(BomberGame, { props: { map, players: makePlayers() } })
+      lastGame().boot()
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+      await flush()
+      expect(overlay()).toBeTruthy()
+      expect(lastScene().setPaused).toHaveBeenLastCalledWith(true)
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+      await flush()
+      expect(overlay()).toBeNull()
+      expect(lastScene().setPaused).toHaveBeenLastCalledWith(false)
+    })
+
+    it('ignore une touche maintenue (répétition) pour ne pas clignoter', async () => {
+      render(BomberGame, { props: { map, players: makePlayers() } })
+      lastGame().boot()
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', repeat: true }))
+      await flush()
+      expect(overlay()).toBeTruthy()
+    })
+
+    it('ignore les touches de jeu pendant la pause', async () => {
+      render(BomberGame, { props: { map, players: makePlayers() } })
+      lastGame().boot()
+      await fireEvent.click(pauseButton())
+      const calls = lastScene().setGameState.mock.calls.length
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }))
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }))
+      expect(lastScene().setGameState).toHaveBeenCalledTimes(calls)
+      expect(bombTimer()).toBeUndefined()
+    })
+
+    it("ne pilote plus la scène après le démontage", async () => {
+      const { unmount } = render(BomberGame, { props: { map, players: makePlayers() } })
+      lastGame().boot()
+      unmount()
+      const calls = lastScene().setPaused.mock.calls.length
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))
+      await flush()
+      expect(lastScene().setPaused).toHaveBeenCalledTimes(calls)
+    })
+  })
+})

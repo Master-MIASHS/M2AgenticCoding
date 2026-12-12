@@ -2,6 +2,7 @@
 <script lang="ts">
   import { clearHistory, history, outcomeOf, summarize, type GameOutcome } from './historyStore.svelte'
   import { findLevel } from './levels'
+  import { formatDuration } from './leaderboard'
 
   /** Nombre de parties affichées dans la liste (le bilan porte sur tout l'historique). */
   const SHOWN = 5
@@ -19,11 +20,6 @@
 
   const summary = $derived(summarize(history))
   const wins = $derived(Object.entries(summary.winsByPlayer).sort(([, a], [, b]) => b - a))
-
-  function formatDuration(ms: number): string {
-    const total = Math.round(ms / 1000)
-    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-  }
 
   const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
 </script>
