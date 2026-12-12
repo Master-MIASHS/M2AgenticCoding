@@ -1,5 +1,16 @@
 <!-- Svelte/Application — écran d'accueil -->
 <script lang="ts">
+  import { preferences, setLook, setPlayerSpeed, type PlayerLook, type PlayerSpeed } from './preferences.svelte'
+
+  const LOOK_OPTIONS: readonly { id: PlayerLook; label: string }[] = [
+    { id: 'classic', label: 'Classique' },
+    { id: 'alt', label: 'Alternatif' },
+  ]
+  const SPEED_OPTIONS: readonly { id: PlayerSpeed; label: string }[] = [
+    { id: 'normal', label: 'Normale' },
+    { id: 'slow', label: 'Réduite' },
+  ]
+
   interface Props {
     /** Appelé quand le joueur veut passer au lobby. */
     onPlay: () => void
@@ -26,6 +37,40 @@
       {showRules ? 'Masquer' : 'Règles & crédits'}
     </button>
   </div>
+
+  <section class="panel home__settings" aria-label="Réglages du joueur">
+    <div class="home__choice" role="radiogroup" aria-labelledby="home-look-title">
+      <span id="home-look-title" class="home__choice-title">Personnage</span>
+      {#each LOOK_OPTIONS as option (option.id)}
+        <label class="home__option" class:home__option--selected={preferences.look === option.id}>
+          <input
+            type="radio"
+            name="home-look"
+            value={option.id}
+            checked={preferences.look === option.id}
+            onchange={() => setLook(option.id)}
+          />
+          <span class="home__swatch home__swatch--{option.id}" aria-hidden="true"></span>
+          {option.label}
+        </label>
+      {/each}
+    </div>
+    <div class="home__choice" role="radiogroup" aria-labelledby="home-speed-title">
+      <span id="home-speed-title" class="home__choice-title">Vitesse du joueur</span>
+      {#each SPEED_OPTIONS as option (option.id)}
+        <label class="home__option" class:home__option--selected={preferences.playerSpeed === option.id}>
+          <input
+            type="radio"
+            name="home-speed"
+            value={option.id}
+            checked={preferences.playerSpeed === option.id}
+            onchange={() => setPlayerSpeed(option.id)}
+          />
+          {option.label}
+        </label>
+      {/each}
+    </div>
+  </section>
 
   {#if showRules}
     <section class="panel home__panel">
@@ -95,6 +140,59 @@
     align-items: center;
     gap: 0.4rem;
     margin-top: 0.75rem;
+  }
+
+  .home__settings {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 1rem;
+  }
+
+  .home__choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+
+  .home__choice-title {
+    min-width: 9rem;
+    color: var(--color-text-dim);
+    font-size: 0.9rem;
+  }
+
+  .home__option {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .home__option--selected {
+    border-color: var(--color-accent-2);
+    color: var(--color-accent-2);
+  }
+
+  .home__option input {
+    margin: 0;
+  }
+
+  .home__swatch {
+    width: 0.8rem;
+    height: 0.8rem;
+    border-radius: 50%;
+  }
+
+  .home__swatch--classic {
+    background: var(--color-accent);
+  }
+
+  .home__swatch--alt {
+    background: #4fc3f7;
   }
 
   .home__panel {

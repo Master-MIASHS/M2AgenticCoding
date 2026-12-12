@@ -3,8 +3,9 @@ import type { GameState } from '../../types/GameState';
 import type { GameMap } from '../../types/Map';
 import type { Player } from '../../types/Player';
 import type { BotEntity } from '../../types/BotStrategy';
-import { movePlayer, placeBomb, tick } from '../core/actions';
-import { createInitialState } from '../core/state';
+import { advanceTime, movePlayer, placeBomb, tick } from '../core/actions';
+import { ADVANCE_TIME_MS } from '../objects/config';
+import { createInitialState, type InitialStateOptions } from '../core/state';
 import { createEnemyMemory, stepEnemies } from '../bots/driver';
 
 /** Durée d'un tick de jeu par défaut, en millisecondes. */
@@ -12,10 +13,12 @@ export const DEFAULT_TICK_MS = 1000;
 
 export type StateListener = (state: GameState) => void;
 export type GameOverListener = (winnerId: string | null, state: GameState) => void;
+export type PauseListener = (paused: boolean) => void;
 
 export interface GameControllerOptions {
   /**
-   * Délai minimal, en millisecondes, entre deux pas acceptés d'un même joueur.
+   * Délai minimal, en millisecondes, entre deux pas acceptés d'un même joueur, à
+   * vitesse 1 : il est divisé par `player.speed` (absente ou ≤ 0 : 1).
    * Un pas demandé trop tôt n'est pas perdu : le dernier est appliqué dès la fin du
    * délai, et remplace ceux demandés avant lui. 0 (défaut) : aucun délai.
    */
@@ -25,6 +28,11 @@ export interface GameControllerOptions {
   tickMs?: number;
   /** Ennemis présents au départ (aucun par défaut). */
   enemies?: BotEntity[];
+  /**
+   * Règles optionnelles de la partie (mort subite, contenu des caisses,
+   * statistiques), passées telles quelles à `createInitialState`. Aucune par défaut.
+   */
+  rules?: InitialStateOptions;
 }
 
 /**
@@ -37,6 +45,9 @@ export interface GameControllerOptions {
  * - subscribe() respecte le contrat de store Svelte (appel immédiat +
  *   fonction de désabonnement) : `$controller` fonctionne dans un composant
  *   sans que ce fichier importe Svelte.
+ * - pause()/resume()/togglePause() figent la partie ; subscribePause() publie
+ *   l'état de pause (même contrat de store : appel immédiat avec la valeur
+ *   courante, puis à chaque changement).
  */
 export class GameController {
   private state: GameState;
@@ -50,12 +61,18 @@ export class GameController {
   private readonly pendingMoves = new Map<string, Direction>();
   private readonly pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private timer: ReturnType<typeof setInterval> | null = null;
+  // Temps fin (invincibilité), au pas ADVANCE_TIME_MS, en parallèle du tick.
+  private timeTimer: ReturnType<typeof setInterval> | null = null;
   private readonly stateListeners = new Set<StateListener>();
   private readonly gameOverListeners = new Set<GameOverListener>();
   private gameOverNotified = false;
+  private paused = false;
+  // La boucle tournait (ou start() a été demandé) au moment de la pause : resume() la relance.
+  private resumeLoop = false;
+  private readonly pauseListeners = new Set<PauseListener>();
 
   constructor(map: GameMap, players: Player[], options: GameControllerOptions = {}) {
-    this.state = createInitialState(map, players, options.enemies ?? []);
+    this.state = createInitialState(map, players, options.enemies ?? [], options.rules);
     this.tickMs = options.tickMs ?? DEFAULT_TICK_MS;
     this.moveDelayMs = options.moveDelayMs ?? 0;
     this.now = options.now ?? Date.now;
@@ -77,6 +94,60 @@ export class GameController {
     };
   }
 
+  isPaused(): boolean {
+    return this.paused;
+  }
+
+  /** Abonnement à l'état de pause : appel immédiat, puis à chaque changement. */
+  subscribePause(listener: PauseListener): () => void {
+    this.pauseListeners.add(listener);
+    listener(this.paused);
+    return () => {
+      this.pauseListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Fige la partie : boucle des ticks et temps fin arrêtés, intentions ignorées,
+   * pas en attente annulés. Sans effet si déjà en pause ou si la partie est finie.
+   */
+  pause(): void {
+    if (this.paused || this.state.status !== 'playing') {
+      return;
+    }
+    this.resumeLoop = this.isRunning();
+    this.stop();
+    this.cancelAllPendingMoves();
+    this.setPaused(true);
+  }
+
+  /** Relance la partie là où elle en était, sans rattraper le temps passé en pause. */
+  resume(): void {
+    if (!this.paused) {
+      return;
+    }
+    this.setPaused(false);
+    if (this.resumeLoop) {
+      this.resumeLoop = false;
+      this.start();
+    }
+  }
+
+  togglePause(): void {
+    if (this.paused) {
+      this.resume();
+    } else {
+      this.pause();
+    }
+  }
+
+  private setPaused(paused: boolean): void {
+    this.paused = paused;
+    for (const listener of [...this.pauseListeners]) {
+      listener(paused);
+    }
+  }
+
   onGameOver(listener: GameOverListener): () => void {
     this.gameOverListeners.add(listener);
     return () => {
@@ -84,12 +155,24 @@ export class GameController {
     };
   }
 
-  /** Lance la boucle de jeu (un tick du Core toutes les `tickMs`). */
+  /**
+   * Lance la boucle de jeu : un tick du Core toutes les `tickMs`, et
+   * `advanceTime` toutes les `ADVANCE_TIME_MS` (temps fin, invincibilité).
+   */
   start(): void {
+    if (this.paused) {
+      // Démarrage demandé pendant la pause : il aura lieu à la reprise.
+      this.resumeLoop = true;
+      return;
+    }
     if (this.timer !== null || this.state.status !== 'playing') {
       return;
     }
     this.timer = setInterval(() => this.step(), this.tickMs);
+    this.timeTimer = setInterval(
+      () => this.apply(advanceTime(this.state, ADVANCE_TIME_MS)),
+      ADVANCE_TIME_MS,
+    );
   }
 
   /** Met la boucle en pause ; l'état est conservé. */
@@ -98,27 +181,35 @@ export class GameController {
       clearInterval(this.timer);
       this.timer = null;
     }
+    if (this.timeTimer !== null) {
+      clearInterval(this.timeTimer);
+      this.timeTimer = null;
+    }
   }
 
   /** Arrête la boucle et libère tous les abonnés (démontage de <BomberGame/>). */
   destroy(): void {
     this.stop();
-    for (const playerId of [...this.pendingTimers.keys()]) {
-      this.cancelPendingMove(playerId);
-    }
+    this.cancelAllPendingMoves();
     this.stateListeners.clear();
     this.gameOverListeners.clear();
+    this.pauseListeners.clear();
   }
 
   /** Avance la partie d'un tick. Appelé par la boucle, exposé pour les tests. */
   step(): void {
     // Le Core avance (bombes, explosions), puis chaque ennemi vivant agit via sa stratégie.
-    this.apply(stepEnemies(tick(this.state), { memory: this.enemyMemory }));
+    // `dt` : la vraie durée d'un tick, sinon le pilote compte 16 ms par tick
+    // et les délais des ennemis orchestrés (Sprinter sonné…) s'éternisent.
+    this.apply(stepEnemies(tick(this.state), { memory: this.enemyMemory, dt: this.tickMs }));
   }
 
   // --- Intentions (Phaser input, bots) ---
 
   movePlayer(playerId: string, direction: Direction): void {
+    if (this.paused) {
+      return;
+    }
     const waitMs = this.moveWaitMs(playerId);
     if (waitMs > 0 || this.pendingMoves.has(playerId)) {
       // Trop tôt : on ne retient que la dernière direction demandée, qui remplace la
@@ -134,7 +225,13 @@ export class GameController {
   /** Temps restant avant que le joueur puisse refaire un pas (0 ou moins : tout de suite). */
   private moveWaitMs(playerId: string): number {
     const lastMoveAt = this.lastMoveAt.get(playerId);
-    return lastMoveAt === undefined ? 0 : this.moveDelayMs - (this.now() - lastMoveAt);
+    return lastMoveAt === undefined ? 0 : this.moveDelayFor(playerId) - (this.now() - lastMoveAt);
+  }
+
+  /** Délai entre deux pas du joueur : `moveDelayMs / speed` (vitesse absente ou ≤ 0 : 1). */
+  private moveDelayFor(playerId: string): number {
+    const speed = this.state.players.find((p) => p.id === playerId)?.speed;
+    return this.moveDelayMs / (typeof speed === 'number' && speed > 0 ? speed : 1);
   }
 
   /** Demande le pas au Core ; seul un pas accepté relance le délai (un mur n'en coûte pas). */
@@ -175,6 +272,12 @@ export class GameController {
     this.tryMove(playerId, direction);
   }
 
+  private cancelAllPendingMoves(): void {
+    for (const playerId of [...this.pendingTimers.keys()]) {
+      this.cancelPendingMove(playerId);
+    }
+  }
+
   private cancelPendingMove(playerId: string): void {
     clearTimeout(this.pendingTimers.get(playerId));
     this.pendingTimers.delete(playerId);
@@ -182,6 +285,9 @@ export class GameController {
   }
 
   placeBomb(playerId: string): void {
+    if (this.paused) {
+      return;
+    }
     this.apply(placeBomb(this.state, playerId));
   }
 

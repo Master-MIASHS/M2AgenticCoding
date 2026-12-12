@@ -4,6 +4,7 @@ import { TileType } from '../../types/Map';
 import type { Player } from '../../types/Player';
 import { GameController } from '../../src/controller/GameController';
 import { spawnBot } from '../../src/bots/registry';
+import { ADVANCE_TIME_MS } from '../../src/objects/config';
 
 const map: GameMap = {
   width: 3,
@@ -136,6 +137,38 @@ describe('GameController', () => {
     expect(controller.getState().bombs[0].timer).toBe(2);
   });
 
+  it('fait avancer le temps fin (invincibilité) toutes les ADVANCE_TIME_MS, arrêté par stop() et destroy()', () => {
+    const players = makePlayers().map((p) => (p.id === 'p1' ? { ...p, invincibleMs: 1500 } : p));
+    const controller = new GameController(map, players);
+    const invincibleMs = () => controller.getState().players[0].invincibleMs;
+
+    vi.advanceTimersByTime(500);
+    expect(invincibleMs()).toBe(1500); // boucle pas démarrée
+
+    controller.start();
+    vi.advanceTimersByTime(ADVANCE_TIME_MS);
+    expect(invincibleMs()).toBe(1500 - ADVANCE_TIME_MS);
+    vi.advanceTimersByTime(4 * ADVANCE_TIME_MS);
+    expect(invincibleMs()).toBe(1500 - 5 * ADVANCE_TIME_MS);
+
+    controller.stop();
+    vi.advanceTimersByTime(1000);
+    expect(invincibleMs()).toBe(1000);
+
+    controller.start();
+    vi.advanceTimersByTime(5000);
+    expect(invincibleMs()).toBe(0); // jamais sous 0
+
+    const other = new GameController(map, players);
+    other.start();
+    other.destroy();
+    vi.advanceTimersByTime(1000);
+    expect(other.getState().players[0].invincibleMs).toBe(1500);
+    expect(vi.getTimerCount()).toBe(2); // seule `controller` tourne encore (tick + temps fin)
+    controller.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('fait exploser une bombe après le délai du Core', () => {
     const controller = new GameController(map, makePlayers(), { tickMs: 100 });
     controller.placeBomb('p1');
@@ -199,5 +232,121 @@ describe('GameController', () => {
     vi.advanceTimersByTime(500);
     expect(controller.isRunning()).toBe(false);
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+  describe('pause', () => {
+    it('ne fait passer aucun tick ni temps fin pendant 10 s de pause, et garde le même état', () => {
+      const players = makePlayers().map((p) => (p.id === 'p1' ? { ...p, invincibleMs: 1500 } : p));
+      const controller = new GameController(map, players, { tickMs: 100 });
+      controller.placeBomb('p2');
+      controller.start();
+      vi.advanceTimersByTime(100);
+      const before = controller.getState();
+      const listener = vi.fn();
+      controller.subscribe(listener);
+      listener.mockClear();
+
+      controller.pause();
+      vi.advanceTimersByTime(10_000);
+
+      expect(controller.isPaused()).toBe(true);
+      expect(controller.getState()).toBe(before);
+      expect(listener).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('ignore les déplacements et les bombes, et annule le pas en attente', () => {
+      const controller = new GameController(map, makePlayers(), { moveDelayMs: 150 });
+      controller.start();
+      controller.movePlayer('p1', 'right');
+      controller.movePlayer('p1', 'right'); // trop tôt : retenu
+      const before = controller.getState();
+
+      controller.pause();
+      controller.movePlayer('p2', 'up');
+      controller.placeBomb('p2');
+      vi.advanceTimersByTime(500);
+
+      expect(controller.getState()).toBe(before);
+      expect(controller.getState().players[0].position).toEqual({ x: 1, y: 0 });
+
+      controller.resume();
+      vi.advanceTimersByTime(500);
+      expect(controller.getState().players[0].position).toEqual({ x: 1, y: 0 });
+    });
+
+    it('reprend normalement sans rattraper le temps passé en pause', () => {
+      const controller = new GameController(map, makePlayers(), { tickMs: 100 });
+      controller.placeBomb('p1');
+      controller.start();
+      vi.advanceTimersByTime(50);
+      controller.pause();
+      vi.advanceTimersByTime(10_000);
+
+      controller.resume();
+      expect(controller.isPaused()).toBe(false);
+      expect(controller.isRunning()).toBe(true);
+      expect(controller.getState().bombs[0].timer).toBe(3);
+      vi.advanceTimersByTime(99);
+      expect(controller.getState().bombs[0].timer).toBe(3);
+      vi.advanceTimersByTime(1);
+      expect(controller.getState().bombs[0].timer).toBe(2);
+
+      controller.movePlayer('p2', 'up');
+      expect(controller.getState().players[1].position).toEqual({ x: 2, y: 1 });
+    });
+
+    it('double pause et double reprise sont idempotentes ; togglePause alterne', () => {
+      const controller = new GameController(map, makePlayers(), { tickMs: 100 });
+      const onPause = vi.fn();
+      controller.subscribePause(onPause);
+      expect(onPause.mock.calls).toEqual([[false]]);
+      controller.start();
+
+      controller.pause();
+      controller.pause();
+      expect(vi.getTimerCount()).toBe(0);
+      controller.resume();
+      controller.resume();
+      expect(vi.getTimerCount()).toBe(2);
+      controller.togglePause();
+      expect(controller.isPaused()).toBe(true);
+      controller.togglePause();
+      expect(controller.isPaused()).toBe(false);
+
+      expect(onPause.mock.calls).toEqual([[false], [true], [false], [true], [false]]);
+    });
+
+    it("n'a aucun effet une fois la partie finie", () => {
+      const players = makePlayers();
+      players[1].alive = false;
+      const controller = new GameController(map, players);
+      controller.step();
+      expect(controller.getState().status).toBe('won');
+
+      controller.pause();
+      expect(controller.isPaused()).toBe(false);
+    });
+
+    it('une reprise ne lance pas une boucle qui ne tournait pas encore', () => {
+      const controller = new GameController(map, makePlayers());
+      controller.pause();
+      controller.resume();
+      expect(controller.isRunning()).toBe(false);
+
+      controller.pause();
+      controller.start(); // la scène est prête pendant la pause : on attend la reprise
+      expect(controller.isRunning()).toBe(false);
+      controller.resume();
+      expect(controller.isRunning()).toBe(true);
+    });
+
+    it('destroy() libère aussi les abonnés à la pause', () => {
+      const controller = new GameController(map, makePlayers());
+      const onPause = vi.fn();
+      controller.subscribePause(onPause);
+      controller.destroy();
+      controller.pause();
+      expect(onPause).toHaveBeenCalledTimes(1);
+    });
   });
 });

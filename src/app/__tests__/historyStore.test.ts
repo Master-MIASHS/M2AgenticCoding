@@ -96,4 +96,41 @@ describe('historyStore', () => {
 
     expect(summary).toEqual({ games: 5, winsByPlayer: { p1: 2, p2: 1 }, defeats: 1, draws: 1 })
   })
+
+  describe('bilan de partie (champs optionnels)', () => {
+    const detailed = (): GameRecord =>
+      game({
+        playerCount: 1,
+        winnerId: null,
+        deathCause: 'trap',
+        enemiesKilled: 2,
+        cratesDestroyed: 7,
+        itemsPicked: 3,
+        seed: 1234,
+        enemyMode: 'adaptive',
+      })
+
+    it('enregistre et relit cause de la mort, statistiques, seed et mode des ennemis', async () => {
+      const { recordGame } = await freshModule()
+      recordGame(detailed())
+
+      expect((await freshModule()).history).toEqual([detailed()])
+    })
+
+    it('charge toujours un historique ancien, sans ces champs', async () => {
+      const old = { endedAt: '2026-11-17T18:00:00.000Z', levelId: 'training-ground', playerCount: 1, winnerId: 'p1', durationMs: 1000 }
+      localStorage.setItem(KEY, JSON.stringify([old]))
+
+      expect((await freshModule()).history).toEqual([old])
+    })
+
+    it('écarte une entrée dont un champ optionnel est mal formé', async () => {
+      localStorage.setItem(
+        KEY,
+        JSON.stringify([detailed(), game({ seed: 'abc' as unknown as number }), game({ deathCause: 'chute' as never })]),
+      )
+
+      expect((await freshModule()).history).toEqual([detailed()])
+    })
+  })
 })
