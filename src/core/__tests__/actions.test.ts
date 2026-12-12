@@ -3,6 +3,12 @@ import { createEmptyMap } from '../../generation/grid';
 import { TileType } from '../../../types/Map';
 import type { GameState } from '../../../types/GameState';
 import { applyEffect, type Character } from '../../characters/characterModel';
+import {
+  BOMB_DEFAULT_DAMAGE,
+  BOMB_DEFAULT_RANGE,
+  BOMB_FUSION_TICKS,
+  BOMB_MAX_PER_PLAYER,
+} from '../../objects/config';
 import { BOOST_EFFECTS } from '../../objects/items';
 import { movePlayer, placeBomb, resolveExplosion, tick } from '../actions';
 
@@ -361,5 +367,93 @@ describe('tick — timers de capacités des joueurs (wall-pass, discussion #6)',
     }
     expect(state.players[0].abilityTimers).toEqual({ canPassDestructible: 1 });
     expect(state.players[0].abilities?.canPassDestructible).toBe(true);
+  });
+});
+
+describe('placeBomb : stats de bombe du joueur', () => {
+  it('prend les valeurs de objects/config quand le joueur n’a pas de stats', () => {
+    const state = placeBomb(createState(), 'player-1');
+
+    expect(state.bombs).toHaveLength(1);
+    expect(state.bombs[0].range).toBe(BOMB_DEFAULT_RANGE);
+    expect(state.bombs[0].timer).toBe(BOMB_FUSION_TICKS);
+    expect(state.bombs[0].damage).toBe(BOMB_DEFAULT_DAMAGE);
+    expect(state.bombs[0].ownerId).toBe('player-1');
+  });
+
+  it('refuse de poser sur une case qui contient déjà une bombe (#202)', () => {
+    const withBomb = placeBomb(createState(), 'player-1');
+
+    expect(placeBomb(withBomb, 'player-1')).toBe(withBomb);
+  });
+
+  it('une bombe déjà posée garde sa portée quand le joueur gagne un boost ensuite', () => {
+    const placed = placeBomb(createState(), 'player-1');
+    placed.players[0] = { ...placed.players[0], bombRange: BOMB_DEFAULT_RANGE + 1 };
+
+    expect(placed.bombs[0].range).toBe(BOMB_DEFAULT_RANGE);
+  });
+
+  it('deux joueurs posent indépendamment, chacun limité par sa propre capacité (#202)', () => {
+    const state = createState();
+    state.map = createEmptyMap(5, 5);
+    state.players.push({
+      id: 'player-2',
+      position: { x: 3, y: 3 },
+      direction: 'up',
+      speed: 1,
+      alive: true,
+      bombCapacity: 2,
+    });
+
+    // Chacun pose sa première bombe, quelle que soit celle de l'autre.
+    const both = placeBomb(placeBomb(state, 'player-1'), 'player-2');
+    expect(both.bombs.map((b) => b.ownerId)).toEqual(['player-1', 'player-2']);
+
+    // player-1 (capacité 1) est au plafond, même si player-2 ne l'est pas.
+    const p1Moved = movePlayer(both, 'player-1', 'left');
+    expect(placeBomb(p1Moved, 'player-1')).toBe(p1Moved);
+
+    // player-2 (capacité 2) en pose une deuxième, pas une troisième.
+    const p2Second = placeBomb(movePlayer(p1Moved, 'player-2', 'right'), 'player-2');
+    expect(p2Second.bombs.filter((b) => b.ownerId === 'player-2')).toHaveLength(2);
+    const p2Moved = movePlayer(p2Second, 'player-2', 'up');
+    expect(placeBomb(p2Moved, 'player-2')).toBe(p2Moved);
+    expect(p2Moved.bombs).toHaveLength(3);
+  });
+
+  it('utilise la portée du joueur (boost range_up)', () => {
+    const state = createState();
+    state.players[0].bombRange = BOMB_DEFAULT_RANGE + 2;
+
+    expect(placeBomb(state, 'player-1').bombs[0].range).toBe(BOMB_DEFAULT_RANGE + 2);
+  });
+
+  it('refuse une bombe de plus que BOMB_MAX_PER_PLAYER sans stat de capacité', () => {
+    const first = placeBomb(createState(), 'player-1');
+    const moved = movePlayer(first, 'player-1', 'right');
+
+    expect(BOMB_MAX_PER_PLAYER).toBe(1); // le test suppose la valeur actuelle
+    expect(placeBomb(moved, 'player-1')).toBe(moved);
+  });
+
+  it('autorise une bombe de plus par boost bomb_up', () => {
+    const state = createState();
+    state.players[0].bombCapacity = 2;
+
+    const first = placeBomb(state, 'player-1');
+    const moved = movePlayer(first, 'player-1', 'right');
+    const second = placeBomb(moved, 'player-1');
+    const third = placeBomb(movePlayer(second, 'player-1', 'up'), 'player-1');
+
+    expect(second.bombs).toHaveLength(2);
+    expect(third.bombs).toHaveLength(2);
+  });
+
+  it('ne compte que les bombes du joueur dans sa limite', () => {
+    const state = createState();
+    state.bombs = [{ id: 'other', ownerId: 'player-2', position: { x: 0, y: 0 }, range: 1, timer: 3 }];
+
+    expect(placeBomb(state, 'player-1').bombs).toHaveLength(2);
   });
 });
