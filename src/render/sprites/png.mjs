@@ -1,8 +1,8 @@
 /**
- * Encodeur PNG minimal pour le générateur de sprites : images RGBA 8 bits,
- * sans entrelacement. Aucune dépendance, seulement le zlib natif de Node.
+ * Encodeur et décodeur PNG minimaux pour le générateur de sprites : images RGBA
+ * 8 bits, sans entrelacement. Aucune dépendance, seulement le zlib natif de Node.
  */
-import { deflateSync } from 'node:zlib'
+import { deflateSync, inflateSync } from 'node:zlib'
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
@@ -58,4 +58,66 @@ export function encodePng(image) {
     chunk('IDAT', deflateSync(scanlines, { level: 9 })),
     chunk('IEND', Buffer.alloc(0)),
   ])
+}
+
+function paeth(left, up, upLeft) {
+  const estimate = left + up - upLeft
+  const toLeft = Math.abs(estimate - left)
+  const toUp = Math.abs(estimate - up)
+  const toUpLeft = Math.abs(estimate - upLeft)
+  if (toLeft <= toUp && toLeft <= toUpLeft) return left
+  return toUp <= toUpLeft ? up : upLeft
+}
+
+/**
+ * Décode un PNG RGBA 8 bits sans entrelacement (le format d'encodePng et de
+ * `player-character.png`) en image au format de createImage(). Sert à dériver une
+ * planche d'une autre, comme la seconde apparence du joueur.
+ */
+export function decodePng(bytes) {
+  if (!PNG_SIGNATURE.equals(bytes.subarray(0, 8))) {
+    throw new Error('decodePng : signature PNG absente')
+  }
+
+  let width = 0
+  let height = 0
+  const idat = []
+  for (let offset = 8; offset < bytes.length; ) {
+    const length = bytes.readUInt32BE(offset)
+    const type = bytes.toString('ascii', offset + 4, offset + 8)
+    const data = bytes.subarray(offset + 8, offset + 8 + length)
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0)
+      height = data.readUInt32BE(4)
+      if (data[8] !== 8 || data[9] !== 6 || data[12] !== 0) {
+        throw new Error('decodePng : seul le RGBA 8 bits sans entrelacement est pris en charge')
+      }
+    } else if (type === 'IDAT') {
+      idat.push(data)
+    }
+    offset += length + 12
+  }
+
+  const scanlines = inflateSync(Buffer.concat(idat))
+  const rowLength = width * 4
+  const image = createImage(width, height)
+  const { pixels } = image
+  for (let y = 0; y < height; y += 1) {
+    const filter = scanlines[y * (rowLength + 1)]
+    const source = y * (rowLength + 1) + 1
+    const target = y * rowLength
+    for (let x = 0; x < rowLength; x += 1) {
+      const left = x >= 4 ? pixels[target + x - 4] : 0
+      const up = y > 0 ? pixels[target + x - rowLength] : 0
+      const upLeft = x >= 4 && y > 0 ? pixels[target + x - rowLength - 4] : 0
+      let predictor = 0
+      if (filter === 1) predictor = left
+      else if (filter === 2) predictor = up
+      else if (filter === 3) predictor = (left + up) >> 1
+      else if (filter === 4) predictor = paeth(left, up, upLeft)
+      else if (filter !== 0) throw new Error(`decodePng : filtre ${String(filter)} inconnu`)
+      pixels[target + x] = (scanlines[source + x] + predictor) & 0xff
+    }
+  }
+  return image
 }

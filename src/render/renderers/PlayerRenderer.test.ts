@@ -3,7 +3,18 @@ import { describe, expect, it, vi } from 'vitest'
 import type { GameState } from '../../../types/GameState'
 import { TileType } from '../../../types/Map'
 import type { Player } from '../../../types/Player'
-import { DEFAULT_PLAYER_TINTS, NO_TINT, PLAYER_TEXTURE_KEY, PlayerRenderer } from './PlayerRenderer'
+import { BLINK_LOW_ALPHA } from './animationMath'
+import {
+  DEFAULT_PLAYER_TINTS,
+  NO_TINT,
+  PLAYER_ALT_ASSET_PATH,
+  PLAYER_ALT_TEXTURE_KEY,
+  PLAYER_ASSET_PATH,
+  PLAYER_IN_WALL_ALPHA,
+  PLAYER_TEXTURE_KEY,
+  PlayerRenderer,
+  preloadPlayerTextures,
+} from './PlayerRenderer'
 
 interface SpriteMock {
   alpha: number
@@ -59,7 +70,10 @@ function createSpriteMock(): SpriteMock {
     sprite.anims.isPlaying = false
     return sprite
   })
-  sprite.setAlpha.mockReturnValue(sprite)
+  sprite.setAlpha.mockImplementation((alpha: number) => {
+    sprite.alpha = alpha
+    return sprite
+  })
   sprite.setAngle.mockReturnValue(sprite)
   sprite.setDepth.mockReturnValue(sprite)
   sprite.setDisplaySize.mockReturnValue(sprite)
@@ -530,5 +544,161 @@ describe('PlayerRenderer tints', () => {
     expect(sprites[0].setTint).toHaveBeenCalledOnce()
     expect(sprites[0].setTint).toHaveBeenCalledWith(0x88ccff)
     expect(sprites[1].setTint).not.toHaveBeenCalled()
+  })
+})
+
+describe('PlayerRenderer looks', () => {
+  /** Arguments de `scene.add.sprite` : x, y, texture, frame. */
+  function spriteArgs(sceneMock: ReturnType<typeof createSceneMock>['sceneMock'], index: number): unknown[] {
+    return (sceneMock.add.sprite.mock.calls as unknown[][])[index]
+  }
+
+  function textureOf(sceneMock: ReturnType<typeof createSceneMock>['sceneMock'], index: number): unknown {
+    return spriteArgs(sceneMock, index)[2]
+  }
+
+  it('draws every player with the classic sheet by default', () => {
+    const { scene, sceneMock } = createSceneMock()
+    const renderer = new PlayerRenderer(scene)
+
+    renderer.render(state(player({ id: 'p1' }), player({ id: 'p2', position: { x: 3, y: 3 } })))
+
+    expect(textureOf(sceneMock, 0)).toBe(PLAYER_TEXTURE_KEY)
+    expect(textureOf(sceneMock, 1)).toBe(PLAYER_TEXTURE_KEY)
+    // Sans apparence alternative, sa planche n'est ni découpée ni animée.
+    const animationKeys = sceneMock.anims.create.mock.calls.map(([animation]) => (animation as { key: string }).key)
+    expect(animationKeys.some((key) => key.startsWith(PLAYER_ALT_TEXTURE_KEY))).toBe(false)
+  })
+
+  it('picks the texture of each player from playerLooks, classic when missing', () => {
+    const { scene, sceneMock, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { playerLooks: { p2: 'alt', p3: 'classic' } })
+
+    renderer.render(
+      state(
+        player({ id: 'p1' }),
+        player({ id: 'p2', position: { x: 3, y: 3 } }),
+        player({ id: 'p3', position: { x: 0, y: 0 } }),
+      ),
+    )
+
+    expect([0, 1, 2].map((index) => textureOf(sceneMock, index))).toEqual([
+      PLAYER_TEXTURE_KEY,
+      PLAYER_ALT_TEXTURE_KEY,
+      PLAYER_TEXTURE_KEY,
+    ])
+    expect(spriteArgs(sceneMock, 1)[3]).toBe(`${PLAYER_ALT_TEXTURE_KEY}-down-0`)
+
+    // Le joueur alternatif marche avec les animations de sa propre planche.
+    renderer.render(
+      state(
+        player({ id: 'p1' }),
+        player({ id: 'p2', position: { x: 3, y: 2 }, direction: 'up' }),
+        player({ id: 'p3', position: { x: 0, y: 0 } }),
+      ),
+    )
+    expect(sprites[1].play).toHaveBeenCalledWith(`${PLAYER_ALT_TEXTURE_KEY}-walk-up-8`)
+    expect(sceneMock.anims.create).toHaveBeenCalledWith(
+      expect.objectContaining({ key: `${PLAYER_ALT_TEXTURE_KEY}-walk-up-8` }),
+    )
+  })
+
+  it('preloads both sheets once', () => {
+    const load = { image: vi.fn() }
+    const loaded = new Set<string>([PLAYER_TEXTURE_KEY])
+    const scene = { load, textures: { exists: (key: string) => loaded.has(key) } } as unknown as Phaser.Scene
+
+    preloadPlayerTextures(scene)
+
+    expect(load.image).toHaveBeenCalledExactlyOnceWith(PLAYER_ALT_TEXTURE_KEY, PLAYER_ALT_ASSET_PATH)
+    expect(PLAYER_ASSET_PATH).not.toBe(PLAYER_ALT_ASSET_PATH)
+  })
+})
+
+/** Joueur avec le champ `invincibleMs` attendu du Core (pas encore dans types/Player.ts). */
+function invinciblePlayer(invincibleMs: number, overrides: Partial<Player> = {}): Player {
+  return { ...player(overrides), invincibleMs } as Player
+}
+
+function stateWithCrateAt(x: number, y: number, ...players: Player[]): GameState {
+  const gameState = state(...players)
+  gameState.map.tiles[y][x] = TileType.WALL_DESTRUCTIBLE
+  return gameState
+}
+
+describe('PlayerRenderer invincibility and wall-pass', () => {
+  it('blinks while invincibleMs > 0, then is opaque again at 0', () => {
+    const { scene, sceneMock, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { dust: false })
+
+    const alphas = new Set<number>()
+    for (let now = 0; now < 500; now += 20) {
+      sceneMock.time.now = now
+      renderer.render(state(invinciblePlayer(1500)))
+      alphas.add(sprites[0].alpha)
+    }
+    expect([...alphas].sort()).toEqual([BLINK_LOW_ALPHA, 1].sort())
+
+    sceneMock.time.now = 0 // phase où le clignotement serait au plus faible
+    renderer.render(state(invinciblePlayer(0)))
+    expect(sprites[0].alpha).toBe(1)
+
+    renderer.render(state(player()))
+    expect(sprites[0].alpha).toBe(1)
+  })
+
+  it('is half transparent on a crate it can walk through, and opaque once out', () => {
+    const { scene, sceneMock, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { dust: false })
+    const wallPass = { abilities: { canPassDestructible: true } }
+
+    renderer.render(stateWithCrateAt(1, 2, player(wallPass)))
+    expect(PLAYER_IN_WALL_ALPHA).toBe(0.5)
+    expect(sprites[0].alpha).toBe(PLAYER_IN_WALL_ALPHA)
+
+    sceneMock.time.now = 1000
+    renderer.render(stateWithCrateAt(1, 2, player({ ...wallPass, position: { x: 2, y: 2 } })))
+    expect(sprites[0].alpha).toBe(1)
+  })
+
+  it('stays opaque on a crate without the wall-pass ability', () => {
+    const { scene, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { dust: false })
+
+    renderer.render(stateWithCrateAt(1, 2, player()))
+    renderer.render(stateWithCrateAt(1, 2, player({ abilities: { canPassDestructible: false } })))
+
+    expect(sprites[0].alpha).toBe(1)
+  })
+
+  it('blinks around the half transparency when invincible inside a crate', () => {
+    const { scene, sceneMock, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { dust: false })
+    const inCrate = invinciblePlayer(1000, { abilities: { canPassDestructible: true } })
+
+    const alphas = new Set<number>()
+    for (let now = 0; now < 500; now += 20) {
+      sceneMock.time.now = now
+      renderer.render(stateWithCrateAt(1, 2, inCrate))
+      alphas.add(sprites[0].alpha)
+    }
+
+    expect([...alphas].sort()).toEqual(
+      [PLAYER_IN_WALL_ALPHA, PLAYER_IN_WALL_ALPHA * BLINK_LOW_ALPHA].sort(),
+    )
+  })
+
+  it('leaves the death tween alone, even for an invincible player on a crate', () => {
+    const { scene, sceneMock, sprites } = createSceneMock()
+    const renderer = new PlayerRenderer(scene, { dust: false })
+    const dead = invinciblePlayer(1000, { alive: false, abilities: { canPassDestructible: true } })
+
+    renderer.render(stateWithCrateAt(1, 2, dead))
+    sceneMock.time.now = 60
+    renderer.render(stateWithCrateAt(1, 2, dead))
+
+    expect(sceneMock.tweens.add).toHaveBeenCalledTimes(1)
+    expect(sceneMock.tweens.add).toHaveBeenCalledWith(expect.objectContaining({ alpha: 0 }))
+    expect(sprites[0].setAlpha).not.toHaveBeenCalled()
   })
 })

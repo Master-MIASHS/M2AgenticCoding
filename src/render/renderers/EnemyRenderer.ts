@@ -1,13 +1,15 @@
 import type Phaser from 'phaser'
 import type { Bomb } from '../../../types/Bomb'
-import type { BotEntity } from '../../../types/BotStrategy'
+import type { BotEntity, BotStats } from '../../../types/BotStrategy'
 import { TileType, type GameMap } from '../../../types/Map'
 import type { Player } from '../../../types/Player'
 import type { Position } from '../../../types/Position'
+import { baseTypeOf, isAdaptiveKey, isRlKey } from '../../bots/rl/definitions'
 import { assetPath } from '../assetPath'
-import { clamp01, interpolate } from './animationMath'
+import { blinkAlpha, clamp01, interpolate } from './animationMath'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
 import { usePixelArtFiltering } from './pixelArt'
+import { sceneNow, type RenderNow } from './renderClock'
 
 export const ENEMY_TEXTURE_KEY = 'enemies'
 export const ENEMY_ASSET_PATH = assetPath('enemies.png')
@@ -16,8 +18,9 @@ export const ENEMY_FRAME_SIZE = 32
 /**
  * Disposition de public/assets/enemies.png (voir src/render/sprites/enemies.mjs) :
  * une ligne par allure d'ennemi, tournée vers la droite ; colonnes 0-1 pour
- * l'attente, 2-5 pour le déplacement, 6-7 pour l'action propre au type ; dernière
- * ligne pour le nuage de disparition.
+ * l'attente, 2-5 pour le déplacement, 6-7 pour l'action propre au type ; ligne 7
+ * pour le nuage de disparition ; puis la variante adaptative (lignes 8 à 13) et la
+ * variante RL (lignes 14 à 19) des six types, dans l'ordre de ENEMY_VARIANT_TYPES.
  */
 const SHEET_COLUMNS = 8
 export const ENEMY_ROWS = {
@@ -30,6 +33,18 @@ export const ENEMY_ROWS = {
   unknown: 6,
 } as const
 const POOF_ROW = 7
+
+/** Variantes d'un ennemi, valeurs de `BotEntity.variant`. */
+export type EnemyVariant = NonNullable<BotEntity['variant']>
+
+/** Types qui ont des variantes, dans l'ordre de leurs lignes (ENEMY_VARIANT_TYPES d'enemyRows.mjs). */
+const VARIANT_TYPES = ['slime', 'ghost', 'tracker', 'bomber', 'sprinter', 'gardien'] as const
+
+/** Première ligne de chaque variante, juste après le nuage (ENEMY_VARIANTS d'enemyRows.mjs). */
+const VARIANT_FIRST_ROWS: Readonly<Record<EnemyVariant, number>> = {
+  adaptative: POOF_ROW + 1,
+  rl: POOF_ROW + 1 + VARIANT_TYPES.length,
+}
 const IDLE_COLUMNS = [0, 1]
 const MOVE_COLUMNS = [2, 3, 4, 5]
 const ACTION_COLUMNS = [6, 7]
@@ -59,6 +74,9 @@ const MAX_SLIDE_CELLS = 3
  */
 const TRACKER_ALERT_RANGE = 4
 
+/** Durée du clignotement d'un ennemi qui vient de perdre un point de vie, en ms. */
+export const ENEMY_HIT_BLINK_MS = 600
+
 /** Opacité du Ghost quand il traverse un mur destructible. */
 const PHASING_ALPHA = 0.6
 
@@ -66,7 +84,13 @@ const PHASING_ALPHA = 0.6
 const DEFAULT_DEPTH = 5.5
 
 /** Champs de types/BotStrategy.ts (`BotEntity`) lus par le rendu, en lecture seule. */
-export type RenderableEnemy = Readonly<Pick<BotEntity, 'id' | 'type' | 'position' | 'alive'>>
+export type RenderableEnemy = Readonly<
+  Pick<BotEntity, 'id' | 'type' | 'position' | 'alive'> &
+    Partial<Pick<BotEntity, 'variant'>> & {
+      /** Seuls les points de vie sont lus, pour faire clignoter un ennemi touché. */
+      stats?: Readonly<Pick<BotStats, 'hp'>>
+    }
+>
 
 /**
  * Partie de l'état lue par l'EnemyRenderer. Tous les champs sont optionnels :
@@ -82,6 +106,11 @@ export type EnemyRenderState = object & {
 }
 
 export interface EnemyRendererOptions {
+  /**
+   * Temps de rendu, en ms. Par défaut `scene.time.now` ; GameScene y branche une
+   * horloge qui exclut la pause (voir renderClock.ts).
+   */
+  readonly now?: RenderNow
   readonly textureKey?: string
   readonly tileSize?: number
   readonly depth?: number
@@ -105,6 +134,12 @@ interface Point {
 interface RenderedEnemy {
   readonly sprite: Phaser.GameObjects.Sprite
   readonly look: EnemyLook
+  /** Ligne de la planche : celle du type, ou de sa variante adaptative ou RL. */
+  readonly row: number
+  /** Points de vie lus au dernier état, pour repérer un coup reçu. */
+  lastHp?: number
+  /** Moment où l'ennemi a perdu un point de vie. */
+  hitAt?: number
   /** Décalage propre à chaque ennemi, pour qu'ils ne respirent pas tous ensemble. */
   readonly phaseOffsetMs: number
   cell: Position
@@ -124,11 +159,34 @@ interface RenderedEnemy {
   gone: boolean
 }
 
-/** Allure à afficher pour un type d'ennemi ; un type inconnu prend l'allure générique. */
+/**
+ * Allure à afficher pour un type d'ennemi, d'après son type de base : `adaptive-ghost`
+ * et `rl-ghost` ont l'allure du ghost. Un type inconnu prend l'allure générique.
+ */
 export function enemyLook(type: string): EnemyLook {
-  return type !== 'unknown' && Object.prototype.hasOwnProperty.call(ENEMY_ROWS, type)
-    ? (type as EnemyLook)
+  const base = baseTypeOf(type)
+  return base !== 'unknown' && Object.prototype.hasOwnProperty.call(ENEMY_ROWS, base)
+    ? (base as EnemyLook)
     : 'unknown'
+}
+
+/**
+ * Variante d'un ennemi : son champ `variant`, ou à défaut le préfixe de sa clé
+ * (`adaptive-*`, `rl-*`) ; undefined pour un ennemi de base.
+ */
+export function enemyVariant(
+  enemy: Pick<RenderableEnemy, 'type' | 'variant'>,
+): EnemyVariant | undefined {
+  if (enemy.variant) return enemy.variant
+  if (isRlKey(enemy.type)) return 'rl'
+  if (isAdaptiveKey(enemy.type)) return 'adaptative'
+  return undefined
+}
+
+/** Ligne de la planche pour une allure et une variante ; le type inconnu n'a pas de variante. */
+export function enemyRow(look: EnemyLook, variant?: EnemyVariant): number {
+  const index = (VARIANT_TYPES as readonly string[]).indexOf(look)
+  return variant === undefined || index < 0 ? ENEMY_ROWS[look] : VARIANT_FIRST_ROWS[variant] + index
 }
 
 /** À appeler dans le preload() de la scène, avant de créer l'EnemyRenderer. */
@@ -165,6 +223,7 @@ export function preloadEnemyTexture(scene: Phaser.Scene, textureKey = ENEMY_TEXT
  *   à l'arrêt : this.enemyRenderer.destroy()
  */
 export class EnemyRenderer {
+  private readonly now: RenderNow
   private readonly enemies = new Map<string, RenderedEnemy>()
   private readonly knownBombIds = new Set<string>()
   private readonly textureKey: string
@@ -179,6 +238,7 @@ export class EnemyRenderer {
     private readonly scene: Phaser.Scene,
     options: EnemyRendererOptions = {},
   ) {
+    this.now = options.now ?? sceneNow(scene)
     this.textureKey = options.textureKey ?? ENEMY_TEXTURE_KEY
     this.tileSize = options.tileSize ?? DEFAULT_TILE_SIZE
     this.depth = options.depth ?? DEFAULT_DEPTH
@@ -191,12 +251,19 @@ export class EnemyRenderer {
   }
 
   render(state: EnemyRenderState): void {
-    const now = this.scene.time.now
+    const now = this.now()
     const visibleEnemyIds = new Set<string>()
 
     for (const enemy of state.enemies ?? []) {
       visibleEnemyIds.add(enemy.id)
       const renderedEnemy = this.enemies.get(enemy.id) ?? this.createEnemy(enemy, now)
+      const hp = enemy.stats?.hp
+      if (hp !== undefined) {
+        if (renderedEnemy.lastHp !== undefined && hp < renderedEnemy.lastHp) {
+          renderedEnemy.hitAt = now
+        }
+        renderedEnemy.lastHp = hp
+      }
       if (!enemy.alive) {
         renderedEnemy.vanishingSince ??= now
       } else if (!samePosition(renderedEnemy.cell, enemy.position)) {
@@ -235,12 +302,13 @@ export class EnemyRenderer {
 
   private createEnemy(enemy: RenderableEnemy, now: number): RenderedEnemy {
     const look = enemyLook(enemy.type)
+    const row = enemyRow(look, enemyVariant(enemy))
     const center = this.cellCenter(enemy.position)
     const sprite = this.scene.add.sprite(
       center.x,
       center.y,
       this.textureKey,
-      ENEMY_ROWS[look] * SHEET_COLUMNS + IDLE_COLUMNS[0],
+      row * SHEET_COLUMNS + IDLE_COLUMNS[0],
     )
 
     sprite.setDepth(this.depth)
@@ -249,6 +317,8 @@ export class EnemyRenderer {
     const renderedEnemy: RenderedEnemy = {
       sprite,
       look,
+      row,
+      lastHp: enemy.stats?.hp,
       phaseOffsetMs: ((enemy.position.x * 5 + enemy.position.y * 3) % 7) * (IDLE_FRAME_MS / 7),
       cell: { ...enemy.position },
       from: center,
@@ -338,9 +408,14 @@ export class EnemyRenderer {
       y: Math.round(position.y / this.tileSize - 0.5),
     }
     const phasing = renderedEnemy.look === 'ghost' && this.isInDestructibleWall(state, shownCell)
-    sprite.setAlpha(phasing ? PHASING_ALPHA : 1)
+    // Clignote un instant après avoir perdu un point de vie.
+    const elapsedSinceHit =
+      renderedEnemy.hitAt === undefined ? Infinity : now - renderedEnemy.hitAt
+    const blink =
+      elapsedSinceHit >= 0 && elapsedSinceHit < ENEMY_HIT_BLINK_MS ? blinkAlpha(elapsedSinceHit) : 1
+    sprite.setAlpha((phasing ? PHASING_ALPHA : 1) * blink)
     sprite.setFrame(
-      ENEMY_ROWS[renderedEnemy.look] * SHEET_COLUMNS +
+      renderedEnemy.row * SHEET_COLUMNS +
         this.column(renderedEnemy, state, now, progress, phasing),
     )
     return false

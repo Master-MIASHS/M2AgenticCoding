@@ -6,9 +6,11 @@ import {
   MAP_TILE_FRAME_SIZE,
   MAP_TILES_ASSET_PATH,
   MAP_TILES_TEXTURE_KEY,
+  SPAWN_GLOW_FRAME_MS,
   WALL_SIDE,
   mapTileFrame,
   preloadMapTiles,
+  spawnGlowFrame,
 } from './mapTiles'
 
 /** Planche de 9 colonnes × 8 lignes (voir src/render/sprites/tiles.mjs). */
@@ -41,7 +43,32 @@ describe('preloadMapTiles', () => {
   })
 })
 
+describe('spawnGlowFrame', () => {
+  it('alternates the two glow frames twice a second, as a pure function of scene time', () => {
+    expect(SPAWN_GLOW_FRAME_MS).toBe(500)
+    const frames = [0, 499, 500, 999, 1000, 1500].map(spawnGlowFrame)
+    const [first, second] = MAP_TILE_FRAMES.spawn
+    expect(frames).toEqual([first, first, second, second, first, second])
+    expect(spawnGlowFrame(1234)).toBe(spawnGlowFrame(1234))
+  })
+
+  it('stays on the first frame for negative or non-finite times', () => {
+    expect(spawnGlowFrame(-10)).toBe(MAP_TILE_FRAMES.spawn[0])
+    expect(spawnGlowFrame(Number.NaN)).toBe(MAP_TILE_FRAMES.spawn[0])
+  })
+})
+
 describe('mapTileFrame', () => {
+  it('makes a spawn point glow with the scene time, leaving other tiles unchanged', () => {
+    const tiles = map([[SPAWN, FLOOR, WALL, WALL_DESTRUCTIBLE]])
+
+    expect(mapTileFrame(tiles, { x: 0, y: 0 }, 0)).toBe(MAP_TILE_FRAMES.spawn[0])
+    expect(mapTileFrame(tiles, { x: 0, y: 0 }, SPAWN_GLOW_FRAME_MS)).toBe(MAP_TILE_FRAMES.spawn[1])
+    for (const x of [1, 2, 3]) {
+      expect(mapTileFrame(tiles, { x, y: 0 }, SPAWN_GLOW_FRAME_MS)).toBe(mapTileFrame(tiles, { x, y: 0 }))
+    }
+  })
+
   it('draws each kind of tile with its own frames', () => {
     const tiles = map([[WALL, WALL_DESTRUCTIBLE, SPAWN, FLOOR]])
 

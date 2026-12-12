@@ -209,29 +209,62 @@ function playerDeath() {
 }
 
 const MUSIC_PEAK = 0.5
-const MUSIC_BPM = 150
-/** Durée d'une double croche : 0,1 s à 150 BPM, soit 2205 échantillons tout ronds. */
+const MUSIC_BPM = 100
+/** Durée d'une double croche : 0,15 s à 100 BPM. */
 const STEP = 60 / MUSIC_BPM / 4
 const STEPS_PER_BAR = 16
 
-/** Accords des 12 mesures (do majeur) ; la boucle finit sur sol pour retomber sur do. */
-const MUSIC_CHORDS = ['C', 'G', 'Am', 'F', 'C', 'G', 'F', 'G', 'Am', 'F', 'C', 'G']
-const BASS_ROOTS = { C: 48, G: 43, Am: 45, F: 41 }
+/**
+ * Accords des 16 mesures (do majeur), en quatre phrases de 4 mesures : A, A', B (plus grave,
+ * sur fa), puis un retour qui finit sur sol pour retomber sur do à la jonction de la boucle.
+ */
+const MUSIC_CHORDS = [
+  'C', 'Am', 'F', 'G',
+  'C', 'Am', 'Dm', 'G',
+  'F', 'G', 'Em', 'Am',
+  'F', 'G', 'C', 'G',
+]
+const BASS_ROOTS = { C: 48, G: 43, Am: 45, F: 41, Dm: 50, Em: 52 }
+/** Nappe : accord tenu sur toute la mesure, très bas, pour adoucir l'ensemble. */
+const PAD_CHORDS = {
+  C: [60, 64, 67],
+  G: [55, 59, 62],
+  Am: [57, 60, 64],
+  F: [57, 60, 65],
+  Dm: [57, 62, 65],
+  Em: [55, 59, 64],
+}
 
 /** Mélodie : [note MIDI ou null pour un silence, durée en doubles croches], 16 par mesure. */
 const MELODY = [
-  [76, 2], [79, 2], [84, 4], [79, 2], [76, 2], [79, 4],
-  [74, 2], [79, 2], [83, 4], [81, 2], [79, 2], [74, 4],
-  [72, 2], [76, 2], [81, 4], [79, 2], [76, 2], [72, 2], [76, 2],
-  [77, 4], [81, 2], [79, 2], [77, 2], [76, 2], [74, 4],
-  [76, 2], [79, 2], [84, 4], [86, 2], [84, 2], [79, 4],
-  [83, 2], [81, 2], [79, 4], [74, 2], [79, 2], [83, 4],
-  [81, 2], [84, 2], [81, 2], [77, 2], [79, 2], [81, 2], [79, 4],
-  [74, 2], [76, 2], [77, 2], [79, 2], [83, 4], [null, 4],
-  [81, 4], [76, 2], [81, 2], [84, 4], [83, 2], [81, 2],
-  [81, 2], [79, 2], [77, 4], [72, 2], [77, 2], [81, 4],
-  [79, 2], [76, 2], [72, 4], [76, 2], [79, 2], [84, 4],
-  [83, 4], [81, 2], [79, 2], [74, 4], [null, 4],
+  [76, 4], [79, 4], [84, 6], [null, 2],
+  [81, 4], [79, 2], [76, 2], [72, 8],
+  [77, 4], [81, 4], [84, 4], [81, 4],
+  [79, 6], [77, 2], [74, 8],
+  [76, 4], [79, 4], [84, 4], [86, 4],
+  [84, 6], [81, 2], [76, 8],
+  [77, 4], [74, 4], [77, 4], [81, 4],
+  [79, 12], [null, 4],
+  [72, 4], [77, 4], [81, 8],
+  [79, 4], [74, 4], [71, 8],
+  [71, 4], [76, 4], [79, 8],
+  [81, 6], [79, 2], [76, 8],
+  [77, 4], [81, 2], [84, 2], [86, 8],
+  [83, 4], [79, 4], [74, 8],
+  [76, 2], [79, 2], [84, 4], [79, 4], [76, 4],
+  [74, 8], [null, 8],
+]
+
+/**
+ * Batterie de chaque phrase de 4 mesures, en doubles croches dans la mesure. Peu de caisse
+ * claire et de charleston, et une densité qui change d'une phrase à l'autre pour que la
+ * répétition de la boucle se remarque moins. `snareEvery` : une mesure sur N.
+ */
+const DRUM_SECTIONS = [
+  { kick: [0], snare: [], hat: [], snareEvery: 1 },
+  { kick: [0, 8], snare: [], hat: [6, 14], snareEvery: 1 },
+  { kick: [0, 8], snare: [12], hat: [2, 6, 10, 14], snareEvery: 2 },
+  { kick: [0, 8], snare: [12], hat: [6, 14], snareEvery: 2 },
 ]
 
 const midiToFrequency = (note) => 440 * 2 ** ((note - 69) / 12)
@@ -253,14 +286,13 @@ function triangle(phase, frequency, ceiling = 3000) {
 }
 
 /**
- * Ajoute une note à `samples`. Chaque note monte en 5 ms et s'éteint en 15 ms avant la fin
- * de sa durée : aucune ne déborde sur la suivante, ni sur la jonction de la boucle.
+ * Ajoute une note à `samples`. Chaque note monte en `attack` s (5 ms par défaut) et s'éteint
+ * en `release` s (15 ms) avant la fin de sa durée : aucune ne déborde sur la suivante, ni sur
+ * la jonction de la boucle.
  */
-function addNote(samples, { start, seconds, frequency, wave, gain, decay = 0 }) {
+function addNote(samples, { start, seconds, frequency, wave, gain, decay = 0, attack = 0.005, release = 0.015 }) {
   const offset = Math.round(start * SAMPLE_RATE)
   const length = Math.round(seconds * SAMPLE_RATE)
-  const attack = 0.005
-  const release = 0.015
   for (let i = 0; i < length; i += 1) {
     const t = i / SAMPLE_RATE
     const envelope = Math.min(1, t / attack, (seconds - t) / release) * Math.exp(-t * decay)
@@ -297,29 +329,64 @@ function musicTheme() {
   const bars = MUSIC_CHORDS.length
   const samples = new Float64Array(Math.round(bars * STEPS_PER_BAR * STEP * SAMPLE_RATE))
 
+  // Mélodie en carré très filtré (harmoniques sous 2 kHz) : timbre rond, proche de la flûte.
+  const mellow = (phase, frequency) => square(phase, frequency, 2000)
   let step = 0
   for (const [note, steps] of MELODY) {
     if (note !== null) {
       const frequency = midiToFrequency(note)
-      addNote(samples, { start: step * STEP, seconds: steps * STEP * 0.9, frequency, wave: square, gain: 0.3, decay: 1.5 })
+      addNote(samples, { start: step * STEP, seconds: steps * STEP * 0.9, frequency, wave: mellow, gain: 0.22, decay: 1.2, attack: 0.02, release: 0.06 })
     }
     step += steps
   }
   if (step !== bars * STEPS_PER_BAR) throw new Error(`mélodie de ${step} doubles croches au lieu de ${bars * STEPS_PER_BAR}`)
 
   const { kick, snare, hat } = drumKit()
+  const barSeconds = STEPS_PER_BAR * STEP
   MUSIC_CHORDS.forEach((chord, bar) => {
-    const barStart = bar * STEPS_PER_BAR * STEP
-    // Basse en croches, alternant fondamentale et octave.
-    for (let eighth = 0; eighth < 8; eighth += 1) {
-      const frequency = midiToFrequency(BASS_ROOTS[chord] + (eighth % 2) * 12)
-      addNote(samples, { start: barStart + eighth * 2 * STEP, seconds: 2 * STEP * 0.8, frequency, wave: triangle, gain: 0.45 })
+    const barStart = bar * barSeconds
+    const section = Math.floor(bar / 4)
+    for (const note of PAD_CHORDS[chord]) {
+      addNote(samples, { start: barStart, seconds: barSeconds * 0.97, frequency: midiToFrequency(note), wave: triangle, gain: 0.06, attack: 0.3, release: 0.3 })
     }
-    for (const beat of [0, 8]) addHit(samples, kick, barStart + beat * STEP, 0.5)
-    for (const beat of [4, 12]) addHit(samples, snare, barStart + beat * STEP, 0.35)
-    for (const beat of [2, 6, 10, 14]) addHit(samples, hat, barStart + beat * STEP, 0.12)
+    // Basse en blanches (fondamentale puis quinte) dans les deux premières phrases, en noires
+    // (fondamentale, quinte, octave, quinte) ensuite : la boucle avance sans changer de tempo.
+    const bassPattern = section < 2 ? [[0, 8, 0], [8, 8, 7]] : [[0, 4, 0], [4, 4, 7], [8, 4, 12], [12, 4, 7]]
+    for (const [at, steps, interval] of bassPattern) {
+      const frequency = midiToFrequency(BASS_ROOTS[chord] + interval)
+      addNote(samples, { start: barStart + at * STEP, seconds: steps * STEP * 0.85, frequency, wave: triangle, gain: 0.35, decay: 1.5, release: 0.04 })
+    }
+    const drums = DRUM_SECTIONS[section]
+    const lastBar = bar === bars - 1
+    // Dernière mesure : un seul coup de grosse caisse, pour une jonction de boucle calme.
+    for (const beat of lastBar ? [0] : drums.kick) addHit(samples, kick, barStart + beat * STEP, 0.35)
+    if (!lastBar && bar % drums.snareEvery === drums.snareEvery - 1) {
+      for (const beat of drums.snare) addHit(samples, snare, barStart + beat * STEP, 0.15)
+    }
+    if (!lastBar) for (const beat of drums.hat) addHit(samples, hat, barStart + beat * STEP, 0.05)
   })
   return samples
+}
+
+const PICKUP_SECONDS = 0.3
+const PICKUP_PEAK = 0.6
+/** Arpège montant de do majeur (do6, mi6, sol6, do7), une note toutes les 50 ms. */
+const PICKUP_NOTES = [84, 88, 91, 96]
+const PICKUP_SPACING = 0.05
+
+/** Ramassage d'objet : arpège montant court et clair, qui s'éteint vite. */
+function itemPickup() {
+  return synth(PICKUP_SECONDS, (t) => {
+    let sum = 0
+    PICKUP_NOTES.forEach((note, k) => {
+      const since = t - k * PICKUP_SPACING
+      if (since < 0) return
+      const phase = TAU * midiToFrequency(note) * since
+      const envelope = Math.min(1, since / 0.003) * Math.exp(-since * 16)
+      sum += envelope * (Math.sin(phase) + 0.25 * Math.sin(2 * phase))
+    })
+    return sum
+  })
 }
 
 /** Adoucit début et fin pour éviter les clics, puis ramène la crête à `peak`. */
@@ -358,6 +425,7 @@ const SOUNDS = [
   { file: 'sfx-bomb-placed.wav', synthesize: bombPlaced },
   { file: 'sfx-explosion.wav', synthesize: explosion, peak: EXPLOSION_PEAK },
   { file: 'sfx-player-death.wav', synthesize: playerDeath, peak: DEATH_PEAK },
+  { file: 'sfx-item-pickup.wav', synthesize: itemPickup, peak: PICKUP_PEAK },
   { file: 'music-theme.wav', synthesize: musicTheme, peak: MUSIC_PEAK },
 ]
 

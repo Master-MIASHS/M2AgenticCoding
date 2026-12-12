@@ -7,6 +7,7 @@ import { cellsHitByExplosion } from './explosionCells'
 import { layoutExplosion, type ExplosionSegmentKind } from './explosionLayout'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
 import { usePixelArtFiltering } from './pixelArt'
+import { sceneNow, type RenderNow } from './renderClock'
 
 export const EXPLOSION_TEXTURE_KEY = 'explosion'
 export const EXPLOSION_ASSET_PATH = assetPath('explosion.png')
@@ -53,6 +54,11 @@ export type ExplosionCellsResolver = (
 ) => readonly Position[]
 
 export interface ExplosionRendererOptions {
+  /**
+   * Temps de rendu, en ms. Par défaut `scene.time.now` ; GameScene y branche une
+   * horloge qui exclut la pause (voir renderClock.ts).
+   */
+  readonly now?: RenderNow
   readonly textureKey?: string
   readonly tileSize?: number
   readonly depth?: number
@@ -106,6 +112,7 @@ export function preloadExplosionTexture(
  *   à l'arrêt : this.explosionRenderer.destroy()
  */
 export class ExplosionRenderer {
+  private readonly now: RenderNow
   /** Explosions présentes dans l'état, par id. */
   private readonly explosions = new Map<string, RenderedExplosion>()
   /** Explosions sorties de l'état, en train de se dissiper. */
@@ -121,6 +128,7 @@ export class ExplosionRenderer {
     private readonly scene: Phaser.Scene,
     options: ExplosionRendererOptions = {},
   ) {
+    this.now = options.now ?? sceneNow(scene)
     this.textureKey = options.textureKey ?? EXPLOSION_TEXTURE_KEY
     this.tileSize = options.tileSize ?? DEFAULT_TILE_SIZE
     this.depth = options.depth ?? DEFAULT_DEPTH
@@ -132,7 +140,7 @@ export class ExplosionRenderer {
   }
 
   render(state: ExplosionRenderState): void {
-    const now = this.scene.time.now
+    const now = this.now()
     const visibleExplosionIds = new Set<string>()
 
     for (const explosion of state.explosions) {

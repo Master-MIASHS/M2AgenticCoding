@@ -1,10 +1,10 @@
 /**
- * Sprite sheet des bonus : frames de 32 × 32 px, 4 colonnes et 8 lignes.
+ * Sprite sheet des bonus : frames de 32 × 32 px, 4 colonnes et 9 lignes.
  *
- * - lignes 0 à 6 : un jeton par bonus (cœur, bombe +1, portée +1, vitesse,
- *   bouclier, kick, bonus inconnu) ; colonne 0 au repos, colonnes 1 à 3 avec un
- *   reflet qui traverse le jeton ;
- * - ligne 7 : éclat de disparition, en 4 étapes.
+ * - lignes 0 à 7 : un jeton par bonus (cœur, bombe +1, portée +1, vitesse,
+ *   bouclier, kick, wall-pass, bonus inconnu) ; colonne 0 au repos, colonnes 1 à 3
+ *   avec un reflet qui traverse le jeton ;
+ * - ligne 8 : éclat de disparition, en 4 étapes.
  *
  * Les icônes sont dessinées en texte, un caractère par pixel, pour rester faciles
  * à retoucher ; leur contour est ajouté automatiquement.
@@ -12,10 +12,13 @@
  * Disposition lue par src/render/renderers/ItemRenderer.ts : à garder synchronisée.
  */
 import { assembleSheet, drawOver, outline, paint, paintPattern, setPixel } from './draw.mjs'
+import { ITEM_ICON_ORDER } from './itemIcons.mjs'
 import {
   BOMB_BODY,
+  CRATE,
   FIRE,
   FUSE,
+  GHOST,
   HEART,
   ITEM_TOKEN,
   KICK_BOOT,
@@ -50,10 +53,14 @@ const BOMB_LEGEND = {
   S: BOMB_BODY.shine,
 }
 
-/** Icônes, de haut en bas dans la planche : motif et légende des couleurs. */
+/**
+ * Icônes, de haut en bas dans la planche : motif et légende des couleurs. `key`
+ * est le nom de l'icône ; leur ordre doit être celui de ITEM_ICON_ORDER.
+ */
 const ICONS = [
   {
     name: 'cœur',
+    key: 'heart',
     legend: { R: HEART.base, P: HEART.light, D: HEART.shadow, W: FIRE.white },
     rows: [
       '..RRR...RRR..',
@@ -71,6 +78,7 @@ const ICONS = [
   },
   {
     name: 'bombe +1',
+    key: 'bombCapacity',
     legend: { ...BOMB_LEGEND, W: FIRE.white, F: FUSE.light, M: METAL.base },
     rows: [
       '...........W..',
@@ -91,6 +99,7 @@ const ICONS = [
   },
   {
     name: 'portée +1',
+    key: 'bombRange',
     legend: { W: FIRE.white, Y: FIRE.yellow, O: FIRE.orange, r: FIRE.red },
     rows: [
       '......O.......',
@@ -111,6 +120,7 @@ const ICONS = [
   },
   {
     name: 'vitesse',
+    key: 'speed',
     legend: {
       B: SPEED_BOOT.base,
       b: SPEED_BOOT.shadow,
@@ -135,6 +145,7 @@ const ICONS = [
   },
   {
     name: 'bouclier',
+    key: 'shield',
     legend: { g: METAL.light, m: METAL.base, W: FIRE.white, b: SHIELD.base, L: SHIELD.light },
     rows: [
       '.gggggggggg.',
@@ -153,6 +164,7 @@ const ICONS = [
   },
   {
     name: 'kick',
+    key: 'kick',
     legend: {
       ...BOMB_LEGEND,
       B: KICK_BOOT.base,
@@ -175,7 +187,35 @@ const ICONS = [
     ],
   },
   {
+    // Une flèche traverse une caisse sans la casser : en traversée, elle devient
+    // pâle comme un fantôme, qui passe lui aussi à travers les caisses.
+    name: 'wall-pass',
+    key: 'wallPass',
+    legend: {
+      T: CRATE.top,
+      C: CRATE.front,
+      c: CRATE.frontDark,
+      b: CRATE.brace,
+      W: FIRE.white,
+      G: GHOST.light,
+      g: GHOST.shadow,
+    },
+    rows: [
+      '...TTTTTTTT...',
+      '...CCCCCCbc...',
+      'WW.CCCCCbCcW..',
+      '...CCCCbCCcWW.',
+      'WWWGGGGGGGGWWW',
+      'gggGGGGGGGGggW',
+      '...CCbCCCCcWW.',
+      'WW.CbCCCCCcW..',
+      '...bCCCCCCc...',
+      '...cccccccc...',
+    ],
+  },
+  {
     name: 'bonus inconnu',
+    key: 'unknown',
     legend: { Y: FIRE.yellow, O: FIRE.orange },
     rows: [
       '..YYYYYY..',
@@ -294,6 +334,10 @@ function drawVanish(step) {
 
 /** Dessine la sprite sheet complète des bonus. */
 export function drawItemSheet() {
+  const order = ICONS.map((icon) => icon.key)
+  if (order.join() !== ITEM_ICON_ORDER.join()) {
+    throw new Error(`Icônes dans l'ordre ${order.join(', ')} au lieu de ITEM_ICON_ORDER (itemIcons.mjs)`)
+  }
   const tokens = ICONS.map((icon) => {
     const iconLayer = drawIcon(icon)
     return [undefined, ...SHINE_DIAGONALS].map((diagonal) => drawToken(iconLayer, diagonal))

@@ -1,17 +1,23 @@
 /**
- * Sprite sheet des ennemis : frames de 32 × 32 px, 8 colonnes et 8 lignes.
+ * Sprite sheet des ennemis : frames de 32 × 32 px, 8 colonnes et 20 lignes.
  *
  * - lignes 0 à 6 : un type d'ennemi par ligne, dans l'ordre de ENEMY_ORDER, tourné
  *   vers la droite ; le renderer retourne le sprite quand l'ennemi va vers la gauche ;
  * - colonnes 0-1 : attente ; colonnes 2-5 : déplacement ; colonnes 6-7 : action
  *   propre au type (atterrissage du slime, passage dans un mur du ghost, alerte du
  *   tracker, lancer du bomber, sprint du sprinter, garde du gardien) ;
- * - ligne 7 : nuage de disparition, commun à tous les ennemis (colonnes 0 à 4).
+ * - ligne 7 : nuage de disparition, commun à tous les ennemis (colonnes 0 à 4) ;
+ * - lignes 8 à 13 : variante adaptative (`variant: 'adaptative'`) des six types de
+ *   ENEMY_VARIANT_TYPES, même silhouette, liseré violet et yeux lumineux ;
+ * - lignes 14 à 19 : variante RL (`variant: 'rl'`) des mêmes six types, teinte
+ *   bleu-vert, yeux-diodes, antenne clignotante et piste de circuit cyan.
  *
  * Disposition lue par src/render/renderers/EnemyRenderer.ts : à garder synchronisée.
  */
-import { assembleSheet, outline, paint, setPixel } from './draw.mjs'
+import { assembleSheet, isOpaque, outline, paint, setPixel } from './draw.mjs'
+import { ENEMY_ORDER, ENEMY_VARIANT_TYPES, ENEMY_VARIANTS } from './enemyRows.mjs'
 import {
+  ADAPTIVE_ENEMY,
   BOMB_BODY,
   BOMBER,
   FIRE,
@@ -21,6 +27,7 @@ import {
   METAL,
   OUTLINE,
   POOF,
+  RL_ENEMY,
   SHIELD,
   SLIME,
   SPARKLE,
@@ -38,8 +45,8 @@ const GROUND = 28
 /** Lumière venant d'en haut à gauche, comme pour la bombe. */
 const LIGHT = normalize({ x: -0.55, y: -0.65, z: 0.52 })
 
-/** Ordre des lignes de la planche : à garder synchronisé avec ENEMY_ROWS du renderer. */
-export const ENEMY_ORDER = ['slime', 'ghost', 'tracker', 'bomber', 'sprinter', 'gardien', 'unknown']
+/** Ordre des lignes de la planche, dans enemyRows.mjs (lu aussi par les tests du renderer). */
+export { ENEMY_ORDER, ENEMY_VARIANT_TYPES, ENEMY_VARIANTS }
 
 /** Frames d'une ligne, dans l'ordre des colonnes. */
 const POSES = [
@@ -528,9 +535,147 @@ const DRAWERS = {
   unknown: drawUnknown,
 }
 
+// ── Variantes adaptative et RL : même silhouette, autre habillage ───────────
+
+function rgbOf(color) {
+  const value = Number.parseInt(color.slice(1), 16)
+  return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff]
+}
+
+function hexOf([red, green, blue]) {
+  return `#${[red, green, blue].map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+}
+
+/** Couleur opaque du pixel (x, y), ou undefined s'il est transparent ou hors de l'image. */
+function colorAt(frame, x, y) {
+  if (!isOpaque(frame, x, y)) {
+    return undefined
+  }
+  const offset = (y * frame.width + x) * 4
+  return hexOf([frame.pixels[offset], frame.pixels[offset + 1], frame.pixels[offset + 2]])
+}
+
+/** Mélange `amount` (0 à 1) de `target` dans `color`, arrondi au niveau entier. */
+function blend(color, target, amount) {
+  const from = rgbOf(color)
+  const to = rgbOf(target)
+  return hexOf(from.map((channel, index) => Math.round(channel + (to[index] - channel) * amount)))
+}
+
+/** Repeint chaque pixel opaque avec `recolor(couleur, x, y)`. */
+function recolorOpaque(frame, recolor) {
+  paint(frame, (x, y) => {
+    const color = colorAt(frame, x, y)
+    return color === undefined ? undefined : recolor(color, x, y)
+  })
+}
+
+/** Part de la teinte de variante mélangée au corps. */
+const VARIANT_TINT_AMOUNT = 0.35
+
+/**
+ * Adaptatif : il observe le joueur. Liseré violet à la place du contour noir, yeux
+ * (et toute l'encre du visage) magenta lumineux, reflets rosés, corps teinté de violet.
+ */
+function dressAdaptive(frame) {
+  recolorOpaque(frame, (color) => {
+    if (color === OUTLINE) return ADAPTIVE_ENEMY.outline
+    if (color === INK) return ADAPTIVE_ENEMY.eyes
+    if (color === SPARKLE) return ADAPTIVE_ENEMY.glow
+    return blend(color, ADAPTIVE_ENEMY.tint, VARIANT_TINT_AMOUNT)
+  })
+  return frame
+}
+
+/**
+ * Haut de la silhouette : première ligne qui compte au moins 4 pixels opaques
+ * contigus, pour ignorer les détails fins (mèche, « ! » du tracker, pointes).
+ */
+function silhouetteTop(frame) {
+  for (let y = 0; y < frame.height; y += 1) {
+    let run = 0
+    for (let x = 0; x < frame.width; x += 1) {
+      run = isOpaque(frame, x, y) ? run + 1 : 0
+      if (run >= 4) {
+        let end = x
+        while (isOpaque(frame, end + 1, y)) end += 1
+        let start = x
+        while (isOpaque(frame, start - 1, y)) start -= 1
+        return { x: Math.round((start + end) / 2), y }
+      }
+    }
+  }
+  return { x: frame.width / 2, y: frame.height / 2 }
+}
+
+/**
+ * RL : piloté par une politique entraînée. Corps teinté de bleu-vert, yeux-diodes
+ * cyan, une piste de circuit qui traverse le corps et une antenne dont la diode
+ * clignote d'une frame à l'autre.
+ */
+function dressRl(frame, pose) {
+  const top = silhouetteTop(frame)
+  recolorOpaque(frame, (color) => {
+    if (color === OUTLINE) return OUTLINE
+    if (color === INK) return RL_ENEMY.led
+    return blend(color, RL_ENEMY.tint, VARIANT_TINT_AMOUNT)
+  })
+
+  // Piste de circuit : une ligne horizontale sous les yeux, ponctuée de nœuds
+  // clairs, peinte seulement à l'intérieur du corps (jamais sur le contour).
+  let bottom = top.y
+  for (let y = frame.height - 1; y > top.y; y -= 1) {
+    if ([...Array(frame.width).keys()].some((x) => isOpaque(frame, x, y))) {
+      bottom = y
+      break
+    }
+  }
+  const traceY = top.y + Math.round((bottom - top.y) * 0.62)
+  const inside = (x) => {
+    const color = colorAt(frame, x, traceY)
+    return color !== undefined && color !== OUTLINE && color !== RL_ENEMY.led
+  }
+  const traced = []
+  for (let x = 1; x < frame.width - 1; x += 1) {
+    if (inside(x) && inside(x - 1) && inside(x + 1)) {
+      traced.push(x)
+    }
+  }
+  traced.forEach((x, index) => {
+    setPixel(frame, x, traceY, index % 3 === 0 ? RL_ENEMY.node : RL_ENEMY.trace)
+  })
+
+  // Antenne plantée sur le haut de la silhouette, diode au bout.
+  const blinkOn = pose.step % 2 === 0
+  // Diode à 5 px au-dessus de la silhouette, ramenée dans l'image (ghost) au prix
+  // d'une tige plus courte.
+  const bulb = { x: top.x, y: Math.max(1, top.y - 5) }
+  fillRect(frame, top.x, bulb.y + 2, 1, top.y - bulb.y - 2, RL_ENEMY.stalk)
+  for (const [dx, dy] of [[-1, 0], [2, 0], [-1, 1], [2, 1], [0, -1], [1, -1]]) {
+    if (!isOpaque(frame, bulb.x + dx, bulb.y + dy)) {
+      setPixel(frame, bulb.x + dx, bulb.y + dy, OUTLINE)
+    }
+  }
+  fillRect(frame, bulb.x, bulb.y, 2, 2, blinkOn ? RL_ENEMY.led : RL_ENEMY.ledOff)
+  if (blinkOn) {
+    setPixel(frame, bulb.x, bulb.y, SPARKLE)
+  }
+  return frame
+}
+
+const DRESSERS = {
+  adaptative: dressAdaptive,
+  rl: dressRl,
+}
+
 /** Dessine la sprite sheet complète des ennemis. */
 export function drawEnemySheet() {
   const rows = ENEMY_ORDER.map((type) => POSES.map((pose) => DRAWERS[type](pose)))
   rows.push([0, 1, 2, 3, 4].map(drawPoof))
+  for (const variant of ENEMY_VARIANTS) {
+    for (const type of ENEMY_VARIANT_TYPES) {
+      rows.push(POSES.map((pose) => DRESSERS[variant](DRAWERS[type](pose), pose)))
+    }
+  }
   return assembleSheet(rows)
 }
