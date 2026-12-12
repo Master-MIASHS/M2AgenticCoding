@@ -71,6 +71,8 @@ export function createAdaptiveGuardianBrain(): AdaptiveGuardianBrain {
 /** Gardien adaptatif : gardien de base + brain. */
 export interface AdaptiveGuardianState extends GuardianState {
   brain: AdaptiveGuardianBrain
+  /** Marqueur de la version adaptative (#256), miroir de `BotEntity.variant`. */
+  variant: 'adaptative'
 }
 
 /* ============================================================

@@ -534,13 +534,20 @@ describe('toBotGameState', () => {
 
     const [ghost] = toBotGameState(state).monsters
 
-    // La fiche du Ghost annonce can_pass_through_destructible_wall, mais
-    // `canMoveTo` bloque WALL_DESTRUCTIBLE pour tout le monde. Lui laisser
-    // croire le contraire le collait au mur indéfiniment.
-    expect(ghost.abilities).not.toContain('can_pass_through_destructible_wall')
     for (const capacite of CAPACITES_NON_HONOREES_PAR_LE_CORE) {
       expect(ghost.abilities).not.toContain(capacite)
     }
+  })
+
+  it('transmet la traversée des caisses, que le Core honore désormais', () => {
+    const state = createInitialState(carte(9, 5), [joueur('humain', 7, 3)], [ennemi('ghost', 2, 3)])
+
+    const [ghost] = toBotGameState(state).monsters
+
+    // `canMoveTo` laisse entrer dans une caisse un ennemi qui porte la
+    // capacité : la stratégie doit la voir pour traverser au lieu de contourner.
+    expect(ghost.abilities).toContain('can_pass_through_destructible_wall')
+    expect(CAPACITES_NON_HONOREES_PAR_LE_CORE).not.toContain('can_pass_through_destructible_wall')
   })
 
   it('reprend le tick de l’état, ou celui qu’on lui passe', () => {

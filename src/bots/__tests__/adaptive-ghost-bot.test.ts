@@ -4,11 +4,10 @@
  * Ce que ces tests figurent :
  *  - G1 — Interception : un joueur qui fuit en ligne droite (prévisible)
  *         est visé à sa position PRÉDITE, pas à sa position actuelle ;
- *  - G2 — Repli BFS : quand le pas glouton stagne (cul-de-sac), le BFS
- *         partagé (`firstStepTowards`) prend le relais après
- *         BLOCKED_TICKS_FOR_BFS ticks ;
- *  - G3 — Patrouille : sans joueur vivant, pas aléatoire (aléa injecté)
- *         et remise à zéro du compteur de blocage ;
+ *  - G2 — Contournement : quand le pas glouton est bloqué (cul-de-sac),
+ *         le fantôme suit d'emblée le plus court chemin partagé
+ *         (`ghostChaseStep`, comme la base) ;
+ *  - G3 — Patrouille : sans joueur vivant, pas aléatoire (aléa injecté) ;
  *  - non-régression : sans historique d'observation, l'adaptatif décide
  *         exactement comme le Ghost de base (GhostBotStrategy).
  */
@@ -68,12 +67,6 @@ it('patrouille aléatoirement sans joueur vivant (aléa injecté)', () => {
   expect(decideAdaptiveGhostAction(ghost.brain, state, 'g', () => 0.99).direction).toBe('left')
 })
 
-it('G3 : sans joueur vivant, le compteur de blocage repart à zéro', () => {
-  const ghost = createAdaptiveGhost('g', { x: 2, y: 2 })
-  ghost.brain.blockedTicks = 4
-  decideAdaptiveGhostAction(ghost.brain, etat(carte(5, 5), null, [ghost]), 'g', () => 0)
-  expect(ghost.brain.blockedTicks).toBe(0)
-})
 
 describe('G1 — interception', () => {
   it('vise la position prédite d’un joueur qui fuit en ligne droite', () => {
@@ -117,12 +110,13 @@ describe('G1 — interception', () => {
   })
 })
 
-describe('G2 — repli BFS après stagnation', () => {
-  it('le glouton stagne, puis le BFS contourne par le bas', () => {
-    // Le joueur est derrière deux murs : le pas glouton choisit
-    // « up » (cul-de-sac) sans jamais se rapprocher. Après 5 ticks de
-    // stagnation, le BFS partagé prend le relais et oriente le
-    // fantôme par le bas, où la voie est libre.
+describe('G2 — contournement par le plus court chemin', () => {
+  it('ne s’engage jamais dans le cul-de-sac : il contourne par le bas', () => {
+    // Le joueur est derrière deux murs : le pas glouton choisissait
+    // « up » (cul-de-sac) sans jamais se rapprocher, et il fallait
+    // 5 ticks de stagnation avant que le BFS ne prenne le relais — en
+    // partie, le fantôme oscillait sans jamais atteindre ce seuil.
+    // Il suit désormais d'emblée le plus court chemin, par le bas.
     const map = carte(7, 7, [
       { x: 3, y: 1 },
       { x: 3, y: 2 },
@@ -137,7 +131,7 @@ describe('G2 — repli BFS après stagnation', () => {
       )
     }
 
-    expect(decisions).toEqual(['up', 'up', 'up', 'up', 'down', 'up'])
+    expect(decisions).toEqual(['down', 'down', 'down', 'down', 'down', 'down'])
   })
 })
 

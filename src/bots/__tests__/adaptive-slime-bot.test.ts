@@ -49,6 +49,7 @@ function slimeAdaptatif(
     direction: { ...direction },
     is_dead: false,
     brain: createAdaptiveSlimeBrain(),
+    variant: 'adaptative',
   }
 }
 

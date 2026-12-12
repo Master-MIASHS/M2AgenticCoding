@@ -8,7 +8,10 @@
  *
  *  1. l'état reçu par le pilote n'est PAS muté — le brain vit dans la
  *     mémoire du pilote, jamais dans l'entité ;
- *  2. les ennemis continuent d'approcher le joueur.
+ *  2. les ennemis continuent d'approcher le joueur ;
+ *  3. le marqueur `variant` (#256) est conservé là où le rendu le lira
+ *     (#250) : entité du GameState (Ghost/Tracker) ou magasin du pilote
+ *     (orchestrés).
  *
  * Deux voies sont couvertes, sur les versions ADAPTATIVES (clés
  * `adaptive-*`, mode #198) :
@@ -16,10 +19,9 @@
  *    l'entité sous sa clé `adaptive-`, le brain est cloné dans
  *    `EnemyMemory.adaptiveBrains`) ;
  *  - Bomber, Sprinter, Gardien et Slime, par la voie orchestrée :
- *    `spawnBot` ne les connaît pas, l'entité est un littéral
- *    `BotEntity` simple sous sa clé `adaptive-` — le brain est créé
- *    dans le magasin orchestré de la mémoire du pilote au premier
- *    tick.
+ *    `spawnBot` crée l'entité sous sa clé `adaptive-` depuis la fiche
+ *    du type de base — le brain est créé dans le magasin orchestré de
+ *    la mémoire du pilote au premier tick.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -41,22 +43,13 @@ const TYPES_ADAPTATIFS = ['adaptive-ghost', 'adaptive-tracker'] as const
 const TYPES_ORCHESTRES = ['adaptive-bomber', 'adaptive-sprinter', 'adaptive-gardien', 'adaptive-slime'] as const
 
 /**
- * `spawnBot` ne connaît que Ghost et Tracker : les quatre types
- * orchestrés n'ont pas de définition dans `BOT_REGISTRY`. Le littéral
- * `BotEntity` suffit — le pilote crée son état propre (mode, bouclier,
- * brain) dans la mémoire au premier tick, il ne lit rien d'autre de
- * l'entité que son identifiant, son type, sa position et sa vie.
+ * Les quatre types orchestrés n'ont pas de définition dans
+ * `BOT_REGISTRY`, mais `spawnBot` les crée (voie orchestrée) — le
+ * pilote crée leur état propre (mode, bouclier, brain) dans la mémoire
+ * au premier tick.
  */
 function ennemiOrchestre(type: string, id: string, position: Position): BotEntity {
-  return {
-    id,
-    type,
-    difficulty: 'Moyen',
-    position,
-    stats: { speed: 1, hp: 1, damage: 1 },
-    abilities: [],
-    alive: true,
-  }
+  return spawnBot(type, id, position)
 }
 
 /**
@@ -128,6 +121,26 @@ describe.each(TYPES_ADAPTATIFS)('ennemi adaptatif « %s » en partie', (type) =>
     expect(memory.adaptiveBrains.get(`ennemi-${type}`)?.player.samples.length).toBeGreaterThan(1)
   })
 
+  it('conserve le marqueur adaptatif sur l’entité du GameState après des ticks (#256)', () => {
+    let state = createInitialState(
+      carte(11, 9),
+      [joueur('humain', 9, 7)],
+      [spawnBot(type, `ennemi-${type}`, { x: 1, y: 1 })],
+    )
+
+    const memory = createEnemyMemory()
+    for (let t = 0; t < 6; t += 1) {
+      state = stepEnemies(state, { tick: t, memory })
+    }
+
+    // Le rendu lit `BotEntity.variant` dans le GameState (#250) : le
+    // pilote déplace l'ennemi par copie (`{ ...e, position }`), le
+    // marqueur doit survivre aux ticks — le test du registre ne couvre
+    // que le spawn frais.
+    const entite = state.enemies!.find((e) => e.id === `ennemi-${type}`)!
+    expect(entite.variant).toBe('adaptative')
+  })
+
   it('se rapproche du joueur sur quelques ticks', () => {
     const memory = createEnemyMemory()
     let state = createInitialState(
@@ -176,6 +189,26 @@ describe.each(TYPES_ORCHESTRES)('ennemi orchestré « %s » en partie', (type) =
     expect(
       memory.orchestrated[MAGASIN[type]].get(`ennemi-${type}`)?.brain.player.samples.length,
     ).toBeGreaterThan(1)
+  })
+
+  it('pose le marqueur adaptatif sur l’entité du magasin piloté (#256)', () => {
+    const { ennemi: position, joueur: positionJoueur } = departOrchestre(type)
+    const state = createInitialState(
+      carte(11, 9),
+      [joueur('humain', positionJoueur.x, positionJoueur.y)],
+      [ennemiOrchestre(type, `ennemi-${type}`, position)],
+    )
+
+    const memory = createEnemyMemory()
+    for (let t = 0; t < 2; t += 1) {
+      stepEnemies(state, { tick: t, memory })
+    }
+
+    // L'entité du GameState porte le marqueur dès `spawnBot`, et
+    // l'exemplaire du magasin orchestré (état propre du pilote, créé au
+    // premier tick) le porte aussi — miroir de `BotEntity.variant` (#256).
+    expect(state.enemies![0].variant).toBe('adaptative')
+    expect(memory.orchestrated[MAGASIN[type]].get(`ennemi-${type}`)?.variant).toBe('adaptative')
   })
 
   it('se rapproche du joueur sur quelques ticks', () => {

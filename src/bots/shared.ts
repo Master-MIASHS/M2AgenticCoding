@@ -12,9 +12,9 @@
  * (`canMoveTo`, `isHitByExplosion`). Ce fichier ne contient que de
  * la géométrie de grille et la lecture de l'état.
  *
- * Note : `src/core/rules.ts` possède un `isInBounds` équivalent,
- * mais il n'est pas exporté. D'où `isInsideMap` ici — à remplacer
- * par l'import du Core le jour où celui-ci l'exposera.
+ * La vérification de bord de grille est importée du Core
+ * (`isInBounds`, `src/core/rules.ts`) : une seule source, pas de
+ * copie locale qui pourrait diverger (cf. issue #194).
  * ============================================================
  */
 
@@ -29,6 +29,7 @@ import type { Direction } from '../../types/Direction'
 import type { GameMap } from '../../types/Map'
 import { TileType } from '../../types/Map'
 import type { Position } from '../../types/Position'
+import { isInBounds } from '../core/rules'
 
 /** Les 4 directions dans un ordre canonique, et leur décalage de case. */
 export const DIRECTION_OFFSETS: readonly { dir: Direction; dx: number; dy: number }[] = [
@@ -41,13 +42,6 @@ export const DIRECTION_OFFSETS: readonly { dir: Direction; dx: number; dy: numbe
 /** Distance de Manhattan entre deux cases. */
 export function manhattan(a: Position, b: Position): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
-}
-
-/** La case est-elle dans les limites de la carte ? */
-export function isInsideMap(map: GameMap, position: Position): boolean {
-  return (
-    position.x >= 0 && position.x < map.width && position.y >= 0 && position.y < map.height
-  )
 }
 
 /** Case voisine dans une direction donnée. */
@@ -69,15 +63,16 @@ export function tileAt(map: GameMap, position: Position): TileType | undefined {
  * La case est-elle franchissable pour cet ennemi ?
  *
  * `passThroughDestructible` rend la capacité
- * `can_pass_through_destructible_wall` explicite à l'appel, puisque
- * le Core ne la connaît pas (voir `BotAbility`).
+ * `can_pass_through_destructible_wall` explicite à l'appel. C'est la même
+ * règle que `canMoveTo` du Core (`canPassDestructibleWall`), réduite au
+ * terrain : bombes et autres entités n'y sont pas lues.
  */
 export function canEnterTile(
   map: GameMap,
   position: Position,
   options: { passThroughDestructible?: boolean } = {},
 ): boolean {
-  if (!isInsideMap(map, position)) return false
+  if (!isInBounds(map, position)) return false
 
   const tile = tileAt(map, position)
   if (tile === TileType.WALL) return false
@@ -190,8 +185,8 @@ export function pickVector(
  * voisins dans l'ordre de `DIRECTION_OFFSETS` pour rester déterministe à
  * distance égale.
  *
- * `passThroughDestructible` suit la capacité de l'ennemi — mais le Core ne
- * l'honore pas encore, voir `CAPACITES_NON_HONOREES_PAR_LE_CORE`.
+ * `passThroughDestructible` suit la capacité de l'ennemi, que le Core
+ * honore (`canMoveTo` laisse le Ghost entrer dans une caisse).
  *
  * @returns la direction du premier pas, `'none'` si on est déjà sur la
  *          cible, ou `null` si elle est injoignable.

@@ -6,10 +6,11 @@
  * et de l'évolution de la partie.
  *
  * Comportement de base (GhostBot.ts) :
- *   - traque le joueur vivant le plus proche en glouton (la case
- *     franchissable qui minimise la distance de Manhattan),
+ *   - traque le joueur vivant le plus proche (`ghostChaseStep`) :
+ *     droit au but en terrain dégagé, plus court chemin dès que le
+ *     pas glouton est bloqué (mur plein, bombe, autre ennemi),
  *   - traverse les WALL_DESTRUCTIBLE (capacité
- *     can_pass_through_destructible_wall),
+ *     can_pass_through_destructible_wall, honorée par le Core),
  *   - patrouille aléatoire si aucun joueur n'est vivant.
  *
  * Adaptations :
@@ -18,14 +19,13 @@
  *        sa position PRÉDITE — lead proportionnel à la vitesse
  *        mesurée, horizon 2 ticks (le fantôme est lent) — au lieu
  *        de sa position actuelle.
- *   G2 — Repli BFS : si le pas glouton ne rapproche plus de la
- *        visée depuis BLOCKED_TICKS_FOR_BFS ticks consécutifs (mur
- *        devant, angle mort), le fantôme calcule un vrai plus court
- *        chemin (BFS, murs contournés — les murs destructibles
- *        restent traversables grâce à la capacité).
+ *   G2 — Contournement : la poursuite partagée vise cette position
+ *        prédite (pas glouton vers elle si elle est injoignable).
+ *        L'ancien repli BFS après 5 ticks de stagnation ne se
+ *        déclenchait jamais en partie (le glouton oscillait, la
+ *        distance redescendait un tick sur deux) : il est remplacé.
  *   G3 — Patrouille : sans joueur vivant, errance aléatoire
- *        (comportement de base conservé) et remise à zéro du
- *        compteur de blocage.
+ *        (comportement de base conservé).
  *
  * Contrat (même que GhostBot.ts) : `decide(state, monsterId)` ne
  * retourne que la direction — l'avance, la collision et la mort sont
@@ -49,17 +49,14 @@ import {
   GHOST_DEFINITION,
   GHOST_TYPE,
   canMonsterEnterTile,
-  canPassThroughDestructibleWalls,
   createGhost,
+  ghostChaseStep,
 } from './GhostBot'
 import { adaptiveKey } from '../rl/definitions'
 import type { Position } from '../../../types/Position'
 import {
   DIRECTION_OFFSETS,
-  firstStepTowards,
   findNearestPlayer,
-  isInsideMap,
-  manhattan,
   monsterById,
   pickDirection,
 } from '../shared'
@@ -71,25 +68,24 @@ import {
   type AdaptiveMemory,
 } from './adaptive/observation'
 
-/** Ticks consécutifs sans progrès du glouton avant de basculer en BFS. */
-const BLOCKED_TICKS_FOR_BFS = 5
-
 /* ============================================================
  * 1. BRAIN (mémoire privée du fantôme)
  * ============================================================ */
 
-/** Cerveau du fantôme adaptatif : observation du joueur + suivi de blocage. */
+/**
+ * Cerveau du fantôme adaptatif : observation du joueur. Le compteur de
+ * blocage (repli BFS après 5 ticks de stagnation) a disparu : en partie,
+ * le fantôme oscillait devant un mur sans jamais l'atteindre, et la
+ * poursuite partagée (`ghostChaseStep`) contourne désormais d'emblée.
+ */
 export interface AdaptiveGhostBrain {
   player: AdaptiveMemory
-  /** Ticks consécutifs où le pas glouton ne rapprochait pas de la visée. */
-  blockedTicks: number
 }
 
 /** Crée un brain de fantôme adaptatif. */
 export function createAdaptiveGhostBrain(): AdaptiveGhostBrain {
   return {
     player: createAdaptiveMemory(),
-    blockedTicks: 0,
   }
 }
 
@@ -103,6 +99,8 @@ export const ADAPTIVE_GHOST_TYPE = adaptiveKey(GHOST_TYPE)
 /** Ghost adaptatif : un Ghost qui porte son brain (créé avec l'entité). */
 export interface AdaptiveGhostMonster extends Monster {
   brain: AdaptiveGhostBrain
+  /** Marqueur de la version adaptative (#256), miroir de `BotEntity.variant`. */
+  variant: 'adaptative'
 }
 
 /** Fabrique un Ghost adaptatif : entité de base + brain, type préfixé. */
@@ -110,31 +108,35 @@ export function createAdaptiveGhost(
   id: string,
   position: Position,
 ): AdaptiveGhostMonster {
-  return { ...createGhost(id, position), type: ADAPTIVE_GHOST_TYPE, brain: createAdaptiveGhostBrain() }
+  return {
+    ...createGhost(id, position),
+    type: ADAPTIVE_GHOST_TYPE,
+    brain: createAdaptiveGhostBrain(),
+    // #256 : marque la version adaptative (champ optionnel sur BotEntity,
+    // absent sur les bots de base) — c'est ce que lit le rendu (#250).
+    variant: 'adaptative',
+  }
 }
 
 /* ============================================================
  * 2. DÉCISION
  * ------------------------------------------------------------
- * La géométrie (manhattan, isInsideMap), la lecture d'état
- * (findNearestPlayer, monsterById), l'aléa injecté (pickDirection)
- * et le BFS de repli (firstStepTowards) viennent de ../shared —
- * plus de copies locales.
- *
- * L'ordre des directions est celui de DIRECTION_OFFSETS, identique à
- * GhostBot.ts : le tie-breaking du glouton est donc le même que la
- * base (non-régression sans historique d'observation).
+ * La lecture d'état (findNearestPlayer, monsterById) et l'aléa
+ * injecté (pickDirection) viennent de ../shared ; la poursuite
+ * (ghostChaseStep) est celle de GhostBot.ts — plus de copies locales.
+ * Même poursuite, même tie-breaking : sans historique d'observation,
+ * l'adaptatif décide comme la base (non-régression).
  * ============================================================ */
 
 /**
  * Décide la direction du fantôme adaptatif pour ce tick.
  *
  * - mort / introuvable → 'none' ;
- * - aucune case franchissable → 'none' ;
- * - G3 : pas de joueur vivant → pas aléatoire ;
- * - sinon → pas glouton vers la visée (G1 : prédite si le joueur
- *   fuit en ligne droite), avec repli BFS après
- *   BLOCKED_TICKS_FOR_BFS ticks de stagnation (G2).
+ * - G3 : pas de joueur vivant → pas aléatoire ('none' si aucune case
+ *   franchissable) ;
+ * - sinon → poursuite du Ghost (`ghostChaseStep`) vers la visée
+ *   (G1 : prédite si le joueur fuit en ligne droite) : pas glouton en
+ *   terrain dégagé, plus court chemin dès qu'il est bloqué (G2).
  */
 export function decideAdaptiveGhostAction(
   brain: AdaptiveGhostBrain,
@@ -147,25 +149,19 @@ export function decideAdaptiveGhostAction(
     return { monsterId, direction: 'none' }
   }
 
-  const walkable = DIRECTION_OFFSETS.filter(({ dx, dy }) =>
-    canMonsterEnterTile(
-      state.map,
-      { x: monster.position.x + dx, y: monster.position.y + dy },
-      monster,
-    )
-  )
-
-  if (walkable.length === 0) {
-    return { monsterId, direction: 'none' }
-  }
-
   const targetRef = findNearestPlayer(state, monster.position)
   const target = targetRef ? targetRef.position : null
 
   // G3 : pas de joueur vivant → patrouille aléatoire (comme la base,
   // aléa injecté).
   if (!target) {
-    brain.blockedTicks = 0
+    const walkable = DIRECTION_OFFSETS.filter(({ dx, dy }) =>
+      canMonsterEnterTile(
+        state.map,
+        { x: monster.position.x + dx, y: monster.position.y + dy },
+        monster,
+      )
+    )
     return { monsterId, direction: pickDirection(walkable.map((w) => w.dir), random) }
   }
 
@@ -174,52 +170,12 @@ export function decideAdaptiveGhostAction(
   const obs = observePlayer(brain.player, target, monster.position)
   const aim = predictPosition(target, obs.dominantDirection, predictLead(obs, 2))
 
-  // Glouton : la case franchissable qui rapproche le plus de la visée
-  // (premier candidat gagne les égalités, comme la base).
-  let best: (typeof DIRECTION_OFFSETS)[number] | null = null
-  let bestDist = Infinity
-  for (const candidate of walkable) {
-    const next = {
-      x: monster.position.x + candidate.dx,
-      y: monster.position.y + candidate.dy,
-    }
-    const d = manhattan(next, aim)
-    if (d < bestDist) {
-      best = candidate
-      bestDist = d
-    }
-  }
-  if (!best) {
-    return { monsterId, direction: 'none' }
-  }
-  const next = { x: monster.position.x + best.dx, y: monster.position.y + best.dy }
-
-  // G2 : le glouton stagne-t-il depuis trop longtemps ?
-  if (manhattan(next, aim) < manhattan(monster.position, aim)) {
-    brain.blockedTicks = 0
-  } else {
-    brain.blockedTicks++
-  }
-
-  if (brain.blockedTicks >= BLOCKED_TICKS_FOR_BFS) {
-    // La visée prédictive peut être hors carte ou dans un mur :
-    // dans ce cas, le BFS vise la position réelle du joueur.
-    const bfsTarget =
-      isInsideMap(state.map, aim) && canMonsterEnterTile(state.map, aim, monster)
-        ? aim
-        : target
-    // Le BFS partagé contourne les WALL ; les WALL_DESTRUCTIBLE restent
-    // traversables si le fantôme a la capacité (option explicite).
-    const bfsStep = firstStepTowards(state.map, monster.position, bfsTarget, {
-      passThroughDestructible: canPassThroughDestructibleWalls(monster),
-    })
-    brain.blockedTicks = 0
-    if (bfsStep !== null) {
-      return { monsterId, direction: bfsStep }
-    }
-  }
-
-  return { monsterId, direction: best.dir }
+  // G2 : même poursuite que la base (`ghostChaseStep`) — droit au but en
+  // terrain dégagé, plus court chemin dès que le pas glouton est bloqué.
+  // Une visée prédite hors carte ou dans un mur est injoignable :
+  // `ghostChaseStep` retombe alors sur le pas glouton vers elle, ce qui
+  // garde l'interception (le fantôme se porte DEVANT le joueur).
+  return { monsterId, direction: ghostChaseStep(state, monster, aim) }
 }
 
 /* ============================================================

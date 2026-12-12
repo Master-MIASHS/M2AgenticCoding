@@ -71,24 +71,19 @@ import {
  * n'implémente pas — et qu'il faut donc retirer de la vue donnée aux
  * stratégies.
  *
- * Sans ce filtre, le résultat est un blocage net, observé dès le premier
- * test d'intégration : le Ghost consulte
- * `can_pass_through_destructible_wall`, juge le mur franchissable, décide
- * d'avancer… et `canMoveTo` refuse, parce que le Core bloque
- * WALL_DESTRUCTIBLE pour tout le monde. Il redécide la même chose au tick
- * suivant et reste collé au mur indéfiniment.
+ * Mentir à une stratégie sur ce que le monde permet produit une impasse :
+ * c'est ce qui collait autrefois le Ghost devant les caisses, quand il
+ * jugeait `can_pass_through_destructible_wall` utilisable alors que
+ * `canMoveTo` refusait. Tant que le Core n'honore pas une capacité,
+ * l'ennemi doit raisonner sans elle.
  *
- * Mentir à une stratégie sur ce que le monde permet produit toujours ce
- * genre d'impasse. Tant que le Core n'honore pas une capacité, l'ennemi
- * doit raisonner sans elle — et il contourne alors le mur, ce qui est un
- * comportement correct, à défaut d'être celui de sa fiche.
- *
- * Les dégâts au contact n'y figurent plus : #207 les implémente dans
- * `resolveGameRules`. Liste à vider de même à mesure que le Core avance.
+ * `can_pass_through_destructible_wall` n'y figure plus : `canMoveTo`
+ * l'honore désormais (`canPassDestructibleWall`, src/core/rules.ts), le
+ * Ghost entre donc vraiment dans les caisses. Les dégâts au contact non
+ * plus : #207 les implémente dans `resolveGameRules`. Liste à vider de
+ * même à mesure que le Core avance.
  */
 export const CAPACITES_NON_HONOREES_PAR_LE_CORE: readonly string[] = [
-  // canMoveTo bloque WALL_DESTRUCTIBLE sans regarder les capacités.
-  'can_pass_through_destructible_wall',
   // Aucune destruction de bloc par déplacement côté Core.
   'can_destroy_blocks',
 ]

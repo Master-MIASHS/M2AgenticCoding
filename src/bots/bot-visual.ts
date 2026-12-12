@@ -27,12 +27,11 @@
 
 import { createInitialState } from '../core/state';
 import { movePlayer, placeBomb, tick as coreTick } from '../core/actions';
-import { isHitByExplosion } from '../core/rules';
+import { isHitByExplosion, isInBounds } from '../core/rules';
 import {
   DIRECTION_OFFSETS,
   canEnterTile,
   findNearestPlayer,
-  isInsideMap,
   manhattan,
   neighbour,
   tileAt,
@@ -69,12 +68,10 @@ import type { Position } from '../../types/Position';
 import type { Direction } from '../../types/Direction';
 import type { Bomb } from '../../types/Bomb';
 import type { Explosion } from '../../types/Explosion';
+import { BOMB_FUSION_TICKS } from '../objects/config';
 import type { BotAbility, BotDirection, BotGameState, Difficulty } from '../../types/BotStrategy';
 
 // ── Constantes de démo ─────────────────────────────────────────────
-// Mèche des bombes posées par les bots : identique au BOMB_FUSION privé
-// de src/core/actions.ts (3 ticks), fixé par les tests du Core.
-const BOTS_BOMB_FUSION = 3;
 // isNearOwnBombs (dep non implémentée dans la branche) : on retient la
 // portée de la bombe du Bomber comme rayon de "proximité".
 const BOMBER_NEAR_OWN_BOMB = 2;
@@ -135,7 +132,8 @@ export function addBotBomb(
     ownerId,
     position: { x: position.x, y: position.y },
     range,
-    timer: BOTS_BOMB_FUSION,
+    // Mèche des bombes bots : celle du Core (config centrale, 3 ticks).
+    timer: BOMB_FUSION_TICKS,
   };
   return { ...state, bombs: [...state.bombs, bomb] };
 }
@@ -464,7 +462,7 @@ function sprinterDeps(): SprinterDeps {
       log('⚡ Sprinter détruit un bloc !', 'ev');
     },
     isBlocked: (_state, cell) =>
-      !isInsideMap(core.map, cell)
+      !isInBounds(core.map, cell)
       || tileAtPos(cell) === TileType.WALL
       || tileAtPos(cell) === TileType.WALL_DESTRUCTIBLE
       || core.bombs.some((b) => b.position.x === cell.x && b.position.y === cell.y),
@@ -537,7 +535,7 @@ function applyDemoWallBreak(map: GameMap, bomb: Bomb): GameMap {
   for (const { dx, dy } of DIRECTION_OFFSETS) {
     for (let i = 1; i <= bomb.range; i++) {
       const pos = { x: bomb.position.x + dx * i, y: bomb.position.y + dy * i };
-      if (!isInsideMap(map, pos)) break;
+      if (!isInBounds(map, pos)) break;
       const t = map.tiles[pos.y]?.[pos.x];
       if (t === TileType.WALL) { tiles[pos.y][pos.x] = TileType.FLOOR; changed = true; break; }
       if (t === TileType.WALL_DESTRUCTIBLE) break;

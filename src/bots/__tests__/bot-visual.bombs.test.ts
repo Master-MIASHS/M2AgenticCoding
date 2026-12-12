@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createInitialState } from '../../core/state'
 import { createEmptyMap } from '../../generation/grid'
+import { BOMB_FUSION_TICKS } from '../../objects/config'
 import { addBotBomb, stepBombs } from '../bot-visual'
 
 /** État de jeu vierge, sans joueur, sur une carte 5×5. */
@@ -27,6 +28,8 @@ describe('addBotBomb / stepBombs — parité avec le Core', () => {
     expect(s.bombs[0].position).toEqual({ x: 2, y: 2 })
     expect(s.bombs[0].range).toBe(3)
     expect(s.bombs[0].timer).toBe(3)
+    // Mèche lue dans la config centrale, pas une constante locale.
+    expect(s.bombs[0].timer).toBe(BOMB_FUSION_TICKS)
     expect(s.explosions).toHaveLength(0)
   })
 
