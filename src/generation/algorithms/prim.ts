@@ -1,7 +1,15 @@
 import { TileType, type GameMap } from '../../../types/Map';
 import type { Position } from '../../../types/Position';
-import { createEmptyMap, findSpawnPoints, getTile, setTile } from '../grid';
-import { assertMazeDimensions, cellKey, MAZE_DIRECTIONS, mazeCornerSpawns } from '../maze';
+import { createEmptyMap, findSpawnPoints, setTile } from '../grid';
+import {
+  assertMazeDimensions,
+  cellKey,
+  enrichMaze,
+  isMazeCell,
+  MAZE_DIRECTIONS,
+  mazeCornerSpawns,
+  type MazeEnrichment,
+} from '../maze';
 import { createRng, type Rng } from '../rng';
 
 export interface PrimMapOptions {
@@ -11,31 +19,22 @@ export interface PrimMapOptions {
 }
 
 /**
- * Part des murs restants entre deux cellules qui deviennent cassables.
- * Le niveau Moyen du Lobby promet « davantage de blocs à détruire ».
+ * Palier Moyen : quelques boucles, une zone ouverte sur 13x11, et les 3/4 des
+ * murs restants entre deux cellules en caisses (le Lobby promet « davantage
+ * de blocs à détruire »). Moins chargé que le DFS (Difficile).
  */
-const DESTRUCTIBLE_RATIO = 0.5;
+const PRIM_ENRICHMENT: MazeEnrichment = { braidRatio: 0.15, cellsPerOpenArea: 30, crateRatio: 0.75 };
 
 /** Index tiré au hasard dans [0, length), borné au cas où rng() renverrait 1. */
 function randomIndex(rng: Rng, length: number): number {
   return Math.min(length - 1, Math.floor(rng() * length));
 }
 
-/** Une cellule est une case de coordonnées impaires, à l'intérieur de la bordure. */
-function isCell(pos: Position, width: number, height: number): boolean {
-  return (
-    pos.x % 2 === 1 &&
-    pos.y % 2 === 1 &&
-    pos.x < width - 1 &&
-    pos.y < height - 1
-  );
-}
-
 function neighbourCells(cell: Position, width: number, height: number): Position[] {
   return MAZE_DIRECTIONS.map((direction) => ({
     x: cell.x + direction.x,
     y: cell.y + direction.y,
-  })).filter((pos) => isCell(pos, width, height));
+  })).filter((pos) => isMazeCell(pos, width, height));
 }
 
 /**
@@ -50,10 +49,11 @@ function neighbourCells(cell: Position, width: number, height: number): Position
  * beaucoup d'embranchements et de petits culs-de-sac, là où le DFS creuse de
  * longs couloirs.
  *
- * Ensuite, une partie des murs restants entre deux cellules devient cassable.
- * Les casser ouvre des raccourcis, mais les spawns n'en ont pas besoin pour
- * communiquer. La bordure et les piliers (coordonnées paires) restent
- * indestructibles.
+ * Ensuite enrichMaze (maze.ts) rouvre quelques murs (boucles), ouvre une zone
+ * 2x2 ou 3x3 et transforme une partie des murs restants entre deux cellules
+ * en caisses. Les casser ouvre des raccourcis, mais les spawns n'en ont pas
+ * besoin pour communiquer. La bordure et les piliers (coordonnées paires, hors
+ * zone ouverte) restent indestructibles.
  *
  * La géométrie des cellules (dimensions minimales, directions, coins de
  * spawn) est partagée avec le DFS dans maze.ts.
@@ -105,24 +105,11 @@ export function generatePrimMap(options: PrimMapOptions): GameMap {
     addToFrontier(cell);
   }
 
-  // Murs cassables : parmi les murs restants situés entre deux cellules.
-  for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      // Une seule coordonnée paire = mur entre deux cellules (sinon cellule ou pilier).
-      if (x % 2 === y % 2) continue;
-      const pos = { x, y };
-      if (getTile(map.tiles, pos) !== TileType.WALL) continue;
-      const horizontal = x % 2 === 0;
-      const before = horizontal ? { x: x - 1, y } : { x, y: y - 1 };
-      const after = horizontal ? { x: x + 1, y } : { x, y: y + 1 };
-      if (isCell(before, width, height) && isCell(after, width, height) && rng() < DESTRUCTIBLE_RATIO) {
-        setTile(map.tiles, pos, TileType.WALL_DESTRUCTIBLE);
-      }
-    }
-  }
+  // Boucles, zone ouverte et caisses, sans reboucher l'arbre (voir maze.ts).
+  enrichMaze(map.tiles, width, height, rng, PRIM_ENRICHMENT);
 
   // Spawns : les quatre cellules des coins. Toutes les cellules font partie
-  // du labyrinthe, donc les spawns communiquent tous sans casser de mur.
+  // de l'arbre, jamais rebouché : les spawns communiquent sans casser de mur.
   for (const spawn of mazeCornerSpawns(width, height)) {
     setTile(map.tiles, spawn, TileType.SPAWN);
   }
