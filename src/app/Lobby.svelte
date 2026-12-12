@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { LEVELS, findLevel, type Level, type GameConfig } from './levels';
+  import { LEVELS, findLevel, type Level, type GameConfig, type EnemyMode } from './levels';
+  import { dailySeed } from './leaderboard';
+  import BestTimes from './BestTimes.svelte';
 
   type Props = {
     onStart?: (config: GameConfig) => void;
@@ -16,19 +18,60 @@
   // Restaure la dernière partie au montage, puis laisse les choix locaux modifiables.
   let selectedLevel = $state(untrack(() => findLevel(initialConfig?.levelId ?? '')?.id ?? levels[0].id));
   let selectedPlayerCount = $state<1 | 2>(untrack(() => initialConfig?.playerCount ?? 1));
+  let selectedEnemyMode = $state<EnemyMode>(untrack(() => initialConfig?.enemyMode ?? 'base'));
+  let seedText = $state(untrack(() => (initialConfig?.seed === undefined ? '' : String(initialConfig.seed))));
+  let seedError = $state(false);
   let isReady = $state(false);
+
+  const enemyModes: readonly { id: EnemyMode; name: string; description: string }[] = [
+    { id: 'base', name: 'Classiques', description: 'Chaque ennemi suit son comportement habituel.' },
+    { id: 'adaptive', name: 'Adaptatifs', description: 'Les ennemis observent ta façon de jouer et s’y adaptent.' },
+    { id: 'rl', name: 'RL', description: 'Les ennemis suivent une politique apprise par renforcement.' },
+  ];
 
   function getSelectedLevel(): Level {
     return levels.find((level) => level.id === selectedLevel) ?? levels[0];
+  }
+
+  function getSelectedEnemyMode() {
+    return enemyModes.find((mode) => mode.id === selectedEnemyMode) ?? enemyModes[0];
+  }
+
+  /** Seed saisie : `undefined` si vide (partie aléatoire), `null` si invalide. */
+  function parseSeed(text: string): number | undefined | null {
+    const trimmed = text.trim();
+    if (trimmed === '') return undefined;
+    if (!/^\d+$/.test(trimmed)) return null;
+    const seed = Number(trimmed);
+    return Number.isSafeInteger(seed) ? seed : null;
   }
 
   function handleSelectionChange(): void {
     isReady = false;
   }
 
+  function handleSeedInput(): void {
+    seedError = false;
+    isReady = false;
+  }
+
+  /** Remplit la seed (défi du jour, meilleur temps à rejouer). */
+  function fillSeed(seed: number): void {
+    seedText = String(seed);
+    handleSeedInput();
+  }
+
   function handleStart(): void {
+    const seed = parseSeed(seedText);
+    if (seed === null) {
+      seedError = true;
+      isReady = false;
+      return;
+    }
     isReady = true;
-    onStart({ levelId: selectedLevel, playerCount: selectedPlayerCount });
+    const config: GameConfig = { levelId: selectedLevel, playerCount: selectedPlayerCount, enemyMode: selectedEnemyMode };
+    if (seed !== undefined) config.seed = seed;
+    onStart(config);
   }
 </script>
 
@@ -93,6 +136,63 @@
           </div>
         </fieldset>
       </section>
+
+      <section aria-labelledby="enemy-mode-title">
+        <fieldset class="lobby__fieldset">
+          <legend id="enemy-mode-title">Type d’ennemis</legend>
+
+          <div class="lobby__level-grid">
+            {#each enemyModes as mode (mode.id)}
+              <label
+                class="lobby__option lobby__level-card lobby__mode-card"
+                class:lobby__option--selected={selectedEnemyMode === mode.id}
+              >
+                <input
+                  type="radio"
+                  name="enemy-mode"
+                  value={mode.id}
+                  bind:group={selectedEnemyMode}
+                  onchange={handleSelectionChange}
+                />
+                <strong>{mode.name}</strong>
+                <span class="lobby__level-description">{mode.description}</span>
+              </label>
+            {/each}
+          </div>
+
+          {#if selectedEnemyMode === 'rl'}
+            <p class="lobby__note">
+              Attention : les ennemis RL ne blessent pas au contact (ils ont été entraînés sans pouvoir entrer
+              sur ta case) ; seules leurs bombes sont dangereuses.
+            </p>
+          {/if}
+        </fieldset>
+      </section>
+
+      <section class="lobby__seed">
+        <label for="lobby-seed"><strong>Seed (optionnelle)</strong></label>
+        <input
+          id="lobby-seed"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          placeholder="Aléatoire"
+          aria-invalid={seedError}
+          aria-describedby="lobby-seed-help"
+          bind:value={seedText}
+          oninput={handleSeedInput}
+        />
+        <button class="lobby__daily" type="button" onclick={() => fillSeed(dailySeed(new Date()))}>Défi du jour</button>
+        <p id="lobby-seed-help" class="lobby__note">
+          Un nombre entier positif rejoue la même carte ; laisse vide pour une carte aléatoire.
+          « Défi du jour » donne la même carte à tout le monde aujourd’hui.
+        </p>
+        {#if seedError}
+          <p class="lobby__error" role="alert">La seed doit être un nombre entier positif.</p>
+        {/if}
+      </section>
+
+      <BestTimes levelId={selectedLevel} onPickSeed={fillSeed} />
     </div>
 
     <aside class="lobby__summary" aria-labelledby="summary-title">
@@ -111,6 +211,10 @@
         <div>
           <dt>Joueurs</dt>
           <dd>{selectedPlayerCount}</dd>
+        </div>
+        <div>
+          <dt>Ennemis</dt>
+          <dd>{getSelectedEnemyMode().name}</dd>
         </div>
       </dl>
 
@@ -249,6 +353,51 @@
     color: #57637a;
     font-size: 0.9rem;
     line-height: 1.45;
+  }
+
+  .lobby__mode-card {
+    min-height: 0;
+  }
+
+  .lobby__note {
+    margin: 0.75rem 0 0;
+    color: #57637a;
+    font-size: 0.875rem;
+  }
+
+  .lobby__seed {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .lobby__seed input {
+    max-width: 14rem;
+    padding: 0.5rem 0.75rem;
+    border: 2px solid #d8dfeb;
+    border-radius: 0.5rem;
+    font: inherit;
+  }
+
+  .lobby__daily {
+    justify-self: start;
+    padding: 0.4rem 0.9rem;
+    border: 2px solid #d8dfeb;
+    border-radius: 0.5rem;
+    background: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .lobby__seed input[aria-invalid='true'] {
+    border-color: #c62828;
+  }
+
+  .lobby__error {
+    margin: 0;
+    color: #c62828;
+    font-size: 0.875rem;
+    font-weight: 700;
   }
 
   .lobby__player-options {

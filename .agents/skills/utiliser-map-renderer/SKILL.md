@@ -123,8 +123,14 @@ tests, mais ne pas modifier le contrat depuis le périmètre Rendering.
   déterministe par position.
 - Tout nouvel objet Phaser créé doit être conservé dans les références de la case, réutilisé
   quand cela est possible et détruit lors d'un redimensionnement ou de `destroy()`.
-- Le bris de la caisse (`MAP_TILE_FRAMES.crateBreaking`) et la lueur du point d'apparition
-  (`MAP_TILE_FRAMES.spawn`) sont dans la planche mais pas encore joués.
+- Le bris de la caisse (`MAP_TILE_FRAMES.crateBreaking`) est joué par-dessus la case (profondeur
+  carte + 1) quand elle passe de `WALL_DESTRUCTIBLE` à `FLOOR`, puis retiré (~300 ms,
+  `CRATE_BREAKING_STEP_MS`). La lueur du point d'apparition alterne ses deux frames selon le temps
+  de scène : `spawnGlowFrame(timeMs)`, que `mapTileFrame(map, position, timeMs)` utilise.
+- La mort subite n'est pas gérée ici : quand une case de `dangerWarnings` devient `WALL`, le
+  MapRenderer redessine simplement la case, et c'est le `SuddenDeathRenderer` qui joue par-dessus
+  l'annonce (orange, ombre) puis la chute du bloc, avec la frame de `mapTileFrame()`. Ne pas
+  dupliquer cet effet dans le MapRenderer.
 
 ## 6. Tests et validation
 

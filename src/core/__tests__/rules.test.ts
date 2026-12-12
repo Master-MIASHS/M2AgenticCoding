@@ -19,7 +19,7 @@ function createState(): GameState {
 }
 
 describe('collisions', () => {
-  it('blocks walls, bombs, living players and map boundaries', () => {
+  it('blocks walls, living players and map boundaries, but not bombs for a player', () => {
     const state = createState();
     state.map.tiles[1][2] = TileType.WALL;
     state.map.tiles[2][1] = TileType.WALL_DESTRUCTIBLE;
@@ -27,7 +27,8 @@ describe('collisions', () => {
 
     expect(canMoveTo(state, 'p1', { x: 2, y: 1 })).toBe(false);
     expect(canMoveTo(state, 'p1', { x: 1, y: 2 })).toBe(false);
-    expect(canMoveTo(state, 'p1', { x: 0, y: 1 })).toBe(false);
+    // Décision de jeu actée : un joueur traverse toutes les bombes.
+    expect(canMoveTo(state, 'p1', { x: 0, y: 1 })).toBe(true);
     expect(canMoveTo(state, 'p1', { x: 3, y: 3 })).toBe(false);
     expect(canMoveTo(state, 'p1', { x: -1, y: 1 })).toBe(false);
     expect(canMoveTo(state, 'p1', { x: 1, y: 0 })).toBe(true);
@@ -48,13 +49,63 @@ describe('collisions', () => {
     expect(canMoveTo(state, 'p1', { x: 0, y: 1 })).toBe(true);
   });
 
-  it('lets a player leave a bomb but prevents entering its cell again', () => {
+  it('lets a player leave its own bomb and walk back onto it', () => {
     const state = createState();
     state.bombs = [{ id: 'b1', ownerId: 'p1', position: { x: 1, y: 1 }, range: 2, timer: 2 }];
 
     const outside = movePlayer(state, 'p1', 'right');
     expect(outside.players[0].position).toEqual({ x: 2, y: 1 });
-    expect(movePlayer(outside, 'p1', 'left')).toBe(outside);
+    const back = movePlayer(outside, 'p1', 'left');
+    expect(back.players[0].position).toEqual({ x: 1, y: 1 });
+  });
+
+  it("lets a player walk onto another player's bomb", () => {
+    const state = createState();
+    state.bombs = [{ id: 'b2', ownerId: 'p2', position: { x: 2, y: 1 }, range: 2, timer: 2 }];
+
+    const next = movePlayer(state, 'p1', 'right');
+    expect(next.players[0].position).toEqual({ x: 2, y: 1 });
+  });
+
+  it('blocks an enemy on any bomb', () => {
+    const state = createState();
+    state.enemies = [
+      { id: 'tracker-1', type: 'tracker', difficulty: 'Moyen', position: { x: 0, y: 0 }, stats: { speed: 1, hp: 1, damage: 1 }, abilities: [], alive: true },
+    ];
+    state.bombs = [{ id: 'b1', ownerId: 'p1', position: { x: 1, y: 0 }, range: 2, timer: 2 }];
+
+    expect(canMoveTo(state, 'tracker-1', { x: 1, y: 0 }, { blockedByPlayers: false, blockedByEnemies: true })).toBe(false);
+    expect(moveEnemy(state, 'tracker-1', 'right')).toBe(state);
+  });
+
+  it('lets a living enemy with can_pass_through_destructible_wall enter a crate, not one without', () => {
+    const state = createState();
+    state.map.tiles[0][1] = TileType.WALL_DESTRUCTIBLE;
+    state.map.tiles[1][0] = TileType.WALL;
+    const base = { difficulty: 'Facile' as const, stats: { speed: 1, hp: 1, damage: 1 }, alive: true };
+    state.enemies = [
+      { ...base, id: 'ghost-1', type: 'ghost', position: { x: 0, y: 0 }, abilities: ['can_pass_through_destructible_wall'] },
+      { ...base, id: 'tracker-1', type: 'tracker', position: { x: 2, y: 0 }, abilities: [] },
+    ];
+
+    const ghostMoved = moveEnemy(state, 'ghost-1', 'right');
+    expect(ghostMoved.enemies?.[0].position).toEqual({ x: 1, y: 0 });
+    // Le mur n'est pas détruit, il est traversé.
+    expect(ghostMoved.map.tiles[0][1]).toBe(TileType.WALL_DESTRUCTIBLE);
+    // Un mur solide reste infranchissable, même pour le Ghost.
+    expect(moveEnemy(state, 'ghost-1', 'down')).toBe(state);
+    // Sans la capacité, la caisse bloque.
+    expect(moveEnemy(state, 'tracker-1', 'left')).toBe(state);
+  });
+
+  it('does not grant the crossing to a dead enemy', () => {
+    const state = createState();
+    state.map.tiles[0][1] = TileType.WALL_DESTRUCTIBLE;
+    state.enemies = [
+      { id: 'ghost-1', type: 'ghost', difficulty: 'Facile', position: { x: 0, y: 0 }, stats: { speed: 1, hp: 1, damage: 1 }, abilities: ['can_pass_through_destructible_wall'], alive: false },
+    ];
+
+    expect(canMoveTo(state, 'ghost-1', { x: 1, y: 0 }, { blockedByPlayers: false, blockedByEnemies: true })).toBe(false);
   });
 
   it('stops explosion damage at walls and outside the cross', () => {
@@ -255,7 +306,10 @@ describe('explosion damage (#183 point 1)', () => {
     expect(next.status).toBe('lost');
   });
 
-  it('stacks the damage of every explosion of the tick', () => {
+  // Avant l'invincibilité, les explosions d'un même tick se cumulaient
+  // (3 -> 1 PV). Désormais le premier dégât pose `invincibleMs` : la
+  // seconde explosion du tick ne blesse plus.
+  it('only the first explosion of the tick wounds (invincibility)', () => {
     const state = createState();
     state.players = [playerWithHp('p1', 1, 1, 3)];
     state.explosions = [
@@ -266,7 +320,7 @@ describe('explosion damage (#183 point 1)', () => {
     const next = resolveGameRules(state);
 
     expect(next.players[0].alive).toBe(true);
-    expect(next.players[0].health).toBe(1);
+    expect(next.players[0].health).toBe(2);
   });
 
   it('lets a 2 HP enemy (Gardien) survive a 1 damage explosion', () => {

@@ -23,7 +23,7 @@ import {
   spawnableBotTypes,
   strategyFor,
 } from '../registry'
-import { baseTypeOf, rlRegistryKeys } from '../rl/definitions'
+import { baseTypeOf, isAdaptiveKey, isRlKey, rlRegistryKeys } from '../rl/definitions'
 
 describe('ennemis enregistrés', () => {
   it('expose le Ghost et le Tracker du mode normal', () => {
@@ -85,6 +85,45 @@ describe('ennemis enregistrés', () => {
       expect(entity.position).toEqual({ x: 3, y: 4 })
       expect(entity.alive).toBe(true)
     }
+  })
+
+  it('pose le marqueur de mode : adaptatif ↔ adaptative, RL ↔ rl, base ↔ absent (#256)', () => {
+    // Contrat de #256 : `variant: 'adaptative'` est renseigné à la
+    // création des ennemis adaptatifs — c'est ce que le rendu lit pour
+    // les distinguer des ennemis de base (#250). Les six RL portent de
+    // même `variant: 'rl'`. Le champ reste absent sur le mode de base,
+    // y compris sur le littéral des quatre types orchestrés. On parcourt donc spawnableBotTypes() :
+    // registeredBotTypes() n'inclut pas les orchestrés (bomber, sprinter,
+    // gardien, slime), qui passent par createOrchestratedEntity().
+    const types = spawnableBotTypes()
+    for (const orchestre of ['bomber', 'sprinter', 'gardien', 'slime']) {
+      expect(types, orchestre).toContain(orchestre)
+    }
+
+    for (const type of types) {
+      const entite = spawnBot(type, `e-${type}`, { x: 2, y: 3 })
+
+      if (isAdaptiveKey(type)) {
+        expect(entite.variant, type).toBe('adaptative')
+      } else if (isRlKey(type)) {
+        expect(entite.variant, type).toBe('rl')
+      } else {
+        expect(entite.variant, type).toBeUndefined()
+      }
+    }
+  })
+
+  it('expose les six types dans chacun des trois modes (base, adaptatif, RL)', () => {
+    // Le Lobby choisit un mode d'ennemis et appelle spawnBot avec la clé
+    // du mode : les 18 clés doivent être instanciables, y compris les
+    // quatre adaptatifs orchestrés (adaptive-bomber, -slime, -sprinter,
+    // -gardien), qui passent par createOrchestratedEntity().
+    const types = spawnableBotTypes()
+    const base = ['bomber', 'gardien', 'ghost', 'slime', 'sprinter', 'tracker']
+    expect(types.filter((t) => baseTypeOf(t) === t).sort()).toEqual(base)
+    expect(types.filter(isAdaptiveKey).map(baseTypeOf).sort()).toEqual(base)
+    expect(types.filter(isRlKey).map(baseTypeOf).sort()).toEqual(base)
+    expect(types).toHaveLength(18)
   })
 
   it('ne partage pas la position passée au spawn', () => {

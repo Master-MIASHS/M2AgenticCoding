@@ -5,6 +5,7 @@ import { BOMB_FUSION_TICKS } from '../../objects/config'
 import { clamp01, interpolate } from './animationMath'
 import { DEFAULT_TILE_SIZE, gridToWorld } from './gridPosition'
 import { usePixelArtFiltering } from './pixelArt'
+import { sceneNow, type RenderNow } from './renderClock'
 
 export const BOMB_TEXTURE_KEY = 'bomb'
 export const BOMB_ASSET_PATH = assetPath('bomb.png')
@@ -42,6 +43,11 @@ export interface BombRenderState {
 }
 
 export interface BombRendererOptions {
+  /**
+   * Temps de rendu, en ms. Par défaut `scene.time.now` ; GameScene y branche une
+   * horloge qui exclut la pause (voir renderClock.ts).
+   */
+  readonly now?: RenderNow
   readonly textureKey?: string
   readonly tileSize?: number
   readonly depth?: number
@@ -90,6 +96,7 @@ export function preloadBombTexture(scene: Phaser.Scene, textureKey = BOMB_TEXTUR
  *   à l'arrêt : this.bombRenderer.destroy()
  */
 export class BombRenderer {
+  private readonly now: RenderNow
   private readonly bombs = new Map<string, RenderedBomb>()
   private readonly textureKey: string
   private readonly tileSize: number
@@ -102,6 +109,7 @@ export class BombRenderer {
     private readonly scene: Phaser.Scene,
     options: BombRendererOptions = {},
   ) {
+    this.now = options.now ?? sceneNow(scene)
     this.textureKey = options.textureKey ?? BOMB_TEXTURE_KEY
     this.tileSize = options.tileSize ?? DEFAULT_TILE_SIZE
     this.depth = options.depth ?? DEFAULT_DEPTH
@@ -113,7 +121,7 @@ export class BombRenderer {
   }
 
   render(state: BombRenderState): void {
-    const now = this.scene.time.now
+    const now = this.now()
     const visibleBombIds = new Set<string>()
 
     for (const bomb of state.bombs) {

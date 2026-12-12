@@ -84,6 +84,8 @@ export function createAdaptiveSlimeBrain(): AdaptiveSlimeBrain {
 /** Slime adaptatif : slime de base + brain. */
 export interface AdaptiveSlimeState extends SlimeState {
   brain: AdaptiveSlimeBrain
+  /** Marqueur de la version adaptative (#256), miroir de `BotEntity.variant`. */
+  variant: 'adaptative'
 }
 
 const CANDIDATES: { dx: number; dy: number }[] = [

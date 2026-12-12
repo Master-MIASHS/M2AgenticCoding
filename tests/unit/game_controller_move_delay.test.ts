@@ -164,4 +164,42 @@ describe('GameController — délai entre deux pas', () => {
 
     expect(position('p1')).toEqual({ x: 2, y: 1 });
   });
+  it('divise le délai par la vitesse du joueur, et le rétablit quand le boost expire', () => {
+    const map = createEmptyMap(8, 8);
+    const fast: Player = {
+      ...player('p1', 1, 1),
+      speed: 1.5,
+      boostTimers: { speed: 1 },
+      boostBase: { speed: 1 },
+    };
+    const controller = new GameController(map, [fast, player('p2', 6, 6)], { moveDelayMs: 150 });
+    const position = () => controller.getState().players[0].position;
+
+    controller.movePlayer('p1', 'right');
+    vi.advanceTimersByTime(100);
+    controller.movePlayer('p1', 'right');
+    expect(position()).toEqual({ x: 3, y: 1 }); // 150 / 1,5 = 100 ms
+
+    controller.step(); // le boost de vitesse expire : retour à speed 1
+    expect(controller.getState().players[0].speed).toBe(1);
+    vi.advanceTimersByTime(150);
+    controller.movePlayer('p1', 'right');
+    controller.movePlayer('p1', 'right');
+    expect(position()).toEqual({ x: 4, y: 1 });
+    vi.advanceTimersByTime(149);
+    expect(position()).toEqual({ x: 4, y: 1 });
+    vi.advanceTimersByTime(1);
+    expect(position()).toEqual({ x: 5, y: 1 });
+  });
+
+  it.each([0, -1, Number.NaN])('traite une vitesse %s comme 1', (speed) => {
+    const map = createEmptyMap(8, 8);
+    const controller = new GameController(map, [{ ...player('p1', 1, 1), speed }], { moveDelayMs: 150 });
+    controller.movePlayer('p1', 'right');
+    vi.advanceTimersByTime(149);
+    controller.movePlayer('p1', 'right');
+    expect(controller.getState().players[0].position).toEqual({ x: 2, y: 1 });
+    vi.advanceTimersByTime(1);
+    expect(controller.getState().players[0].position).toEqual({ x: 3, y: 1 });
+  });
 });

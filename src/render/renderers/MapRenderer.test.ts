@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 import type { GameState } from '../../../types/GameState'
 import { TileType, type Tile } from '../../../types/Map'
 import { MapRenderer } from './MapRenderer'
-import { MAP_TILE_FRAMES, MAP_TILES_TEXTURE_KEY, mapTileFrame } from './mapTiles'
+import {
+  CRATE_BREAKING_STEP_MS,
+  MAP_TILE_FRAMES,
+  MAP_TILES_TEXTURE_KEY,
+  SPAWN_GLOW_FRAME_MS,
+  mapTileFrame,
+} from './mapTiles'
 
 const { FLOOR, WALL, WALL_DESTRUCTIBLE, SPAWN } = TileType
 
@@ -19,6 +25,7 @@ interface ImageMock {
   readonly setDisplaySize: ReturnType<typeof vi.fn>
   readonly setDepth: ReturnType<typeof vi.fn>
   readonly destroy: ReturnType<typeof vi.fn>
+  destroyed: boolean
 }
 
 function createSceneMock() {
@@ -38,7 +45,10 @@ function createSceneMock() {
           }),
           setDisplaySize: vi.fn(() => image),
           setDepth: vi.fn(() => image),
-          destroy: vi.fn(),
+          destroy: vi.fn(() => {
+            image.destroyed = true
+          }),
+          destroyed: false,
         }
         images.push(image)
         return image
@@ -48,6 +58,7 @@ function createSceneMock() {
       exists: vi.fn(() => true),
       get: vi.fn(() => texture),
     },
+    time: { now: 0 },
   }
 
   return {
@@ -155,7 +166,7 @@ describe('MapRenderer', () => {
   })
 
   it('switches a broken crate to floor on the same image, and lifts its shadow from the floor below', () => {
-    const { scene, sceneMock, images } = createSceneMock()
+    const { scene, images } = createSceneMock()
     const renderer = new MapRenderer(scene)
 
     renderer.render(state([[WALL_DESTRUCTIBLE], [FLOOR]]))
@@ -165,12 +176,98 @@ describe('MapRenderer', () => {
     renderer.render(next)
     renderer.render(structuredClone(next))
 
-    expect(sceneMock.add.image).toHaveBeenCalledTimes(2)
-    expect(images[0].setFrame).toHaveBeenCalledExactlyOnceWith(mapTileFrame(next.map, { x: 0, y: 0 }))
-    expect(MAP_TILE_FRAMES.floor).toContain(images[0].frame)
-    expect(images[1].setFrame).toHaveBeenCalledExactlyOnceWith(mapTileFrame(next.map, { x: 0, y: 1 }))
-    expect(MAP_TILE_FRAMES.floor).toContain(images[1].frame)
-    for (const image of images) expect(image.destroy).not.toHaveBeenCalled()
+    // Les deux cases gardent leur image ; la troisième est le bris joué par-dessus.
+    const [crateTile, floorTile] = images
+    expect(crateTile.setFrame).toHaveBeenCalledExactlyOnceWith(mapTileFrame(next.map, { x: 0, y: 0 }))
+    expect(MAP_TILE_FRAMES.floor).toContain(crateTile.frame)
+    expect(floorTile.setFrame).toHaveBeenCalledExactlyOnceWith(mapTileFrame(next.map, { x: 0, y: 1 }))
+    expect(MAP_TILE_FRAMES.floor).toContain(floorTile.frame)
+    for (const image of [crateTile, floorTile]) expect(image.destroy).not.toHaveBeenCalled()
+  })
+
+  it('plays the four crate-breaking frames over a crate that turns to floor, then removes them', () => {
+    const { scene, sceneMock, images } = createSceneMock()
+    const renderer = new MapRenderer(scene, { tileSize: 32 })
+
+    renderer.render(state([[FLOOR, WALL_DESTRUCTIBLE]]))
+    expect(images).toHaveLength(2)
+
+    sceneMock.time.now = 1000
+    renderer.render(state([[FLOOR, FLOOR]]))
+    expect(images).toHaveLength(3)
+    const breaking = images[2]
+    expect([breaking.x, breaking.y]).toEqual([48, 16])
+    expect(breaking.texture).toBe(MAP_TILES_TEXTURE_KEY)
+    expect(breaking.frame).toBe(MAP_TILE_FRAMES.crateBreaking[0])
+    expect(breaking.setDisplaySize).toHaveBeenCalledWith(32, 32)
+    // Par-dessus la carte (0), sous la poussière (3) et les bonus (4).
+    expect(breaking.setDepth).toHaveBeenCalledWith(1)
+
+    const frames: number[] = []
+    for (let step = 0; step < 4; step += 1) {
+      sceneMock.time.now = 1000 + step * CRATE_BREAKING_STEP_MS
+      renderer.render(state([[FLOOR, FLOOR]]))
+      frames.push(breaking.frame)
+    }
+    expect(frames).toEqual([...MAP_TILE_FRAMES.crateBreaking])
+    expect(breaking.destroyed).toBe(false)
+
+    sceneMock.time.now = 1000 + 4 * CRATE_BREAKING_STEP_MS
+    renderer.render(state([[FLOOR, FLOOR]]))
+    expect(breaking.destroy).toHaveBeenCalledOnce()
+    renderer.render(state([[FLOOR, FLOOR]]))
+    expect(breaking.destroy).toHaveBeenCalledOnce()
+    expect(images).toHaveLength(3)
+  })
+
+  it('does not break anything on the first draw or for other tile changes', () => {
+    const { scene, images } = createSceneMock()
+    const renderer = new MapRenderer(scene)
+
+    renderer.render(state([[FLOOR, WALL_DESTRUCTIBLE, WALL]]))
+    renderer.render(state([[WALL_DESTRUCTIBLE, SPAWN, FLOOR]]))
+    renderer.render(state([[SPAWN, SPAWN, FLOOR]]))
+
+    expect(images).toHaveLength(3)
+  })
+
+  it('cleans up a crate break still playing on destroy() or when its cell leaves the map', () => {
+    const shrink = createSceneMock()
+    const shrinking = new MapRenderer(shrink.scene)
+    shrinking.render(state([[FLOOR, WALL_DESTRUCTIBLE]]))
+    shrinking.render(state([[FLOOR, FLOOR]]))
+    const breakingOnShrink = shrink.images[2]
+    shrinking.render(state([[FLOOR]]))
+    expect(breakingOnShrink.destroy).toHaveBeenCalledOnce()
+
+    const { scene, images } = createSceneMock()
+    const renderer = new MapRenderer(scene)
+    renderer.render(state([[WALL_DESTRUCTIBLE]]))
+    renderer.render(state([[FLOOR]]))
+    const breaking = images[1]
+    renderer.destroy()
+    renderer.destroy()
+    expect(breaking.destroy).toHaveBeenCalledOnce()
+  })
+
+  it('makes spawn points glow by alternating their two frames with the scene time', () => {
+    const { scene, sceneMock, images } = createSceneMock()
+    const renderer = new MapRenderer(scene)
+    const gameState = state([[SPAWN, FLOOR]])
+
+    renderer.render(gameState)
+    expect(images[0].frame).toBe(MAP_TILE_FRAMES.spawn[0])
+
+    sceneMock.time.now = SPAWN_GLOW_FRAME_MS
+    renderer.render(gameState)
+    expect(images[0].frame).toBe(MAP_TILE_FRAMES.spawn[1])
+
+    sceneMock.time.now = 2 * SPAWN_GLOW_FRAME_MS
+    renderer.render(gameState)
+    expect(images[0].frame).toBe(MAP_TILE_FRAMES.spawn[0])
+
+    expect(images).toHaveLength(2)
+    expect(images[1].setFrame).not.toHaveBeenCalled()
   })
 
   it('destroys the images that fall outside new map dimensions and skips missing cells', () => {

@@ -114,7 +114,7 @@ function asBotStrategy(rl: RLBotStrategy): BotStrategy {
   }
 }
 
-/** Fabrique d'entité pour un ennemi RL. */
+/** Fabrique d'entité pour un ennemi RL, marquée `variant: 'rl'`. */
 function createRlEnemy(rl: RLBotStrategy) {
   return (id: string, position: Position): BotEntity => ({
     id,
@@ -125,6 +125,8 @@ function createRlEnemy(rl: RLBotStrategy) {
     abilities: ['none'],
     alive: true,
     direction: 'right',
+    // Marqueur lu par le rendu pour distinguer le mode RL (#250, #256).
+    variant: 'rl',
   })
 }
 

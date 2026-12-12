@@ -44,8 +44,8 @@ fenêtre concernée, éditer, puis valider.
 
 | Lignes | Section |
 |---|---|
-| 1–73 | En-tête (rappels d'architecture) + imports |
-| 74–85 | Constantes de démo (`BOTS_BOMB_FUSION = 3`, `BOMBER_NEAR_OWN_BOMB`, `SPRINTER_STUN_TICKS`, `TRACKER_SPEED_NORMAL`) |
+| 1–73 | En-tête (rappels d'architecture) + imports (dont `BOMB_FUSION_TICKS` de `src/objects/config.ts`) |
+| 74–85 | Constantes de démo (`BOMBER_NEAR_OWN_BOMB`, `SPRINTER_STUN_TICKS`, `TRACKER_SPEED_NORMAL`) — la mèche n'est plus une constante locale, voir `BOMB_FUSION_TICKS` |
 | 86–117 | Types (`BotGroup` = `'base'`, union `BotId`, `BotDef`, `Bot`, `VisualExplosion`) |
 | 118–164 | **Fonctions exportées (cibles des tests)** : `addBotBomb`, `stepBombs` (délègue au `tick()` du Core), `damageGuardian` |
 | 165–253 | État global + helpers de lecture / géométrie (glue vers le Core) |
@@ -79,13 +79,14 @@ fenêtre concernée, éditer, puis valider.
    `cb-<id>` (checkbox) et `state-<id>` (ligne d'état) par bot.
 5. **Textes = règles** : le `<h1>` (« vraies stratégies + vrai Core · dev server
    requis (npm run dev) ») et l'infobar (« portée 3, détonation 3 ticks — règles
-   du Core : décompte puis détonation ») doivent rester cohérents avec la
-   constante `BOTS_BOMB_FUSION`.
+   du Core : décompte puis détonation ») doivent rester cohérents avec
+   `BOMB_FUSION_TICKS` (`src/objects/config.ts`).
 
 ## Règles métier à ne pas casser
 
-- Mèche des bombes bots = **3 ticks** (`BOTS_BOMB_FUSION`, identique au `BOMB_FUSION`
-  du Core) : **décompte d'abord, détonation ensuite**. `stepBombs` délègue au vrai
+- Mèche des bombes bots = **3 ticks**, lue dans `BOMB_FUSION_TICKS`
+  (`src/objects/config.ts`, la même que le Core) — ne pas redéfinir de constante
+  locale : **décompte d'abord, détonation ensuite**. `stepBombs` délègue au vrai
   `tick()` du Core — ne pas réimplémenter.
 - Mécanique de démonstration explicite (absente du Core, à documenter si modifiée) :
   les bombes du joueur et du Bomber cassent le PREMIER mur `WALL` touché

@@ -9,13 +9,16 @@ import {
   ITEM_DESPAWN_TICKS,
   ITEM_DROP_CHANCE,
   ITEM_DROP_WEIGHTS,
+  PLAYER_MAX_HEALTH,
 } from '../config';
 
 describe('objects/config — bombes', () => {
-  it('utilise la même durée de mèche que le Core (BOMB_FUSION dans core/actions.ts)', () => {
-    // Le Core code pour l'instant BOMB_FUSION = 3 en dur ; cette assertion
-    // est un filet de sécurité tant que le Core ne lit pas la config.
+  it('fixe la durée de mèche lue par placeBomb (Core) à 3 ticks', () => {
     expect(BOMB_FUSION_TICKS).toBe(3);
+  });
+
+  it('donne 3 PV de base aux joueurs (décision de jeu, tous les modes)', () => {
+    expect(PLAYER_MAX_HEALTH).toBe(3);
   });
 
   it('expose des valeurs par défaut valides pour la portée et les dégâts', () => {
