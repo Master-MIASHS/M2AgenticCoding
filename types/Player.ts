@@ -38,4 +38,53 @@ export interface Player {
    * Absente = aucune capacité temporaire en cours.
    */
   abilityTimers?: Record<string, number>;
+  /** Bouclier courant (boost `shield`, temporaire : voir `boostTimers`). */
+  shield?: number;
+  /**
+   * Ticks restants des boosts TEMPORAIRES de stat (`speed_up`, `shield`,
+   * durées `EFFECT_DURATIONS` de `objects/config.ts`). Décrémentée à chaque
+   * `tick()` (Core) : à 0, la stat reprend sa valeur de `boostBase` et la
+   * clé est retirée. Re-ramasser le même boost pendant qu'il est actif ne
+   * cumule pas : la durée est rafraîchie, la stat ne bouge pas.
+   * Absente = aucun boost temporaire en cours.
+   */
+  boostTimers?: { speed?: number; shield?: number };
+  /**
+   * Valeur de la stat AVANT le boost temporaire en cours, restaurée à son
+   * expiration. Mêmes clés que `boostTimers`, présentes et absentes ensemble.
+   */
+  boostBase?: { speed?: number; shield?: number };
+  /**
+   * Invincibilité restante, en millisecondes (`INVINCIBILITY_MS` de
+   * `objects/config.ts`, posée après chaque dégât de contact ou
+   * d'explosion par `resolveGameRules`). Tant qu'elle est > 0, le joueur
+   * ne prend aucun dégât. Décrémentée par `advanceTime` (Core), jamais sous 0.
+   * Absente = pas invincible.
+   */
+  invincibleMs?: number;
+  /**
+   * Ids des ennemis vivants sur la case du joueur lors de la dernière
+   * résolution des règles. Un ennemi ne blesse au contact que s'il n'y
+   * était pas déjà : le joueur et cet ennemi doivent se séparer puis se
+   * retoucher pour un nouveau dégât. Absente = aucun ennemi au contact.
+   */
+  touchingEnemyIds?: string[];
+  /**
+   * Cause de la mort, posée par le Core au moment où `alive` passe à `false`
+   * (absente tant que le joueur vit) :
+   * - `'explosion'` : flamme d'une bombe de joueur ou d'ennemi (y compris la sienne) ;
+   * - `'trap'` : flamme d'une bombe de caisse piégée ;
+   * - `'enemy'` : contact avec un ennemi ;
+   * - `'sudden-death'` : mur de la mort subite tombé sur sa case.
+   */
+  deathCause?: DeathCause;
+  /**
+   * Source de la mort quand elle est connue : `ownerId` de la bombe
+   * (`'explosion'`, éventuellement l'id du joueur lui-même ; `'trap'` pour
+   * une caisse piégée) ou id de l'ennemi (`'enemy'`). Absente pour la mort subite.
+   */
+  deathSourceId?: string;
 }
+
+/** Cause de mort d'un joueur (voir `Player.deathCause`). */
+export type DeathCause = 'explosion' | 'enemy' | 'sudden-death' | 'trap';

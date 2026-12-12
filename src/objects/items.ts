@@ -78,3 +78,31 @@ export function pickUpItem<T extends PickupTarget>(
   }
   return { target: applyEffect(target, item.effect), pickedUp: true };
 }
+
+export interface CollectResult<T> {
+  target: T;
+  /** Items qui restent sur la carte. */
+  items: Item[];
+}
+
+/**
+ * Ramasse tous les items posés sur la case de `target` (via `pickUpItem`) :
+ * retourne le personnage mis à jour et les items restants, sans modifier la
+ * liste reçue. Les effets s'appliquent dans l'ordre de la liste.
+ */
+export function collectItems<T extends PickupTarget>(
+  items: readonly Item[],
+  target: T,
+  applyEffect: (target: T, effect: Effect) => T,
+): CollectResult<T> {
+  let current = target;
+  const remaining: Item[] = [];
+  for (const item of items) {
+    const result = pickUpItem(item, current, applyEffect);
+    current = result.target;
+    if (!result.pickedUp) {
+      remaining.push(item);
+    }
+  }
+  return { target: current, items: remaining };
+}
