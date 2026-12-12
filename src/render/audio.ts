@@ -7,6 +7,8 @@ export const AUDIO_KEYS = {
   bombPlaced: 'bomb-placed',
   explosion: 'explosion',
   playerDeath: 'player-death',
+  /** Bonus ramassé : `GameState.removedItems` avec la raison 'picked'. */
+  itemPickup: 'item-pickup',
 } as const;
 
 export type AudioCue = (typeof AUDIO_KEYS)[keyof typeof AUDIO_KEYS];
@@ -16,13 +18,19 @@ export const AUDIO_ASSET_PATHS: Record<AudioCue, string> = {
   [AUDIO_KEYS.bombPlaced]: assetPath('sfx-bomb-placed.wav'),
   [AUDIO_KEYS.explosion]: assetPath('sfx-explosion.wav'),
   [AUDIO_KEYS.playerDeath]: assetPath('sfx-player-death.wav'),
+  [AUDIO_KEYS.itemPickup]: assetPath('sfx-item-pickup.wav'),
 };
 
 /** Musique de fond, jouée en boucle pendant la partie (générée par le même script). */
 export const MUSIC_KEY = 'music-theme';
 export const MUSIC_ASSET_PATH = assetPath('music-theme.wav');
-// Multiplié par le volume global du joueur : la musique reste sous les effets sonores.
-export const MUSIC_VOLUME = 0.3;
+// Multiplié par le volume global du joueur : la musique reste bien sous les effets sonores.
+export const MUSIC_VOLUME = 0.12;
+/** Facteur appliqué à MUSIC_VOLUME pendant la pause, via AudioManager.setDucked(true). */
+export const MUSIC_PAUSE_FACTOR = 0.4;
+
+/** BaseSound n'expose pas setVolume dans ses types, mais tous les sons concrets de Phaser l'ont. */
+type MusicSound = Phaser.Sound.BaseSound & { setVolume(value: number): unknown };
 
 /** Charge chaque son de AUDIO_KEYS et la musique, sauf ceux déjà dans le cache audio. */
 export function preloadAudio(scene: Phaser.Scene): void {
@@ -36,10 +44,6 @@ export function preloadAudio(scene: Phaser.Scene): void {
     }
   }
 }
-
-// TODO: ramassage de bonus — un bonus qui disparaît de `GameState.items` a pu être
-// ramassé ou expiré (`despawnTimer`), et l'état ne permet pas de les distinguer.
-// Ajouter la clé et la détection quand l'état exposera la cause de la disparition.
 
 /**
  * Compare deux états successifs et retourne les sons à jouer (fonction pure, sans Phaser).
@@ -65,6 +69,13 @@ export function detectAudioCues(prev: GameState | null, next: GameState): AudioC
     if (wasAlive.get(player.id) === true && !player.alive) cues.push(AUDIO_KEYS.playerDeath);
   }
 
+  // removedItems ne décrit que la dernière étape, mais certaines étapes (mouvement des ennemis)
+  // ne la vident pas : une entrée déjà présente dans l'état précédent a déjà été jouée.
+  const alreadyRemoved = new Set((prev.removedItems ?? []).map((r) => r.id));
+  for (const removed of next.removedItems ?? []) {
+    if (removed.reason === 'picked' && !alreadyRemoved.has(removed.id)) cues.push(AUDIO_KEYS.itemPickup);
+  }
+
   return [...new Set(cues)];
 }
 
@@ -75,7 +86,8 @@ export function detectAudioCues(prev: GameState | null, next: GameState): AudioC
  */
 export class AudioManager {
   private previous: GameState | null = null;
-  private music: Phaser.Sound.BaseSound | null = null;
+  private music: MusicSound | null = null;
+  private ducked = false;
 
   constructor(private readonly scene: Phaser.Scene) {}
 
@@ -84,6 +96,16 @@ export class AudioManager {
     this.previous = state;
     this.updateMusic(state.status);
     for (const cue of cues) this.play(cue);
+  }
+
+  /**
+   * Atténue la musique (pause) ou lui rend son volume normal. Les effets sonores ne sont pas
+   * concernés. Sans musique en cours, l'état est retenu pour son prochain lancement.
+   */
+  setDucked(ducked: boolean): void {
+    if (ducked === this.ducked) return;
+    this.ducked = ducked;
+    this.music?.setVolume(this.musicVolume());
   }
 
   destroy(): void {
@@ -99,8 +121,15 @@ export class AudioManager {
       return;
     }
     if (this.music || !this.scene.cache.audio.exists(MUSIC_KEY)) return;
-    this.music = this.scene.sound.add(MUSIC_KEY, { loop: true, volume: MUSIC_VOLUME });
+    this.music = this.scene.sound.add(MUSIC_KEY, {
+      loop: true,
+      volume: this.musicVolume(),
+    }) as MusicSound;
     this.music.play();
+  }
+
+  private musicVolume(): number {
+    return this.ducked ? MUSIC_VOLUME * MUSIC_PAUSE_FACTOR : MUSIC_VOLUME;
   }
 
   private stopMusic(): void {

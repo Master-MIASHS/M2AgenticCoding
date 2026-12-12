@@ -37,6 +37,23 @@ export const MAP_TILE_FRAMES = {
   spawn: [63, 64],
 } as const
 
+/** Durée d'affichage de chaque frame de la lueur du point d'apparition (2 changements par seconde). */
+export const SPAWN_GLOW_FRAME_MS = 500
+
+/** Durée d'affichage de chaque étape du bris de la caisse : 4 étapes, environ 300 ms. */
+export const CRATE_BREAKING_STEP_MS = 75
+
+/**
+ * Frame de la lueur du point d'apparition au temps de scène `timeMs` : les deux
+ * frames de MAP_TILE_FRAMES.spawn alternent toutes les SPAWN_GLOW_FRAME_MS.
+ * Fonction pure du temps, pour que tous les points d'apparition luisent ensemble.
+ */
+export function spawnGlowFrame(timeMs: number): number {
+  const { spawn } = MAP_TILE_FRAMES
+  if (!Number.isFinite(timeMs) || timeMs < 0) return spawn[0]
+  return spawn[Math.floor(timeMs / SPAWN_GLOW_FRAME_MS) % spawn.length]
+}
+
 /** Ce qui borde un dessus de mur, à gauche ou à droite. */
 export const WALL_SIDE = {
   /** Pas de mur : le bord du dessus est tracé. */
@@ -64,10 +81,14 @@ export function preloadMapTiles(scene: Phaser.Scene, textureKey = MAP_TILES_TEXT
  * qu'une case garde toujours la même apparence et que la carte ne paraisse pas
  * répétitive ; le sol est assombri sous un mur ou une caisse. Les murs voisins
  * se raccordent : un mur posé sur un autre ne montre que son dessus, et les bords
- * ne sont tracés que là où le mur s'arrête. Le point d'apparition renvoie sa
- * première frame : `MAP_TILE_FRAMES.spawn` donne les deux.
+ * ne sont tracés que là où le mur s'arrête. Le point d'apparition luit : sa
+ * frame dépend du temps de scène `timeMs` (voir spawnGlowFrame), 0 par défaut.
  */
-export function mapTileFrame(map: Readonly<Pick<GameMap, 'tiles'>>, position: Position): number {
+export function mapTileFrame(
+  map: Readonly<Pick<GameMap, 'tiles'>>,
+  position: Position,
+  timeMs = 0,
+): number {
   const { x, y } = position
   const isWall = (dx: number, dy: number) => map.tiles[y + dy]?.[x + dx] === TileType.WALL
   switch (map.tiles[y]?.[x]) {
@@ -82,7 +103,7 @@ export function mapTileFrame(map: Readonly<Pick<GameMap, 'tiles'>>, position: Po
     case TileType.WALL_DESTRUCTIBLE:
       return MAP_TILE_FRAMES.crate
     case TileType.SPAWN:
-      return MAP_TILE_FRAMES.spawn[0]
+      return spawnGlowFrame(timeMs)
     default: {
       const above = map.tiles[y - 1]?.[x]
       if (above === TileType.WALL || above === TileType.WALL_DESTRUCTIBLE) {

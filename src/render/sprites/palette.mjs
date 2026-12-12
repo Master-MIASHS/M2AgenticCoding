@@ -150,6 +150,30 @@ export const UNKNOWN_ENEMY = {
   shine: '#f1eff5',
 }
 
+/**
+ * Ennemi adaptatif (variante `adaptative`) : liseré violet, yeux lumineux magenta,
+ * corps teinté de violet. `tint` est la couleur vers laquelle tire tout le corps.
+ */
+export const ADAPTIVE_ENEMY = {
+  tint: '#9b4dff',
+  outline: '#6a1fd1',
+  eyes: '#ff6bf2',
+  glow: '#ffd1fb',
+}
+
+/**
+ * Ennemi RL (variante `rl`) : antenne et piste de circuit cyan, yeux-diodes cyan,
+ * corps teinté de bleu-vert. `tint` est la couleur vers laquelle tire tout le corps.
+ */
+export const RL_ENEMY = {
+  tint: '#1fb8d6',
+  stalk: '#2a6f86',
+  led: '#5ff8ff',
+  ledOff: '#1a8aa3',
+  trace: '#0d5e73',
+  node: '#9ffcff',
+}
+
 /** Herbe du sol, de la touffe la plus sombre à la pointe éclairée. */
 export const GRASS = {
   deep: '#4a7a2b',
@@ -190,4 +214,18 @@ export const SPAWN_PAD = {
   ringLight: '#58c7e8',
   core: '#c9f5ff',
   glow: '#ffffff',
+}
+
+/**
+ * Seconde apparence du joueur (`playerAlt.mjs`) : teinte (°), saturation et
+ * luminosité minimale de chaque partie recolorée. La luminosité de chaque pixel
+ * part de `minValue` et suit celle de la planche d'origine, qui garde son ombrage.
+ */
+export const PLAYER_ALT = {
+  /** Sweat et baskets rouge cerise (bleus sur la planche d'origine). */
+  outfit: { hue: 352, saturation: 0.78, minValue: 0.12 },
+  /** Cheveux blond platine (bruns à l'origine). */
+  hair: { hue: 48, saturation: 0.42, minValue: 0.32 },
+  /** Bandeau vert sapin qui ceint la chevelure. */
+  band: { hue: 150, saturation: 0.7, minValue: 0.12 },
 }

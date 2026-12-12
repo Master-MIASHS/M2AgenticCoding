@@ -1,16 +1,54 @@
 import type Phaser from 'phaser'
 import type { Direction } from '../../../types/Direction'
 import type { GameState } from '../../../types/GameState'
+import { TileType } from '../../../types/Map'
 import type { Player } from '../../../types/Player'
 import type { Position } from '../../../types/Position'
 import { assetPath } from '../assetPath'
+import { blinkAlpha } from './animationMath'
 import { DustEffects } from './dustEffect'
+import { sceneNow, type RenderNow } from './renderClock'
 
 export const PLAYER_TEXTURE_KEY = 'player-character'
 export const PLAYER_ASSET_PATH = assetPath('player-character.png')
 
+/**
+ * Seconde apparence : même gabarit 4 × 4 que `player-character.png` (mêmes
+ * découpes et décalages), autres couleurs et coiffure. Générée par
+ * `src/render/sprites/playerAlt.mjs`.
+ */
+export const PLAYER_ALT_TEXTURE_KEY = 'player-character-alt'
+export const PLAYER_ALT_ASSET_PATH = assetPath('player-character-alt.png')
+
+/** Apparence d'un joueur : planche d'origine ou seconde planche. */
+export type PlayerLook = 'classic' | 'alt'
+
+/** À appeler dans le preload() de la scène : charge les deux apparences. */
+export function preloadPlayerTextures(scene: Phaser.Scene): void {
+  for (const [key, path] of [
+    [PLAYER_TEXTURE_KEY, PLAYER_ASSET_PATH],
+    [PLAYER_ALT_TEXTURE_KEY, PLAYER_ALT_ASSET_PATH],
+  ] as const) {
+    if (!scene.textures.exists(key)) scene.load.image(key, path)
+  }
+}
+
 export interface PlayerRendererOptions {
+  /**
+   * Temps de rendu, en ms. Par défaut `scene.time.now` ; GameScene y branche une
+   * horloge qui exclut la pause (voir renderClock.ts).
+   */
+  readonly now?: RenderNow
+  /** Planche de l'apparence 'classic' (par défaut `PLAYER_TEXTURE_KEY`). */
   readonly textureKey?: string
+  /** Planche de l'apparence 'alt' (par défaut `PLAYER_ALT_TEXTURE_KEY`). */
+  readonly altTextureKey?: string
+  /**
+   * Apparence de chaque joueur, par `Player.id` ; un joueur absent garde
+   * 'classic'. La teinte de `playerTints` s'applique en plus, quelle que soit
+   * l'apparence.
+   */
+  readonly playerLooks?: Readonly<Record<string, PlayerLook>>
   readonly tileSize?: number
   readonly depth?: number
   readonly walkFrameRate?: number
@@ -30,6 +68,8 @@ export interface PlayerRendererOptions {
 
 interface RenderedPlayer {
   readonly sprite: Phaser.GameObjects.Sprite
+  /** Planche du joueur, selon son apparence. */
+  readonly textureKey: string
   readonly baseScaleX: number
   readonly baseScaleY: number
   lastPosition: Position
@@ -58,7 +98,8 @@ const WALK_COLUMNS = [1, 2, 3, 2] as const
  * `player-character.png`). Les images de marche dérivent vers la gauche d'une
  * colonne à l'autre : sans correction, le personnage recule en allant à droite.
  * Chaque image est découpée avec ce décalage pour recentrer la silhouette.
- * À remesurer si la planche est remplacée.
+ * À remesurer si la planche est remplacée. La planche alternative
+ * (`player-character-alt.png`) en est dérivée pixel pour pixel : mêmes décalages.
  */
 const FRAME_CENTER_OFFSETS: Readonly<Record<Direction, readonly number[]>> = {
   down: [28, -3, -18, -35],
@@ -69,6 +110,17 @@ const FRAME_CENTER_OFFSETS: Readonly<Record<Direction, readonly number[]>> = {
 /** Au-delà de ce retard (en cases), le sprite est replacé directement sur sa case. */
 const MAX_SLIDE_TILES = 1.5
 
+/** Opacité d'un joueur qui traverse une caisse grâce au wall-pass. */
+export const PLAYER_IN_WALL_ALPHA = 0.5
+
+/**
+ * Temps d'invincibilité restant après un dégât. Le Core ajoutera `invincibleMs` à
+ * `Player` (types/Player.ts) ; en attendant, le champ est lu de façon tolérante.
+ */
+function invincibleMsOf(player: Player): number {
+  return (player as Player & { invincibleMs?: number }).invincibleMs ?? 0
+}
+
 /** Teinte neutre de Phaser : le sprite garde ses couleurs. */
 export const NO_TINT = 0xffffff
 
@@ -76,8 +128,13 @@ export const NO_TINT = 0xffffff
 export const DEFAULT_PLAYER_TINTS: readonly number[] = [NO_TINT, 0xff9a7a, 0x9be89a, 0xd0a8ff]
 
 export class PlayerRenderer {
+  private readonly now: RenderNow
   private readonly players = new Map<Player['id'], RenderedPlayer>()
   private readonly textureKey: string
+  private readonly altTextureKey: string
+  private readonly playerLooks: Readonly<Record<string, PlayerLook>>
+  /** Planches déjà découpées et animées. */
+  private readonly preparedTextures = new Set<string>()
   private readonly tileSize: number
   private readonly depth: number
   private readonly walkFrameRate: number
@@ -91,7 +148,10 @@ export class PlayerRenderer {
     private readonly scene: Phaser.Scene,
     options: PlayerRendererOptions = {},
   ) {
+    this.now = options.now ?? sceneNow(scene)
     this.textureKey = options.textureKey ?? PLAYER_TEXTURE_KEY
+    this.altTextureKey = options.altTextureKey ?? PLAYER_ALT_TEXTURE_KEY
+    this.playerLooks = options.playerLooks ?? {}
     this.tileSize = options.tileSize ?? 64
     this.depth = options.depth ?? 10
     this.walkFrameRate = options.walkFrameRate ?? 8
@@ -101,7 +161,8 @@ export class PlayerRenderer {
     this.dust = options.dust === false ? null : new DustEffects(scene, this.tileSize)
     this.playerTints = options.playerTints ?? DEFAULT_PLAYER_TINTS
 
-    this.createAnimations()
+    // La planche alternative n'est découpée qu'au premier joueur qui la porte.
+    this.prepareTexture(this.textureKey)
   }
 
   render(state: GameState): void {
@@ -111,7 +172,7 @@ export class PlayerRenderer {
       visiblePlayerIds.add(player.id)
 
       const renderedPlayer = this.players.get(player.id) ?? this.createPlayer(player, index)
-      this.updatePlayer(renderedPlayer, player)
+      this.updatePlayer(renderedPlayer, player, state)
     }
 
     this.removeMissingPlayers(visiblePlayerIds)
@@ -127,11 +188,13 @@ export class PlayerRenderer {
   }
 
   private createPlayer(player: Player, index: number): RenderedPlayer {
+    const textureKey = this.playerLooks[player.id] === 'alt' ? this.altTextureKey : this.textureKey
+    this.prepareTexture(textureKey)
     const sprite = this.scene.add.sprite(
       this.gridToWorld(player.position.x),
       this.gridToWorld(player.position.y),
-      this.textureKey,
-      this.frameName(player.direction, IDLE_COLUMN),
+      textureKey,
+      frameName(textureKey, player.direction, IDLE_COLUMN),
     )
 
     sprite.setDepth(this.depth)
@@ -146,6 +209,7 @@ export class PlayerRenderer {
 
     const renderedPlayer: RenderedPlayer = {
       sprite,
+      textureKey,
       baseScaleX: sprite.scaleX,
       baseScaleY: sprite.scaleY,
       lastPosition: { ...player.position },
@@ -165,7 +229,7 @@ export class PlayerRenderer {
     return renderedPlayer
   }
 
-  private updatePlayer(renderedPlayer: RenderedPlayer, player: Player): void {
+  private updatePlayer(renderedPlayer: RenderedPlayer, player: Player, state: GameState): void {
     const { sprite } = renderedPlayer
     const positionChanged =
       renderedPlayer.lastPosition.x !== player.position.x ||
@@ -184,8 +248,10 @@ export class PlayerRenderer {
       this.restorePlayer(renderedPlayer)
     }
 
+    sprite.setAlpha(this.playerAlpha(player, state))
+
     if (positionChanged) {
-      renderedPlayer.lastMovedAt = this.scene.time.now
+      renderedPlayer.lastMovedAt = this.now()
       // La poussière du pas précédent n'a pas eu le temps de partir (pas enchaînés) :
       // le sprite touche presque sa case, on la lance maintenant.
       this.spawnPendingDust(renderedPlayer)
@@ -203,12 +269,12 @@ export class PlayerRenderer {
     const inferredMovement =
       positionChanged ||
       sliding ||
-      this.scene.time.now - renderedPlayer.lastMovedAt <= this.movementHoldMs
+      this.now() - renderedPlayer.lastMovedAt <= this.movementHoldMs
 
     if (inferredMovement) {
-      this.playWalk(sprite, player.direction)
+      this.playWalk(sprite, renderedPlayer.textureKey, player.direction)
     } else {
-      this.showIdle(sprite, player.direction)
+      this.showIdle(sprite, renderedPlayer.textureKey, player.direction)
     }
 
     this.rememberPlayerState(renderedPlayer, player)
@@ -224,7 +290,7 @@ export class PlayerRenderer {
   private moveSprite(renderedPlayer: RenderedPlayer, player: Player): boolean {
     const toX = this.gridToWorld(player.position.x)
     const toY = this.gridToWorld(player.position.y)
-    const now = this.scene.time.now
+    const now = this.now()
 
     if (toX !== renderedPlayer.toX || toY !== renderedPlayer.toY) {
       const lag = Math.hypot(toX - renderedPlayer.x, toY - renderedPlayer.y)
@@ -255,6 +321,19 @@ export class PlayerRenderer {
     return progress < 1
   }
 
+  /**
+   * Opacité d'un joueur vivant : à moitié transparent dans une caisse qu'il traverse
+   * (wall-pass), et clignotant tant qu'il est invincible ; les deux se combinent.
+   * Lu dans l'état seulement : le rendu ne décide ni de l'invincibilité ni du passage.
+   */
+  private playerAlpha(player: Player, state: GameState): number {
+    const inWall =
+      player.abilities?.canPassDestructible === true &&
+      state.map?.tiles[player.position.y]?.[player.position.x] === TileType.WALL_DESTRUCTIBLE
+    const base = inWall ? PLAYER_IN_WALL_ALPHA : 1
+    return invincibleMsOf(player) > 0 ? base * blinkAlpha(this.now()) : base
+  }
+
   private spawnPendingDust(renderedPlayer: RenderedPlayer): void {
     const pending = renderedPlayer.pendingDust
     if (!pending) {
@@ -265,17 +344,17 @@ export class PlayerRenderer {
     this.dust?.spawn(pending.position, pending.direction)
   }
 
-  private playWalk(sprite: Phaser.GameObjects.Sprite, direction: Direction): void {
-    const animationKey = this.animationKey(direction)
+  private playWalk(sprite: Phaser.GameObjects.Sprite, textureKey: string, direction: Direction): void {
+    const animationKey = this.animationKey(textureKey, direction)
 
     if (sprite.anims.currentAnim?.key !== animationKey || !sprite.anims.isPlaying) {
       sprite.play(animationKey)
     }
   }
 
-  private showIdle(sprite: Phaser.GameObjects.Sprite, direction: Direction): void {
+  private showIdle(sprite: Phaser.GameObjects.Sprite, textureKey: string, direction: Direction): void {
     sprite.anims.stop()
-    sprite.setFrame(this.frameName(direction, IDLE_COLUMN))
+    sprite.setFrame(frameName(textureKey, direction, IDLE_COLUMN))
   }
 
   private playDeath(renderedPlayer: RenderedPlayer): void {
@@ -330,15 +409,18 @@ export class PlayerRenderer {
     renderedPlayer.sprite.destroy()
   }
 
-  private createAnimations(): void {
-    const texture = this.scene.textures.get(this.textureKey)
+  /** Découpe les frames d'une planche et crée ses animations de marche, une fois. */
+  private prepareTexture(textureKey: string): void {
+    if (this.preparedTextures.has(textureKey)) return
+    this.preparedTextures.add(textureKey)
+    const texture = this.scene.textures.get(textureKey)
     const source = texture.getSourceImage() as { width: number; height: number }
 
     for (const [row, direction] of DIRECTIONS.entries()) {
       for (let column = 0; column < FRAME_COLUMNS; column += 1) {
-        const frameName = this.frameName(direction, column)
+        const name = frameName(textureKey, direction, column)
 
-        if (texture.has(frameName)) {
+        if (texture.has(name)) {
           continue
         }
 
@@ -347,17 +429,17 @@ export class PlayerRenderer {
         const right = Math.round(((column + 1) * source.width) / FRAME_COLUMNS)
         const bottom = Math.round(((row + 1) * source.height) / FRAME_ROWS)
 
-        texture.add(frameName, 0, x + (FRAME_CENTER_OFFSETS[direction][column] ?? 0), y, right - x, bottom - y)
+        texture.add(name, 0, x + (FRAME_CENTER_OFFSETS[direction][column] ?? 0), y, right - x, bottom - y)
       }
 
-      const animationKey = this.animationKey(direction)
+      const animationKey = this.animationKey(textureKey, direction)
 
       if (!this.scene.anims.exists(animationKey)) {
         this.scene.anims.create({
           key: animationKey,
           frames: WALK_COLUMNS.map((column) => ({
-            key: this.textureKey,
-            frame: this.frameName(direction, column),
+            key: textureKey,
+            frame: frameName(textureKey, direction, column),
           })),
           frameRate: this.walkFrameRate,
           repeat: -1,
@@ -366,15 +448,15 @@ export class PlayerRenderer {
     }
   }
 
-  private frameName(direction: Direction, column: number): string {
-    return `${this.textureKey}-${direction}-${column}`
-  }
-
-  private animationKey(direction: Direction): string {
-    return `${this.textureKey}-walk-${direction}-${this.walkFrameRate}`
+  private animationKey(textureKey: string, direction: Direction): string {
+    return `${textureKey}-walk-${direction}-${this.walkFrameRate}`
   }
 
   private gridToWorld(coordinate: number): number {
     return (coordinate + 0.5) * this.tileSize
   }
+}
+
+function frameName(textureKey: string, direction: Direction, column: number): string {
+  return `${textureKey}-${direction}-${column}`
 }

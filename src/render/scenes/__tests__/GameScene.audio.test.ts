@@ -9,6 +9,9 @@ const fakes = vi.hoisted(() => {
   class FakeScene {
     readonly textures = { exists: () => true }
     readonly load = { image: vi.fn() }
+    readonly time = { now: 0, paused: false }
+    readonly tweens = { pauseAll: vi.fn(), resumeAll: vi.fn() }
+    readonly anims = { pauseAll: vi.fn(), resumeAll: vi.fn() }
     private readonly handlers = new Map<string, { fn: () => void; ctx: unknown }>()
     readonly events = {
       once: (event: string, fn: () => void, ctx: unknown) => this.handlers.set(event, { fn, ctx }),
@@ -24,21 +27,27 @@ const fakes = vi.hoisted(() => {
     static instances: FakeAudioManager[] = []
     readonly update = vi.fn()
     readonly destroy = vi.fn()
+    readonly setDucked = vi.fn()
     constructor(readonly scene: unknown) {
       FakeAudioManager.instances.push(this)
     }
   }
 
+  const renderers: { render: ReturnType<typeof vi.fn> }[] = []
   const fakeRenderer = () =>
     class {
       render = vi.fn()
       destroy = vi.fn()
+      constructor() {
+        renderers.push(this)
+      }
     }
 
   return {
     FakeScene,
     FakeAudioManager,
     fakeRenderer,
+    renderers,
     preloadAudio: vi.fn(),
     preloadItemTexture: vi.fn(),
   }
@@ -51,10 +60,12 @@ vi.mock('../../audio', () => ({
   AudioManager: fakes.FakeAudioManager,
   preloadAudio: fakes.preloadAudio,
 }))
+vi.mock('../../renderers/MapRenderer', () => ({ MapRenderer: fakes.fakeRenderer() }))
 vi.mock('../../renderers/PlayerRenderer', () => ({
   PLAYER_ASSET_PATH: '',
   PLAYER_TEXTURE_KEY: '',
   PlayerRenderer: fakes.fakeRenderer(),
+  preloadPlayerTextures: vi.fn(),
 }))
 vi.mock('../../renderers/BombRenderer', () => ({
   BombRenderer: fakes.fakeRenderer(),
@@ -124,5 +135,42 @@ describe('GameScene — AudioManager', () => {
     expect(audio.destroy).toHaveBeenCalledTimes(1)
     scene.setGameState(state)
     expect(audio.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('GameScene — pause', () => {
+  beforeEach(() => {
+    fakes.FakeAudioManager.instances = []
+    fakes.renderers.length = 0
+    vi.clearAllMocks()
+  })
+
+  it('setPaused(true) fige horloge, tweens et animations, et baisse la musique', () => {
+    const { scene, audio } = createScene()
+    scene.setPaused(true)
+    expect(scene.time.paused).toBe(true)
+    expect(scene.tweens.pauseAll).toHaveBeenCalledTimes(1)
+    expect(scene.anims.pauseAll).toHaveBeenCalledTimes(1)
+    expect(audio.setDucked).toHaveBeenLastCalledWith(true)
+
+    scene.setPaused(false)
+    expect(scene.time.paused).toBe(false)
+    expect(scene.tweens.resumeAll).toHaveBeenCalledTimes(1)
+    expect(scene.anims.resumeAll).toHaveBeenCalledTimes(1)
+    expect(audio.setDucked).toHaveBeenLastCalledWith(false)
+  })
+
+  it('ne redessine plus rien en pause : les animations calculées sur time.now restent figées', () => {
+    const { scene } = createScene()
+    scene.setGameState(state)
+    fakes.renderers.forEach((r) => r.render.mockClear())
+
+    scene.setPaused(true)
+    scene.update()
+    expect(fakes.renderers.every((r) => r.render.mock.calls.length === 0)).toBe(true)
+
+    scene.setPaused(false)
+    scene.update()
+    expect(fakes.renderers.every((r) => r.render.mock.calls.length === 1)).toBe(true)
   })
 })

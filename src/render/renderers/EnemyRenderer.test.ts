@@ -2,8 +2,10 @@ import type Phaser from 'phaser'
 import { describe, expect, it, vi } from 'vitest'
 import { TileType } from '../../../types/Map'
 import type { Position } from '../../../types/Position'
+import { ENEMY_VARIANT_TYPES, ENEMY_VARIANTS } from '../sprites/enemyRows.mjs'
 import {
   ENEMY_ASSET_PATH,
+  ENEMY_HIT_BLINK_MS,
   ENEMY_FRAME_SIZE,
   ENEMY_ROWS,
   ENEMY_TEXTURE_KEY,
@@ -20,6 +22,9 @@ const IDLE_COLUMNS = [0, 1]
 const MOVE_COLUMNS = [2, 3, 4, 5]
 const ACTION_COLUMNS = [6, 7]
 const POOF_ROW = 7
+/** Premières lignes des variantes : adaptative (8 à 13), puis RL (14 à 19). */
+const VARIANT_FIRST_ROW = { adaptative: 8, rl: 14 } as const
+const BASE_TYPES = ['slime', 'ghost', 'tracker', 'bomber', 'sprinter', 'gardien'] as const
 const TILE_SIZE = 64
 
 interface SpriteMock {
@@ -125,12 +130,23 @@ function columnOf(sprite: SpriteMock, look: keyof typeof ENEMY_ROWS) {
   return Number(sprite.frame) - ENEMY_ROWS[look] * SHEET_COLUMNS
 }
 
+function rowOf(sprite: SpriteMock) {
+  return Math.floor(Number(sprite.frame) / SHEET_COLUMNS)
+}
+
+function variantColumnOf(sprite: SpriteMock, row: number) {
+  return Number(sprite.frame) - row * SHEET_COLUMNS
+}
+
 describe('enemyLook', () => {
   it('maps each enemy type to its look, and anything else to the generic one', () => {
     for (const type of ['slime', 'ghost', 'tracker', 'bomber', 'sprinter', 'gardien'] as const) {
       expect(enemyLook(type)).toBe(type)
     }
+    expect(enemyLook('adaptive-ghost')).toBe('ghost')
+    expect(enemyLook('rl-tracker')).toBe('tracker')
     expect(enemyLook('titan')).toBe('unknown')
+    expect(enemyLook('rl-titan')).toBe('unknown')
     expect(enemyLook('toString')).toBe('unknown')
   })
 })
@@ -408,6 +424,108 @@ describe('EnemyRenderer', () => {
     expect(sprites).toHaveLength(2)
     for (const sprite of sprites) {
       expect(sprite.destroy).toHaveBeenCalledOnce()
+    }
+  })
+})
+
+describe('EnemyRenderer variants', () => {
+  it('reads each variant on the rows where enemies.mjs draws them, after the puff', () => {
+    expect(ENEMY_VARIANTS).toEqual(['adaptative', 'rl'])
+    expect(ENEMY_VARIANT_TYPES).toEqual([...BASE_TYPES])
+  })
+
+  it('shows each of the 6 types in each of the 3 variants on its own row', () => {
+    for (const [index, base] of BASE_TYPES.entries()) {
+      for (const variant of [undefined, 'adaptative', 'rl'] as const) {
+        const { sprites, renderAt } = createRenderer()
+        const type = variant === undefined ? base : `${variant === 'rl' ? 'rl' : 'adaptive'}-${base}`
+        renderAt(0, { enemies: [enemy({ type, variant })] })
+        renderAt(16, { enemies: [enemy({ type, variant })] })
+
+        const expectedRow =
+          variant === undefined ? ENEMY_ROWS[base] : VARIANT_FIRST_ROW[variant] + index
+        expect(rowOf(sprites[0]), `${type} (${variant ?? 'base'})`).toBe(expectedRow)
+      }
+    }
+  })
+
+  it('no longer shows an adaptive ghost as the generic "?"', () => {
+    const { sprites, renderAt } = createRenderer()
+
+    renderAt(0, { enemies: [enemy({ type: 'adaptive-ghost', variant: 'adaptative' })] })
+
+    expect(rowOf(sprites[0])).not.toBe(ENEMY_ROWS.unknown)
+    expect(rowOf(sprites[0])).toBe(VARIANT_FIRST_ROW.adaptative + 1)
+  })
+
+  it('falls back on the key prefix when the variant field is missing', () => {
+    const { sprites, renderAt } = createRenderer()
+
+    renderAt(0, { enemies: [enemy({ type: 'rl-bomber' })] })
+
+    expect(rowOf(sprites[0])).toBe(VARIANT_FIRST_ROW.rl + 3)
+  })
+
+  it('keeps the reactions of the base type: RL tracker on alert, adaptive ghost phasing', () => {
+    const tracker = createRenderer()
+    tracker.renderAt(0, {
+      enemies: [enemy({ type: 'rl-tracker', variant: 'rl', position: { x: 5, y: 5 } })],
+      players: [{ position: { x: 5, y: 3 }, alive: true }],
+    })
+    expect(ACTION_COLUMNS).toContain(variantColumnOf(tracker.sprites[0], VARIANT_FIRST_ROW.rl + 2))
+
+    const ghost = createRenderer()
+    ghost.renderAt(0, {
+      enemies: [enemy({ type: 'adaptive-ghost', variant: 'adaptative', position: { x: 1, y: 1 } })],
+      map: { tiles: [[TileType.FLOOR, TileType.FLOOR], [TileType.FLOOR, TileType.WALL_DESTRUCTIBLE]] },
+    })
+    expect(ghost.sprites[0].alpha).toBe(0.6)
+    expect(ACTION_COLUMNS).toContain(
+      variantColumnOf(ghost.sprites[0], VARIANT_FIRST_ROW.adaptative + 1),
+    )
+  })
+
+  it('makes an adaptive bomber throw its own bombs', () => {
+    const { sprites, renderAt } = createRenderer()
+    const bomber = enemy({ id: 'e-b', type: 'adaptive-bomber', variant: 'adaptative' })
+
+    renderAt(0, { enemies: [bomber] })
+    renderAt(100, { enemies: [bomber], bombs: [{ id: 'b1', ownerId: 'e-b' }] })
+
+    expect(variantColumnOf(sprites[0], VARIANT_FIRST_ROW.adaptative + 3)).toBe(ACTION_COLUMNS[0])
+  })
+})
+
+describe('EnemyRenderer hit blink', () => {
+  const withHp = (hp: number) => ({ enemies: [enemy({ stats: { hp } })] })
+
+  it('blinks for ENEMY_HIT_BLINK_MS when its hp drops, then is opaque again', () => {
+    expect(ENEMY_HIT_BLINK_MS).toBeGreaterThanOrEqual(400)
+    expect(ENEMY_HIT_BLINK_MS).toBeLessThanOrEqual(800)
+    const { sprites, renderAt } = createRenderer()
+
+    renderAt(0, withHp(3))
+    expect(sprites[0].alpha).toBe(1)
+
+    renderAt(1000, withHp(2))
+    const alphas = new Set<number>()
+    for (let now = 1000; now < 1000 + ENEMY_HIT_BLINK_MS; now += 20) {
+      renderAt(now, withHp(2))
+      alphas.add(sprites[0].alpha)
+    }
+    expect(alphas.size).toBeGreaterThan(1)
+    expect(Math.min(...alphas)).toBeLessThan(1)
+
+    renderAt(1000 + ENEMY_HIT_BLINK_MS + 1, withHp(2))
+    expect(sprites[0].alpha).toBe(1)
+  })
+
+  it('does not blink when it appears, or while its hp stays the same', () => {
+    const { sprites, renderAt } = createRenderer()
+
+    for (let now = 0; now < 800; now += 20) {
+      renderAt(now, withHp(3))
+      expect(sprites[0].alpha).toBe(1)
     }
   })
 })
