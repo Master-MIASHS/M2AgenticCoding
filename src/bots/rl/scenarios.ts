@@ -382,7 +382,19 @@ export function guardianEpisode(index: number): Episode {
  *   - si un ennemi est à portée (≤ 4 cases), le joueur FUIT, en choisissant
  *     le déplacement légal qui maximise sa distance ;
  *   - sinon il PATROUILLE : il garde son cap tant que c'est possible, et
- *     tourne dans l'ordre canonique quand il est bloqué.
+ *     tourne dans l'ordre canonique quand il est bloqué ;
+ *   - en joueur PRUDENT, il n'entre jamais sur une case de bombe, bien que
+ *     le Core l'y autorise (le joueur traverse toutes les bombes). C'est
+ *     sa politique de déplacement, pas une règle : `canMoveTo` n'est pas
+ *     modifié. Sans cette prudence, une bombe n'accule plus l'adversaire
+ *     dans un couloir, le Bomber RL apprend à ne jamais poser et les
+ *     valeurs des poursuivants dérivent (le Tracker RL finissait figé
+ *     contre un mur).
+ *
+ * Écarté, mesuré : le forcer en plus à QUITTER une zone de souffle dès
+ * qu'un pas le permet le rend trop bon esquiveur — le Bomber ne tue plus
+ * et cinq tests de comportement RL échouent. Sous un souffle, il garde
+ * donc le réflexe historique (il réagit à chaque tick et fuit l'agent).
  *
  * Les égalités sont tranchées par l'ordre de `DIRECTION_OFFSETS`, jamais au
  * hasard : l'entraînement reste reproductible au bit près.
@@ -418,9 +430,18 @@ export function scriptedOpponents(state: GameState, selfId: string): GameState {
     if (!sousSouffle && (courant.tick ?? 0) % 2 === 1) continue
 
     const distance = manhattan(position, agent.position)
-    const options = DIRECTION_OFFSETS.filter(({ dir }) =>
-      canMoveTo(courant, autre.id, neighbour(position, dir)),
-    )
+    // PRUDENCE : le Core laisse un joueur traverser toutes les bombes
+    // (décision de jeu actée), mais un joueur prudent n'entre pas sur une
+    // bombe. C'est un choix de l'adversaire scripté, pas une règle : sans
+    // lui, une bombe n'accule plus jamais l'adversaire dans un couloir, et
+    // le Bomber RL apprenait à ne jamais poser.
+    const options = DIRECTION_OFFSETS.filter(({ dir }) => {
+      const cible = neighbour(position, dir)
+      return (
+        canMoveTo(courant, autre.id, cible) &&
+        !(courant.bombs ?? []).some((b) => b.position.x === cible.x && b.position.y === cible.y)
+      )
+    })
     if (options.length === 0) continue
 
     let choix = options[0].dir
