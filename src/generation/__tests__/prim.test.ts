@@ -6,6 +6,7 @@ import { generateMap } from '../generateMap';
 import { isMapFullyAccessible } from '../grid';
 import { createRng } from '../rng';
 import { testAlgorithmContract } from './testAlgorithmContract';
+import { countCycles, isFree, spawnHasEscape } from './mapMetrics';
 
 // Contrat commun des algorithmes Maps : dimensions, 4 spawns accessibles, bordure, déterminisme.
 testAlgorithmContract('prim', generatePrimMap);
@@ -85,24 +86,32 @@ describe('generatePrimMap : propre à Prim', () => {
     }
   });
 
-  it('produit un labyrinthe parfait (relié, sans boucle) pour toutes les tailles de 5 à 20', () => {
+  it('garde toutes les cellules reliées pour toutes les tailles de 5 à 20', () => {
+    // L'arbre creusé n'est jamais rebouché : boucles et zones ouvertes ne font qu'ajouter du sol.
     for (let width = 5; width <= 20; width++) {
       for (let height = 5; height <= 20; height++) {
         for (const rng of [createRng(0), createRng(42), () => 0, () => 0.999999]) {
           const map = generatePrimMap({ width, height, rng });
           const cells = walkableCells(map);
           const mazeCells = Math.floor((width - 1) / 2) * Math.floor((height - 1) / 2);
-          // Toutes les cellules + un passage de moins que de cellules.
-          expect(cells).toHaveLength(2 * mazeCells - 1);
-          // Toutes les cases praticables se rejoignent, et E = V - 1 : c'est un arbre, sans boucle.
+          expect(cells.length).toBeGreaterThanOrEqual(2 * mazeCells - 1);
           expect(isMapFullyAccessible(map.tiles, cells)).toBe(true);
-          expect(countWalkableEdges(map)).toBe(cells.length - 1);
+          expect(countWalkableEdges(map)).toBeGreaterThanOrEqual(cells.length - 1);
           for (const spawn of map.spawnPoints) {
             expect(spawn.x % 2).toBe(1);
             expect(spawn.y % 2).toBe(1);
+            expect(spawnHasEscape(map, spawn)).toBe(true);
           }
         }
       }
+    }
+  });
+
+  it('ouvre des boucles et une zone 2x2 sur le 13x11 du niveau Moyen, pour chaque graine', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const map = generatePrimMap({ width: 13, height: 11, rng: createRng(seed) });
+      expect(countCycles(map, isFree), `seed ${seed}`).toBeGreaterThanOrEqual(2);
+      expect(hasOpenSquare(map), `seed ${seed}`).toBe(true);
     }
   });
 
@@ -122,12 +131,18 @@ describe('generatePrimMap : propre à Prim', () => {
     }
   });
 
-  it('garde les piliers (coordonnées paires) indestructibles', () => {
-    const map = generatePrimMap({ width: 11, height: 11, rng: () => 0 });
-    for (let y = 0; y < map.height; y += 2) {
-      for (let x = 0; x < map.width; x += 2) {
-        expect(map.tiles[y][x]).toBe(TileType.WALL);
+  it('ne rend jamais un pilier (coordonnées paires) cassable, et en ouvre au plus un par zone ouverte', () => {
+    for (const rng of [() => 0, () => 0.999999, createRng(5)]) {
+      const map = generatePrimMap({ width: 13, height: 11, rng });
+      let opened = 0;
+      for (let y = 0; y < map.height; y += 2) {
+        for (let x = 0; x < map.width; x += 2) {
+          expect(map.tiles[y][x]).not.toBe(TileType.WALL_DESTRUCTIBLE);
+          if (map.tiles[y][x] !== TileType.WALL) opened++;
+        }
       }
+      // 13x11 = 30 cellules : une seule zone ouverte.
+      expect(opened).toBeLessThanOrEqual(1);
     }
   });
 
@@ -154,7 +169,7 @@ describe("generateMap({ difficulty: 'prim' })", () => {
 const EXPECTED_RNG_0 = [
   '#######',
   '#S...S#',
-  '#.#D#D#',
+  '#.###D#',
   '#.....#',
   '#.#D#D#',
   '#S...S#',
@@ -162,10 +177,27 @@ const EXPECTED_RNG_0 = [
 ];
 const EXPECTED_RNG_1 = [
   '#######',
-  '#S#.#S#',
+  '#SD.DS#',
   '#.#.#.#',
-  '#.#.#.#',
+  '#.D.#.#',
   '#.#.#.#',
   '#S...S#',
   '#######',
 ];
+
+/** Vrai si un bloc 2x2 de la carte est entièrement praticable. */
+function hasOpenSquare(map: GameMap): boolean {
+  for (let y = 1; y < map.height - 2; y++) {
+    for (let x = 1; x < map.width - 2; x++) {
+      if (
+        isWalkable(map, { x, y }) &&
+        isWalkable(map, { x: x + 1, y }) &&
+        isWalkable(map, { x, y: y + 1 }) &&
+        isWalkable(map, { x: x + 1, y: y + 1 })
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}

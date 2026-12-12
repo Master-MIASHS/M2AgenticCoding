@@ -3,6 +3,10 @@ import { TileType, type GameMap } from '../../../types/Map';
 import type { Position } from '../../../types/Position';
 import { generateDfsMap } from '../algorithms/dfs';
 import { createRng } from '../rng';
+import { countCrates, countCycles, isFree, spawnHasEscape } from './mapMetrics';
+import { testAlgorithmContract } from './testAlgorithmContract';
+
+testAlgorithmContract('dfs', generateDfsMap);
 
 function neighbours({ x, y }: Position): Position[] {
   return [{ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 }];
@@ -114,26 +118,68 @@ describe('generateDfsMap', () => {
     expect(map.tiles[2][2]).toBe(TileType.WALL);
   });
 
-  it('produces a connected acyclic walkable graph across parities, rectangles and RNG orders', () => {
-    // Bounded regression matrix complements the proof for arbitrary supported sizes.
+  it('keeps every maze cell connected for all sizes, parities and RNG orders', () => {
+    // The carved spanning tree is never re-walled: braiding and open areas only add floor.
     for (let width = 5; width <= 20; width++) {
       for (let height = 5; height <= 20; height++) {
         for (const rng of [createRng(0), createRng(42), () => 0, () => 0.999999]) {
           const map = generateDfsMap({ width, height, rng });
           const { vertices, edges } = countWalkableGraph(map);
           const cells = Math.floor((width - 1) / 2) * Math.floor((height - 1) / 2);
-          expect(vertices).toBe(2 * cells - 1);
-          // Connectivity plus E = V - 1 proves this undirected graph is a tree.
+          expect(vertices).toBeGreaterThanOrEqual(2 * cells - 1);
           expect(reachableFrom(map, map.spawnPoints[0]).size).toBe(vertices);
-          expect(edges).toBe(vertices - 1);
+          expect(edges).toBeGreaterThanOrEqual(vertices - 1);
           expect(map.spawnPoints).toHaveLength(4);
           for (const spawn of map.spawnPoints) {
             expect(spawn.x % 2).toBe(1);
             expect(spawn.y % 2).toBe(1);
-            expect(neighbours(spawn).some((pos) => isWalkable(map, pos))).toBe(true);
+            expect(spawnHasEscape(map, spawn)).toBe(true);
           }
         }
       }
     }
   });
+
+  it('braids the 15 x 13 maze: at least 2 loops walkable without bombs, and a 2 x 2 open area', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const map = generateDfsMap({ width: 15, height: 13, rng: createRng(seed) });
+      expect(countCycles(map, isFree), `seed ${seed}`).toBeGreaterThanOrEqual(2);
+      expect(hasOpenSquare(map), `seed ${seed}`).toBe(true);
+    }
+  });
+
+  it('places its own crates, only on walls between two walkable cells, never on pillars or the border', () => {
+    for (const seed of [1, 42, 2026]) {
+      const map = generateDfsMap({ width: 15, height: 13, rng: createRng(seed) });
+      expect(countCrates(map)).toBeGreaterThanOrEqual(12);
+      for (let y = 0; y < map.height; y++) {
+        for (let x = 0; x < map.width; x++) {
+          if (map.tiles[y][x] !== TileType.WALL_DESTRUCTIBLE) continue;
+          const horizontal = x % 2 === 0;
+          expect(horizontal ? y % 2 : x % 2).toBe(1);
+          const before = horizontal ? { x: x - 1, y } : { x, y: y - 1 };
+          const after = horizontal ? { x: x + 1, y } : { x, y: y + 1 };
+          expect(isWalkable(map, before)).toBe(true);
+          expect(isWalkable(map, after)).toBe(true);
+        }
+      }
+    }
+  });
 });
+
+/** True when some 2 x 2 block of the map is entirely walkable. */
+function hasOpenSquare(map: GameMap): boolean {
+  for (let y = 1; y < map.height - 2; y++) {
+    for (let x = 1; x < map.width - 2; x++) {
+      if (
+        isWalkable(map, { x, y }) &&
+        isWalkable(map, { x: x + 1, y }) &&
+        isWalkable(map, { x, y: y + 1 }) &&
+        isWalkable(map, { x: x + 1, y: y + 1 })
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}

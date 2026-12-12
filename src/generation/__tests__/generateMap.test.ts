@@ -31,6 +31,12 @@ import { generateRandomMap } from '../algorithms/random';
 import { generateDfsMap } from '../algorithms/dfs';
 import { isMapFullyAccessible } from '../grid';
 import { TileType } from '../../../types/Map';
+import { countCrates, countCycles, crateDensity, isFree, spawnHasEscape } from './mapMetrics';
+
+/** Nombre de graines sur lesquelles les objectifs des labyrinthes sont vérifiés. */
+const SEEDS = 200;
+/** Densité moyenne de caisses de Prim 13x11 mesurée avant les boucles (9,91 caisses / 99 cases). */
+const PRIM_DENSITY_BEFORE = 0.1;
 
 describe('generateMap — difficulty "random"', () => {
   it('respecte les dimensions demandées et place 4 spawns accessibles', () => {
@@ -122,29 +128,21 @@ describe("generateMap — relance réellement après un échec de l'algorithme",
 });
 
 describe('generateMap — difficulty "dfs" (Difficile)', () => {
-  it('ajoute des murs cassables au labyrinthe (passage commun) en gardant les spawns accessibles', () => {
-    // Dans un labyrinthe à chemin unique, peu de cases peuvent être bouchées sans couper un spawn :
-    // certaines graines n'en reçoivent aucune. On vérifie donc sur un ensemble de graines.
-    let total = 0;
-    for (let seed = 1; seed <= 20; seed++) {
+  it('pose au moins 12 caisses sur chaque graine (aucune carte vide), spawns toujours reliés sans casser de caisse', () => {
+    for (let seed = 1; seed <= SEEDS; seed++) {
       const map = generateMap({ width: 15, height: 13, difficulty: 'dfs', seed });
-      total += map.tiles.flat().filter((t) => t === TileType.WALL_DESTRUCTIBLE).length;
-
+      expect(countCrates(map), `seed ${seed}`).toBeGreaterThanOrEqual(12);
       expect(map.spawnPoints).toHaveLength(4);
       expect(isMapFullyAccessible(map.tiles, map.spawnPoints), `seed ${seed}`).toBe(true);
     }
-    expect(total).toBeGreaterThan(0);
   });
 
-  it('produit bien le labyrinthe DFS de la seed demandée (en dehors des murs cassables ajoutés)', () => {
+  it('renvoie la carte du DFS telle quelle : le DFS pose ses propres caisses, pas le passage commun', () => {
     for (const seed of [1, 7, 42]) {
       const map = generateMap({ width: 15, height: 13, difficulty: 'dfs', seed });
       const maze = generateDfsMap({ width: 15, height: 13, rng: createRng(seed) });
-      // Le passage commun ne fait que poser des murs cassables sur du sol : on les remet en sol.
-      const withoutCrates = map.tiles.map((row) =>
-        row.map((t) => (t === TileType.WALL_DESTRUCTIBLE ? TileType.FLOOR : t)),
-      );
-      expect(withoutCrates, `seed ${seed}`).toEqual(maze.tiles);
+      expect(map.tiles, `seed ${seed}`).toEqual(maze.tiles);
+      expect(map.spawnPoints).toEqual(maze.spawnPoints);
     }
   });
 
@@ -152,6 +150,54 @@ describe('generateMap — difficulty "dfs" (Difficile)', () => {
     expect(generateMap({ width: 15, height: 13, difficulty: 'dfs', seed: 7 })).toEqual(
       generateMap({ width: 15, height: 13, difficulty: 'dfs', seed: 7 }),
     );
+  });
+});
+
+describe('generateMap — labyrinthes Moyen (Prim) et Difficile (DFS) plus ouverts', () => {
+  const LEVELS = [
+    { difficulty: 'prim', width: 13, height: 11 },
+    { difficulty: 'dfs', width: 15, height: 13 },
+  ] as const;
+
+  for (const { difficulty, width, height } of LEVELS) {
+    it(`${difficulty} ${width}x${height} : au moins 2 boucles, dont 2 sans casser de caisse, sur chaque graine`, () => {
+      for (let seed = 1; seed <= SEEDS; seed++) {
+        const map = generateMap({ width, height, difficulty, seed });
+        expect(countCycles(map), `seed ${seed}`).toBeGreaterThanOrEqual(2);
+        expect(countCycles(map, isFree), `seed ${seed}`).toBeGreaterThanOrEqual(2);
+      }
+    });
+
+    it(`${difficulty} ${width}x${height} : chaque spawn garde 2 cases libres contiguës, bordure en WALL`, () => {
+      for (let seed = 1; seed <= SEEDS; seed++) {
+        const map = generateMap({ width, height, difficulty, seed });
+        for (const spawn of map.spawnPoints) {
+          expect(spawnHasEscape(map, spawn), `seed ${seed} spawn ${spawn.x},${spawn.y}`).toBe(true);
+        }
+        for (let x = 0; x < width; x++) {
+          expect(map.tiles[0][x]).toBe(TileType.WALL);
+          expect(map.tiles[height - 1][x]).toBe(TileType.WALL);
+        }
+        for (let y = 0; y < height; y++) {
+          expect(map.tiles[y][0]).toBe(TileType.WALL);
+          expect(map.tiles[y][width - 1]).toBe(TileType.WALL);
+        }
+      }
+    });
+  }
+
+  it('densité moyenne de caisses : Difficile >= Moyen >= celle de Prim avant ce changement (0,10)', () => {
+    const meanDensity = (difficulty: 'prim' | 'dfs', width: number, height: number): number => {
+      let total = 0;
+      for (let seed = 1; seed <= SEEDS; seed++) {
+        total += crateDensity(generateMap({ width, height, difficulty, seed }));
+      }
+      return total / SEEDS;
+    };
+    const medium = meanDensity('prim', 13, 11);
+    const hard = meanDensity('dfs', 15, 13);
+    expect(medium).toBeGreaterThanOrEqual(PRIM_DENSITY_BEFORE);
+    expect(hard).toBeGreaterThanOrEqual(medium);
   });
 });
 

@@ -103,11 +103,14 @@ export function generateMap({ width, height, difficulty, seed }: GenerateMapOpti
  * seulement si cet algo gère vraiment ses propres murs cassables (sinon le
  * laisser au passage commun).
  */
-// 'dfs' n'y est pas : le labyrinthe DFS n'en pose aucun, le passage commun les ajoute.
+// Tous les algorithmes câblés posent aujourd'hui leurs propres murs cassables :
+// Prim et DFS les placent entre deux cellules (enrichMaze, maze.ts), là où le
+// passage commun, limité au sol, n'en trouvait presque aucun dans un couloir.
 const DIFFICULTIES_WITH_OWN_DESTRUCTIBLE_WALLS = new Set<Difficulty>([
   'random',
   'cellular',
   'prim',
+  'dfs',
 ]);
 
 /**
@@ -128,7 +131,6 @@ function dispatch(difficulty: Difficulty, opts: { width: number; height: number;
     case 'prim':
       return generatePrimMap(opts);
 
-    // Labyrinthe sans mur cassable : le passage commun en ajoute ensuite.
     case 'dfs':
       return generateDfsMap(opts);
 
