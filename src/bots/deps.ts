@@ -256,8 +256,9 @@ export function createBomberDeps(ctx: DepsContext): BomberDeps {
  * ne fait rien : la capacité `can_destroy_blocks` n'est pas modélisée
  * par le Core, et rien dans son API publique ne permet de modifier la
  * carte. Prétendre le contraire collerait le Sprinter contre un bloc
- * qu'il croirait pouvoir détruire — le même piège que le Ghost devant
- * un mur destructible (voir `CAPACITES_NON_HONOREES_PAR_LE_CORE`).
+ * qu'il croirait pouvoir détruire — le piège où tombait le Ghost devant
+ * une caisse avant que le Core n'honore sa traversée (voir
+ * `CAPACITES_NON_HONOREES_PAR_LE_CORE`).
  *
  * `moveTowards` (le nouveau dep du Sprinter adaptatif, P1) est
  * implémenté ici, depuis le périmètre Bots : premier pas du BFS
@@ -323,8 +324,10 @@ export function createSprinterDeps(ctx: DepsContext): AdaptiveSprinterDeps {
       }
       const occupee = (p: { alive: boolean; position: Position }) =>
         p.alive && p.position.x === cell.x && p.position.y === cell.y
-      // Joueurs ET autres ennemis : la charge s'arrête sur les deux.
-      return ctx.state.players.some(occupee) || (ctx.state.enemies ?? []).some(occupee)
+      // Un autre ennemi arrête la charge ; un joueur NON : la charge
+      // entre sur sa case, c'est le contact (#232, #244, #264). Le
+      // compter comme obstacle sonnait le Sprinter juste devant lui.
+      return (ctx.state.enemies ?? []).some(occupee)
     },
 
     chargeStraightLine(sprinter: Sprinter): void {
@@ -515,6 +518,7 @@ function nouveauBomberAdaptatif(id: string, position: Position): AdaptiveBomber 
   return {
     ...nouveauBomber(id, position),
     brain: createAdaptiveBomberBrain(),
+    variant: 'adaptative',
   }
 }
 
@@ -540,6 +544,7 @@ function nouveauSprinterAdaptatif(id: string, position: Position): AdaptiveSprin
   return {
     ...nouveauSprinter(id, position),
     brain: createAdaptiveSprinterBrain(),
+    variant: 'adaptative',
   }
 }
 
@@ -632,6 +637,7 @@ export function stepOrchestratedEnemy(
         gardien = {
           ...createGuardian(joueur.position.x, joueur.position.y, tourniquet(store, enemy.id)),
           brain: createAdaptiveGuardianBrain(),
+          variant: 'adaptative',
         }
         store.adaptiveGuardians.set(enemy.id, gardien)
       }
@@ -697,6 +703,7 @@ export function stepOrchestratedEnemy(
       slime = {
         ...createSlime(joueur.position.x, joueur.position.y, tourniquet(store, enemy.id)),
         brain: createAdaptiveSlimeBrain(),
+        variant: 'adaptative',
       }
       store.adaptiveSlimes.set(enemy.id, slime)
     }

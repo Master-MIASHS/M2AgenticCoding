@@ -38,12 +38,14 @@ export type Difficulty = 'Facile' | 'Moyen' | 'Difficile';
  * Capacités spéciales des ennemis, telles que leurs fiches les
  * annoncent.
  *
- * ⚠️ AUCUNE n'est implémentée par le Core à ce jour : `canMoveTo`
- * bloque les murs destructibles pour tout le monde, `movePlayer`
- * avance d'une case quelle que soit la vitesse, et
- * `resolveGameRules` tue en un coup. Ces capacités sont donc
- * déclaratives — elles décrivent l'intention, et le Core devra les
- * honorer pour qu'elles aient un effet.
+ * Le Core en honore une partie, lue sur `BotEntity.abilities` :
+ * - `can_pass_through_destructible_wall` : `canMoveTo` laisse l'ennemi
+ *   entrer dans un mur destructible, sans le détruire (le Ghost) ;
+ * - `is_immune_to_own_explosion` : lue par `resolveGameRules`.
+ * Les autres restent déclaratives — elles décrivent l'intention, et le
+ * Core devra les honorer pour qu'elles aient un effet. Le pilote des
+ * ennemis (src/bots/driver.ts, `CAPACITES_NON_HONOREES_PAR_LE_CORE`)
+ * retire de la vue des stratégies celles qui tromperaient leur décision.
  */
 export type BotAbility =
   | 'can_pass_through_destructible_wall'
@@ -93,6 +95,14 @@ export interface BotEntity {
    * - le Sprinter en a besoin pour savoir s'il garde son cap.
    */
   direction?: Direction;
+  /**
+   * Variante de l'ennemi, lue par le rendu pour distinguer les modes :
+   *  - `'adaptative'` : ennemi adaptatif (clé `adaptive-*`), un brain
+   *    d'observation lui est attaché ;
+   *  - `'rl'` : ennemi piloté par une politique RL entraînée (clé `rl-*`).
+   * Champ absent pour les bots de base.
+   */
+  variant?: 'adaptative' | 'rl';
 }
 
 /** Ce qu'une stratégie a besoin de savoir d'un joueur. */

@@ -54,6 +54,7 @@ function sprinterAdaptatif(
     alive: true,
     canDestroyBlocks: SPRINTER_STATS.canDestroyBlocks,
     mode,
+    variant: 'adaptative',
     brain: createAdaptiveSprinterBrain(),
   }
 }

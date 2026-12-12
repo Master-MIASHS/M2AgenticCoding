@@ -124,6 +124,8 @@ export function createAdaptiveSprinterBrain(): AdaptiveSprinterBrain {
 /** Fonceur adaptatif : sprinter de base + brain. */
 export interface AdaptiveSprinter extends Sprinter {
   brain: AdaptiveSprinterBrain
+  /** Marqueur de la version adaptative (#256), miroir de `BotEntity.variant`. */
+  variant: 'adaptative'
 }
 
 /* ============================================================

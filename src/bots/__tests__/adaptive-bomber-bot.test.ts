@@ -51,6 +51,7 @@ function bomberAdaptatif(
     canPlaceBomb: BOMBER_STATS.canPlaceBomb,
     isImmuneToOwnExplosion: BOMBER_STATS.isImmuneToOwnExplosion,
     mode,
+    variant: 'adaptative',
     brain: createAdaptiveBomberBrain(),
   }
 }

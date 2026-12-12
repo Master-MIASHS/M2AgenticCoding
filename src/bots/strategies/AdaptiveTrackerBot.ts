@@ -55,12 +55,12 @@ import type { Position } from '../../../types/Position'
 import type { TrackerAction, TrackerEntity } from './trackerBot'
 import { TRACKER_DEFINITION, TRACKER_TYPE, createTracker } from './trackerBot'
 import { adaptiveKey } from '../rl/definitions'
+import { isInBounds } from '../../core/rules'
 import {
   DIRECTION_OFFSETS,
   canEnterTile,
   firstStepTowards,
   findNearestPlayer,
-  isInsideMap,
   manhattan,
   monsterById,
   pickDirection,
@@ -119,9 +119,10 @@ export function createAdaptiveTrackerBrain(): AdaptiveTrackerBrain {
 /* ============================================================
  * 4. AIDES LOCALES
  * ============================================================
- * canEnterTile / isInsideMap / manhattan / findNearestPlayer /
+ * canEnterTile / manhattan / findNearestPlayer /
  * monsterById / pickDirection / firstStepTowards viennent de
- * ../shared — plus de copies locales. L'ordre des directions est
+ * ../shared, isInBounds (bord de grille) du Core — plus de copies
+ * locales. L'ordre des directions est
  * celui de DIRECTION_OFFSETS, comme la base : le tie-breaking du
  * glouton et du BFS est le même que trackerBot.ts.
  * ============================================================ */
@@ -212,7 +213,7 @@ export function decideAdaptiveTrackerAction(
   // (lead ∝ vitesse mesurée, horizon 1 tick : le traqueur est
   // rapide), et que la visée n'est pas sortie de la carte.
   const predicted = predictPosition(target, obs.dominantDirection, predictLead(obs))
-  const aim = isInsideMap(state.map, predicted) ? predicted : target
+  const aim = isInBounds(state.map, predicted) ? predicted : target
 
   // Le BFS partagé contourne les murs (le Tracker ne traverse aucun).
   const step = firstStepTowards(state.map, monster.position, aim)
@@ -267,6 +268,8 @@ export const ADAPTIVE_TRACKER_TYPE = adaptiveKey(TRACKER_TYPE)
 export interface AdaptiveTrackerMonster extends Omit<TrackerEntity, 'type'> {
   type: typeof ADAPTIVE_TRACKER_TYPE
   brain: AdaptiveTrackerBrain
+  /** Marqueur de la version adaptative (#256), miroir de `BotEntity.variant`. */
+  variant: 'adaptative'
 }
 
 /** Fabrique un Tracker adaptatif : entité de base + brain, type préfixé. */
@@ -278,6 +281,9 @@ export function createAdaptiveTracker(
     ...createTracker(id, position),
     type: ADAPTIVE_TRACKER_TYPE,
     brain: createAdaptiveTrackerBrain(),
+    // #256 : marque la version adaptative (champ optionnel sur BotEntity,
+    // absent sur les bots de base) — c'est ce que lit le rendu (#250).
+    variant: 'adaptative',
   }
 }
 

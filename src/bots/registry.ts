@@ -23,9 +23,10 @@
  *    leur comportement par dépendances (src/bots/deps.ts), ou
  *    travaillent sur un état propre (bouclier, cap en vecteur) que
  *    `BotEntity` ne porte pas. Voir `ORCHESTRATED_BOT_TYPES`. Leurs
- *    versions adaptatives (#198) n'y figurent pas non plus : le
- *    pilote les reconnaît à leur clé `adaptive-*` et choisit la
- *    version (voir src/bots/deps.ts).
+ *    versions adaptatives (#198) n'y figurent pas non plus, mais
+ *    `spawnBot` les crée sous leur clé `adaptive-*` (voir
+ *    `ADAPTIVE_ORCHESTRATED_BOT_TYPES`) ; le pilote les reconnaît à
+ *    cette clé et choisit la version (voir src/bots/deps.ts).
  *
  * Dans les deux cas, l'appelant ne voit qu'un point d'entrée :
  * `stepEnemies` (src/bots/driver.ts).
@@ -40,7 +41,7 @@ import { GHOST_DEFINITION } from './strategies/GhostBot'
 import { TRACKER_DEFINITION } from './strategies/trackerBot'
 import { ADAPTIVE_GHOST_DEFINITION } from './strategies/AdaptiveGhostBot'
 import { ADAPTIVE_TRACKER_DEFINITION } from './strategies/AdaptiveTrackerBot'
-import { RL_DEFINITIONS } from './rl/definitions'
+import { RL_DEFINITIONS, adaptiveKey, baseTypeOf, isAdaptiveKey, rlKey } from './rl/definitions'
 
 /**
  * Ennemis pilotables dès aujourd'hui, indexés par type.
@@ -104,6 +105,41 @@ export const ORCHESTRATED_BOT_TYPES: readonly string[] = [
   'slime',
 ]
 
+/**
+ * Versions adaptatives (#198) des ennemis orchestrés, sous leur clé
+ * `adaptive-*`. Comme leur version de base, elles n'ont pas de
+ * définition dans `BOT_REGISTRY` : `spawnBot` construit leur entité
+ * depuis la fiche du type de base et pose `variant: 'adaptative'` ;
+ * le brain d'observation, lui, est créé par le pilote (src/bots/deps.ts).
+ */
+export const ADAPTIVE_ORCHESTRATED_BOT_TYPES: readonly string[] =
+  ORCHESTRATED_BOT_TYPES.map(adaptiveKey)
+
+/** Les six types d'ennemis de base (sans préfixe de mode). */
+export type BaseEnemyType = EnemyType
+
+/** Modes d'ennemis proposés au Lobby : base, adaptatif (#154), RL (#155). */
+export type EnemyMode = 'base' | 'adaptive' | 'rl'
+
+/** Les six types de base, dans l'ordre de la fiche des ennemis. */
+export const BASE_ENEMY_TYPES: readonly BaseEnemyType[] = Object.keys(
+  ENEMY_CONFIGS,
+) as BaseEnemyType[]
+
+/** Les trois modes d'ennemis. */
+export const ENEMY_MODES: readonly EnemyMode[] = ['base', 'adaptive', 'rl']
+
+/**
+ * Clé de registre à passer à `spawnBot` pour un type de base dans un
+ * mode donné : `ghost` / `adaptive-ghost` / `rl-ghost`. Fonction pure,
+ * point unique de traduction mode → clé pour l'application.
+ */
+export function enemyTypeFor(base: BaseEnemyType, mode: EnemyMode): string {
+  if (mode === 'adaptive') return adaptiveKey(base)
+  if (mode === 'rl') return rlKey(base)
+  return base
+}
+
 /** Types d'ennemis enregistrés, triés. */
 export function registeredBotTypes(): string[] {
   return Object.keys(BOT_REGISTRY).sort()
@@ -152,7 +188,9 @@ const ORCHESTRATED_DIFFICULTY: Readonly<Record<string, Difficulty>> = {
  * la mémoire orchestrée, créée au premier tour.
  */
 function createOrchestratedEntity(type: string, id: string, position: Position): BotEntity {
-  const config = ENEMY_CONFIGS[type as EnemyType]
+  // `adaptive-bomber` reprend la fiche et la difficulté de `bomber`.
+  const base = baseTypeOf(type)
+  const config = ENEMY_CONFIGS[base as EnemyType]
   const abilities: BotAbility[] = []
   if (config.abilities.canPlaceBomb) abilities.push('can_place_bomb')
   if (config.abilities.immuneToOwnExplosion) abilities.push('is_immune_to_own_explosion')
@@ -160,7 +198,7 @@ function createOrchestratedEntity(type: string, id: string, position: Position):
   return {
     id,
     type,
-    difficulty: ORCHESTRATED_DIFFICULTY[type],
+    difficulty: ORCHESTRATED_DIFFICULTY[base],
     position: { ...position },
     stats: {
       speed: config.speed,
@@ -170,22 +208,30 @@ function createOrchestratedEntity(type: string, id: string, position: Position):
     },
     abilities: abilities.length > 0 ? abilities : ['none'],
     alive: true,
+    ...(isAdaptiveKey(type) ? { variant: 'adaptative' as const } : {}),
   }
 }
 
-/** Les six types d'ennemis que `spawnBot` sait créer. */
+/**
+ * Tous les types d'ennemis que `spawnBot` sait créer : les six types
+ * dans chacun des trois modes (base, `adaptive-*`, `rl-*`).
+ */
 export function spawnableBotTypes(): string[] {
-  return [...registeredBotTypes(), ...ORCHESTRATED_BOT_TYPES]
+  return [...registeredBotTypes(), ...ORCHESTRATED_BOT_TYPES, ...ADAPTIVE_ORCHESTRATED_BOT_TYPES]
 }
 
 /**
  * Crée une entité ennemie du type demandé, par la voie contrat
- * (Ghost, Tracker) ou orchestrée (Bomber, Sprinter, Gardien, Slime).
+ * (Ghost, Tracker, et les six RL) ou orchestrée (Bomber, Sprinter,
+ * Gardien, Slime, et leurs versions `adaptive-*`).
  * @throws si le type est inconnu.
  */
 export function spawnBot(type: string, id: string, position: Position): BotEntity {
   const definition = BOT_REGISTRY[type]
-  if (!definition && ORCHESTRATED_BOT_TYPES.includes(type)) {
+  if (
+    !definition &&
+    (ORCHESTRATED_BOT_TYPES.includes(type) || ADAPTIVE_ORCHESTRATED_BOT_TYPES.includes(type))
+  ) {
     return createOrchestratedEntity(type, id, position)
   }
   if (!definition) {
